@@ -90,6 +90,21 @@ test('Word, Excel, PowerPoint and OpenDocument text', async () => {
   }));
   assert.strictEqual(await doctext.extract(xlsx), 'Cjenik 2026\nKupci & dobavljači\nMontaža\nMaterijal');
 
+  // Sheets are read cell by cell: texts, numbers, dates, times and what formulas came to.
+  const hours = write('hours.xlsx', zip({
+    'xl/workbook.xml': '<workbook><sheets><sheet name="August" sheetId="1"/></sheets></workbook>',
+    'xl/sharedStrings.xml': '<sst><si><t>Date</t></si><si><t>Task</t></si><si><t>Hours</t></si><si><t>App &amp; tests</t></si><si><t>Total</t></si></sst>',
+    'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="[h]:mm"/><numFmt numFmtId="165" formatCode="#,##0.00\\ &quot;days&quot;"/></numFmts><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData>'
+      + '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>'
+      + '<row r="2"><c r="A2" s="1"><v>46251</v></c><c r="B2" t="s"><v>3</v></c><c r="C2" s="2"><v>0.3125</v></c><c r="D2"/></row>'
+      + '<row r="3"><c r="A3" s="1"><v>46252</v></c><c r="B3" t="inlineStr"><is><t>Meeting</t></is></c><c r="C3"><v>2.5</v></c></row>'
+      + '<row r="4"></row>'
+      + '<row r="5"><c r="B5" t="s"><v>4</v></c><c r="C5" s="2"><f>SUM(C2:C3)</f><v>1.5</v></c><c r="D5" s="3"><v>0.30000000000000004</v></c><c r="E5" t="b"><v>1</v></c><c r="F5" t="e"><v>#DIV/0!</v></c></row>'
+      + '</sheetData></worksheet>',
+  }));
+  assert.strictEqual(await doctext.extract(hours), 'August\nDate | Task | Hours\n2026-08-17 | App & tests | 7:30\n2026-08-18 | Meeting | 2.5\n| Total | 36:00 | 0.3 | TRUE');
+
   const pptx = write('prezentacija.pptx', zip({
     'ppt/slides/slide10.xml': '<p:sld><a:p><a:r><a:t>Zadnji slajd</a:t></a:r></a:p></p:sld>',
     'ppt/slides/slide2.xml': '<p:sld><a:p><a:r><a:t>Drugi slajd</a:t></a:r></a:p></p:sld>',

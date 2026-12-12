@@ -647,14 +647,15 @@ function pcWords(query, history) {
   for (const message of Array.isArray(history) ? history : []) {
     if (!message) continue;
     if (message.role === 'assistant') for (const call of message.tool_calls || []) if (call && call.id) toolNames.set(call.id, call.function && call.function.name);
-    if (message.role === 'user') {
+    const attachedText = message.role === 'user' && message.fromFiles === true; // documents the user attached: file content, not their words
+    if (message.role === 'user' && !attachedText) {
       const parts = Array.isArray(message.content) ? message.content : [{ type: 'text', text: message.content }];
       for (const part of parts) {
         if (part && part.type === 'image_url') picture = true;
         else if (part && typeof part.text === 'string') for (const w of wordsOf(part.text)) typed.add(foldWord(w));
       }
     }
-    if (message.role === 'tool' && !WEB_TOOLS.has(toolNames.get(message.tool_call_id))) {
+    if (attachedText || (message.role === 'tool' && !WEB_TOOLS.has(toolNames.get(message.tool_call_id)))) {
       if (toolNames.get(message.tool_call_id) === 'look_at_screen') picture = true;
       const text = String(message.content || '');
       for (const m of text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}@._-]*[\p{L}\p{N}]|[\p{L}\p{N}]/gu)) {

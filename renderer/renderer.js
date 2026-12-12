@@ -20,7 +20,7 @@ let state = { models: [], model: '', busy: false };
 let busy = false;
 let turn = null; // DOM nodes of the turn in progress
 let confirmReq = null;
-let attachment = false; // a selected screen area is waiting to be sent
+let attached = []; // pictures and documents waiting to go out with the next request
 let confirmShownAt = 0;
 let lastError = false;
 const past = [];
@@ -59,11 +59,24 @@ api.on('text-index', (state) => {
   syncBar();
 });
 
+// A download for the built-in engine (the engine itself or a model) shows in the empty bar and in /engine and /get.
+let jobNote = '';
+api.on('engine-job', (job) => {
+  state.job = job;
+  jobNote = job ? `  ·  downloading ${job.name}${job.total ? ` ${Math.floor((job.done / job.total) * 100)}%` : ''}` : '';
+  syncBar();
+  if (typeof engineJobChanged === 'function') engineJobChanged(job);
+});
+api.on('engine-done', (outcome) => {
+  const tell = () => (busy ? setTimeout(tell, 1000) : note('Download', outcome.text)); // not in the middle of an answer
+  tell();
+});
+
 /** Keep the placeholder and the clear button in step with whether a conversation is on screen. */
 function syncBar() {
   const talking = feed.children.length > 0;
   const listening = typeof voicePlaceholder === 'function' ? voicePlaceholder() : '';
-  prompt.placeholder = listening ? listening : busy ? '' : attachment ? 'Ask about this picture, or just press Enter' : talking ? 'Ask a follow-up' : `Ask anything${indexNote}`;
+  prompt.placeholder = listening ? listening : busy ? '' : attached.length ? (attached.length === 1 && attached[0].kind === 'picture' ? 'Ask about this picture, or just press Enter' : 'Ask about what you attached, or just press Enter') : talking ? 'Ask a follow-up' : `Ask anything${indexNote}${jobNote}`;
   $('clear').hidden = busy || !talking;
 }
 
@@ -76,13 +89,24 @@ function clearFeed() {
   syncBar();
 }
 
-function startTurn(question, pictureUrl) {
+function startTurn(question, items) {
   const node = el('div', 'turn');
-  if (pictureUrl) {
-    const picture = el('img', 'shot');
-    picture.src = pictureUrl;
-    picture.alt = 'The selected area of the screen';
-    node.append(picture);
+  const pictures = (items || []).filter((item) => item.kind === 'picture');
+  const documents = (items || []).filter((item) => item.kind === 'document');
+  if (pictures.length) {
+    const shots = el('div', pictures.length > 1 ? 'shots many' : 'shots');
+    for (const item of pictures) {
+      const picture = el('img', 'shot');
+      picture.src = item.thumb;
+      picture.alt = item.name;
+      shots.append(picture);
+    }
+    node.append(shots);
+  }
+  if (documents.length) {
+    const files = el('div', 'files');
+    for (const item of documents) files.append(el('span', '', item.name));
+    node.append(files);
   }
   const q = el('div', 'q', question);
   const steps = el('div', 'steps');
@@ -97,26 +121,46 @@ function startTurn(question, pictureUrl) {
   scrollDown();
 }
 
-/** Show or remove the picture waiting to go out with the next request. */
-function setAttachment(url) {
-  attachment = !!url;
-  $('attachment').hidden = !url;
-  if (url) $('attachment-img').src = url;
+/** Draw the pictures and documents waiting to go out with the next request. A click on one removes it. */
+function setAttachments(items) {
+  attached = Array.isArray(items) ? items : [];
+  const row = $('attachments');
+  row.replaceChildren(...attached.map((item) => {
+    const tile = el('button', 'tile');
+    tile.type = 'button';
+    tile.title = `Remove ${item.name}`;
+    tile.setAttribute('aria-label', `Remove ${item.name}`);
+    if (item.kind === 'picture') {
+      const img = el('img');
+      img.src = item.thumb;
+      img.alt = '';
+      tile.append(img);
+    } else {
+      tile.append((item.type || 'file').slice(0, 4));
+    }
+    tile.addEventListener('click', () => {
+      api.detach(item.id);
+      prompt.focus();
+    });
+    return tile;
+  }));
+  row.hidden = !attached.length;
+  row.parentElement.classList.toggle('has-files', attached.length > 0);
   syncBar();
 }
 
 function ask() {
   let text = prompt.value.trim();
-  if (!text && attachment) text = 'What is this? Tell me what it is and what you know about it.';
+  if (!text && attached.length) text = attached.every((item) => item.kind === 'picture') ? (attached.length === 1 ? 'What is this? Tell me what it is and what you know about it.' : 'What are these? Tell me what they show.') : 'Summarize what I attached.';
   if (!text || busy) return;
   closeSheets();
   lastError = false;
   past.unshift(text);
   pastIndex = -1;
   prompt.value = '';
-  startTurn(text, attachment ? $('attachment-img').src : null);
-  api.ask(text, { withImage: attachment });
-  setAttachment(null);
+  startTurn(text, attached);
+  api.ask(text, { withAttachments: attached.length > 0 });
+  setAttachments([]);
 }
 
 function renderStep(s) {
@@ -205,6 +249,7 @@ function toggleSettings(force) {
   const open = force ?? panel.hidden;
   closeSheets();
   if (!open) return prompt.focus();
+  $('set-server').hidden = !!state.builtIn; // the address and token belong to another server, not to the built-in engine
   $('set-url').value = state.baseUrl || '';
   $('set-key').value = '';
   $('set-key').placeholder = state.hasApiKey ? 'Saved. Leave blank to keep it' : 'Paste token';
@@ -212,26 +257,28 @@ function toggleSettings(force) {
   $('set-search').placeholder = state.hasSearchKey ? 'Saved. Leave blank to keep it' : 'Paste the key';
   $('set-service').value = state.searchService || 'brave';
   $('set-auto').checked = !!state.autostart;
+  $('set-speed').checked = !!state.showSpeed;
   $('set-msg').textContent = '';
   panel.hidden = false;
-  (state.hasApiKey ? $('set-url') : $('set-key')).focus();
+  (state.builtIn ? $('set-search') : state.hasApiKey ? $('set-url') : $('set-key')).focus();
 }
 
 async function saveSettings() {
   $('set-save').disabled = true;
   $('set-msg').textContent = 'Checking connection…';
-  const next = await api.saveSettings({ baseUrl: $('set-url').value, apiKey: $('set-key').value, searchKey: $('set-search').value, searchService: $('set-service').value, autostart: $('set-auto').checked });
+  const next = await api.saveSettings({ baseUrl: $('set-url').value, apiKey: $('set-key').value, searchKey: $('set-search').value, searchService: $('set-service').value, autostart: $('set-auto').checked, showSpeed: $('set-speed').checked });
   $('set-save').disabled = false;
   applyState(next);
-  if (next.models.length) {
+  if (next.models.length || next.builtIn) {
     toggleSettings(false);
   } else {
-    $('set-msg').textContent = 'Saved, but LM Studio did not answer. Check the token and server.';
+    $('set-msg').textContent = 'Saved, but the model server did not answer. Check the token and address.';
   }
 }
 
 function applyState(next) {
   state = { ...state, ...next };
+  if (Array.isArray(next.attachments) && (next.attachments.length || attached.length)) setAttachments(next.attachments);
   const banner = $('banner');
   let message = null;
   let action = null;
@@ -240,6 +287,8 @@ function applyState(next) {
   } else if (state.serverError) {
     message = state.serverError.text;
     if (state.serverError.code === 'auth') action = ['Add token', () => toggleSettings(true)];
+    if (state.serverError.code === 'engine') action = ['Set up', () => openCommand('/engine ')];
+    if (state.serverError.code === 'no-model') action = ['Get a model', () => openCommand('/get ')];
   } else if (state.hotkeyOk === false) {
     message = `The shortcut ${state.hotkey} is held by another program right now. It will start working as soon as it is free; until then, open me from the tray icon.`;
   }
@@ -262,11 +311,6 @@ function applyState(next) {
 $('set-save').addEventListener('click', saveSettings);
 $('stop').addEventListener('click', () => api.stop());
 $('clear').addEventListener('click', newChat);
-$('attachment').addEventListener('click', () => {
-  api.dropImage();
-  setAttachment(null);
-  prompt.focus();
-});
 $('allow').addEventListener('click', () => answerConfirm(true));
 $('deny').addEventListener('click', () => answerConfirm(false));
 
@@ -319,8 +363,9 @@ api.on('hidden', () => {
 api.on('open-settings', () => toggleSettings(true));
 api.on('clear', () => { if (!busy) clearFeed(); });
 api.on('attach', (d) => {
-  closeSheets();
-  setAttachment(d.url);
+  if (d.items.length > attached.length) closeSheets();
+  setAttachments(d.items);
+  if (d.note) note('Attach', d.note);
   prompt.focus();
 });
 api.on('state', applyState);
@@ -331,6 +376,11 @@ api.on('busy', (d) => {
   syncBar();
   if (!busy) {
     turn?.status.remove();
+    // How fast the last reply of this turn was written, when the setting asks for it.
+    if (turn && turn.speed && state.showSpeed && !turn.node.querySelector('.speed')) {
+      turn.node.append(el('div', 'speed', `${Math.round(turn.speed.speed)} tokens/s · ${turn.speed.answer.toLocaleString()} tokens`));
+      scrollDown();
+    }
     prompt.focus();
   }
   setMode();
@@ -359,6 +409,7 @@ api.on('links', ({ query, items, label }) => {
   scrollDown();
 });
 api.on('answer', (d) => renderAnswer(d, false));
+api.on('tokens', (d) => { if (turn && d.speed) turn.speed = d; });
 api.on('error', (d) => {
   lastError = true;
   renderAnswer({ text: d.text, done: true }, true);

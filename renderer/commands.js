@@ -1,20 +1,24 @@
 'use strict';
-/* global api, $, el, prompt, busy, confirmReq, startTurn, setStatus, renderAnswer, syncBar, newChat, toggleSettings, closeSheets, turn */
+/* global api, $, el, prompt, busy, state, confirmReq, startTurn, setStatus, renderAnswer, syncBar, newChat, toggleSettings, closeSheets, turn */
 /**
- * Slash commands. Typing "/" in the bar lists them; they act on the app or on LM Studio
- * directly and are never sent to the model.
+ * Slash commands. Typing "/" in the bar lists them; they act on the app, the built-in engine
+ * or LM Studio directly and are never sent to the model.
  */
 const palette = $('palette');
 
 const COMMANDS = [
   { name: 'models', hint: 'Choose which model answers', run: showModels },
+  { name: 'get', hint: 'Download a model', builtIn: true, run: () => openCommand('/get ') },
+  { name: 'tune', hint: 'How the model in use loads: context size, graphics card, memory', builtIn: true, run: () => openCommand('/tune ') },
   { name: 'context', hint: 'Context size for the model in use', run: showContext },
   { name: 'eject', hint: 'Unload the model from memory', run: eject },
   { name: 'snip', hint: 'Select an area of the screen to ask about', run: () => { finish(); api.command('snip').then((res) => { if (res && res.text) note('/snip', res.text); }); } },
+  { name: 'attach', hint: 'Attach pictures or documents to your next request', run: () => { finish(); api.command('attach'); } },
   { name: 'voice', hint: 'Speak your request instead of typing it', run: () => { finish(); api.voiceStart(); } },
   { name: 'folders', hint: 'Which folders are searched for files', run: showFolders },
   { name: 'clear', hint: 'Start a new conversation', run: () => { finish(); newChat(); } },
-  { name: 'settings', hint: 'Token, server address, web search key, start with Windows', run: () => { finish(); toggleSettings(true); } },
+  { name: 'engine', hint: 'What runs the model: the built-in engine, its updates, the models folder', run: () => openCommand('/engine ') },
+  { name: 'settings', hint: 'Web search key, start with Windows, another server\'s address and token', run: () => { finish(); toggleSettings(true); } },
 ];
 
 let rows = []; // what the list currently shows: { label, hint, tag, run, disabled }
@@ -22,6 +26,58 @@ let selected = 0;
 let modelInfo = null; // answer to the last "which models are there" question
 let contextInfo = null; // answer to the last "what context size is set" question
 let folderInfo = null; // answer to the last "which folders are indexed" question
+let engineInfo = null; // answer to the last "what about the engine" question
+let getInfo = null; // what /get shows: { words, results } for a search, { repo, versions } for one model
+let getTimer = null;
+let tuneInfo = null; // the settings of the model in use
+let tuneNote = ''; // what the last change to them did
+
+const gigabytes = (bytes) => (bytes < 1073741824 ? `${Math.round(bytes / 1048576)} MB` : `${(bytes / 1073741824).toFixed(1)} GB`);
+const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
+const progressText = (job) => (job.total ? `${gigabytes(job.done)} of ${gigabytes(job.total)} (${Math.floor((job.done / job.total) * 100)}%)` : 'starting…');
+
+const CONTEXT_SIZES = [8192, 16384, 20480, 24576, 32768, 49152, 65536, 131072];
+
+// The settings /tune offers for a model in the built-in engine.
+const TUNE = [
+  {
+    key: 'context', label: 'Context size', hint: 'how much conversation, documents and tool results fit',
+    show: (s, info) => (s.context ? `${s.context.toLocaleString()} tokens${info && info.autoContext ? ' (chosen for your card)' : ''}` : 'as large as fits'),
+    choices: (info) => [...CONTEXT_SIZES.filter((n) => !info.max || n <= info.max).map((n) => [`${n.toLocaleString()} tokens`, n]), ['As large as fits in memory', 0]],
+    typed: /^\d+$/, typedLabel: (v) => `Set to ${Number(v).toLocaleString()} tokens`, typedHelp: 'Or type a number of tokens',
+  },
+  {
+    key: 'gpuLayers', label: 'Graphics card', hint: 'how much of the model runs on the card',
+    show: (s) => (s.gpuLayers === 'auto' ? 'automatic' : s.gpuLayers === 0 ? 'processor only' : `${s.gpuLayers} layers`),
+    choices: () => [['Automatic: as much as fits', 'auto'], ['Processor only', 0]],
+    typed: /^\d+$/, typedLabel: (v) => `${Number(v)} layers on the card`, typedHelp: 'Or type a number of layers',
+  },
+  {
+    key: 'cacheType', label: 'Conversation memory', hint: 'smaller saves graphics memory, a little less exact',
+    show: (s) => ({ f16: 'exact', q8_0: 'smaller', q4_0: 'smallest' })[s.cacheType],
+    choices: () => [['Exact', 'f16'], ['Smaller (8-bit)', 'q8_0'], ['Smallest (4-bit)', 'q4_0']],
+  },
+  {
+    key: 'flashAttention', label: 'Flash attention', hint: 'a faster way to compute; automatic suits most cards',
+    show: (s) => (s.flashAttention === 'auto' ? 'automatic' : s.flashAttention),
+    choices: () => [['Automatic', 'auto'], ['On', 'on'], ['Off', 'off']],
+  },
+  {
+    key: 'threads', label: 'Processor threads', hint: 'matters when part of the model runs on the processor',
+    show: (s) => (s.threads ? String(s.threads) : 'automatic'),
+    choices: () => [['Automatic', 0]],
+    typed: /^\d+$/, typedLabel: (v) => `${Number(v)} threads`, typedHelp: 'Or type a number of threads',
+  },
+  {
+    key: 'temperature', label: 'Temperature', hint: 'how freely it words answers; low is steady and best for tools',
+    show: (s) => String(s.temperature),
+    choices: () => [['0 (always the likeliest word)', 0], ['0.2 (the usual)', 0.2], ['0.5', 0.5], ['0.7', 0.7], ['1', 1]],
+    typed: /^[0-2](\.\d{1,2})?$/, typedLabel: (v) => `Set to ${Number(v)}`, typedHelp: 'Or type a number from 0 to 2',
+  },
+  { key: 'keepInMemory', label: 'Keep in memory', hint: 'stops Windows moving the model to disk', show: (s) => (s.keepInMemory ? 'on' : 'off'), toggle: true },
+  { key: 'thinking', label: 'Thinking before answering', hint: 'for models that reason first; off answers sooner', show: (s) => (s.thinking ? 'on' : 'off'), toggle: true },
+  { key: 'extra', label: 'Extra engine options', hint: 'llama-server options, as on a command line', show: (s) => s.extra || 'none', free: true },
+];
 
 function close() {
   rows = [];
@@ -35,6 +91,10 @@ function finish() {
   modelInfo = null;
   contextInfo = null;
   folderInfo = null;
+  engineInfo = null;
+  getInfo = null;
+  tuneInfo = null;
+  tuneNote = '';
   close();
 }
 
@@ -89,9 +149,14 @@ function update() {
           ].filter(Boolean).join(' · '),
           run: () => useModel(id),
         }));
-      if (!rows.length) rows = [{ label: modelInfo.models.length ? 'No model matches' : 'No models found. Is LM Studio running?', disabled: true }];
+      if (!rows.length) rows = [{ label: modelInfo.models.length ? 'No model matches' : modelInfo.builtIn ? 'No models yet' : 'No models found. Is LM Studio running?', disabled: true }];
       const current = rows.findIndex((r) => r.label === modelInfo.current);
       if (selected >= rows.length || (filter === '' && current >= 0 && selected === 0)) selected = Math.max(0, current);
+      if (modelInfo.builtIn && !filter) {
+        if (!modelInfo.engineInstalled) rows.push({ label: 'Set up the engine…', hint: 'It is not installed yet', run: () => openCommand('/engine ') });
+        rows.push({ label: 'Download a model…', hint: 'Search Hugging Face', run: () => openCommand('/get ') });
+        if (!modelInfo.models.length) selected = rows.length - (modelInfo.engineInstalled ? 1 : 2);
+      }
     }
   } else if (/^\/folders(\s|$)/i.test(typed)) {
     const change = (arg) => async () => {
@@ -125,6 +190,168 @@ function update() {
       ];
       if (selected === 0) selected = 1; // the first row is information, not a choice
     }
+  } else if (/^\/engine(\s|$)/i.test(typed)) {
+    const act = (arg, waiting) => async () => {
+      rows = [{ label: waiting || 'Working…', disabled: true }];
+      draw();
+      engineInfo = await api.command('engine', arg);
+      prompt.focus();
+      if (/^\/engine(\s|$)/i.test(prompt.value)) update();
+    };
+    if (!engineInfo) {
+      rows = [{ label: 'Looking at the engine…', disabled: true }];
+      api.command('engine').then((info) => {
+        engineInfo = info;
+        if (/^\/engine(\s|$)/i.test(prompt.value)) update();
+      });
+    } else if (engineInfo.text) {
+      rows = [{ label: engineInfo.text, disabled: true }];
+    } else {
+      const info = engineInfo;
+      const kind = (id) => (info.variants.find((v) => v.id === id) || { label: id }).label;
+      rows = [];
+      if (info.message) rows.push({ label: info.message, disabled: true });
+      if (!info.builtIn) {
+        rows.push({ label: 'The model runs on another server', hint: info.server, disabled: true });
+        rows.push({ label: 'Use the built-in engine', hint: 'Runs the model inside this app; no other program needed', run: act({ mode: 'builtin' }) });
+      } else {
+        if (info.job) {
+          rows.push({ label: `Downloading ${info.job.name}`, hint: progressText(info.job), disabled: true });
+          rows.push({ label: 'Cancel the download', hint: 'It can be continued later', run: act({ cancel: true }) });
+        }
+        rows.push({
+          label: info.installed ? `Engine: llama.cpp ${info.installed.tag}` : 'The engine is not installed yet',
+          hint: info.installed ? info.installed.label : info.card ? `${info.card.name}, ${Math.round(info.card.memoryMB / 1024)} GB` : 'No NVIDIA graphics card found',
+          disabled: true,
+        });
+        if (!info.job) {
+          if (!info.installed) rows.push({ label: 'Download the engine', hint: kind(info.variant), run: act({ install: true }, 'Starting the download…') });
+          else if (info.update && info.update.error) rows.push({ label: info.update.error, disabled: true });
+          else if (info.update && info.update.newer) rows.push({ label: `Update to llama.cpp ${info.update.latest}`, hint: `${Math.round(info.update.size / 1048576)} MB`, run: act({ install: true }, 'Starting the download…') });
+          else if (info.update) rows.push({ label: 'The engine is up to date', disabled: true });
+          else rows.push({ label: 'Check for a newer engine', run: act({ check: true }, 'Asking GitHub…') });
+        }
+        rows.push({ label: 'Models folder', hint: info.modelsFolder, tag: `${info.models} model${info.models === 1 ? '' : 's'} · Enter changes it`, run: act({ folder: true }, 'Choose a folder in the window that opened…') });
+        for (const v of info.variants) {
+          const current = v.id === (info.installed ? info.installed.variant : info.variant);
+          rows.push({ label: `Engine for: ${v.label}`, tag: current ? 'in use' : info.job ? '' : 'Enter downloads it', disabled: current || !!info.job, run: act({ variant: v.id }, 'Starting the download…') });
+        }
+        rows.push({ label: 'Use another server instead', hint: 'LM Studio or any OpenAI-compatible server', run: act({ mode: 'external' }) });
+      }
+      while (rows[selected] && rows[selected].disabled && selected < rows.length - 1) selected++;
+    }
+  } else if (/^\/get(\s|$)/i.test(typed)) {
+    const words = typed.replace(/^\/get\s*/i, '').trim();
+    const job = typeof state === 'object' && state.job;
+    const head = job ? [{ label: `Downloading ${job.name}`, hint: progressText(job), disabled: true }] : [];
+    if (getInfo && getInfo.repo && words === getInfo.repo) {
+      // the downloadable versions of one model
+      if (getInfo.error) rows = [...head, { label: getInfo.error, disabled: true }];
+      else if (!getInfo.versions) rows = [...head, { label: 'Looking at its files…', disabled: true }];
+      else {
+        const fit = { fits: 'fits your graphics card', tight: 'a tight fit on your card', large: 'larger than your card: slow' };
+        rows = [
+          ...head,
+          { label: getInfo.repo, hint: `${getInfo.versions.length} version${getInfo.versions.length === 1 ? '' : 's'}${getInfo.picturePart ? ' · can see pictures' : ''}`, disabled: true },
+          ...getInfo.versions.map((v) => ({
+            label: v.quant || v.name,
+            hint: gigabytes(v.size + getInfo.picturePart),
+            tag: v.have ? 'already downloaded' : fit[v.fit] || '',
+            disabled: v.have || !!job,
+            run: async () => { const repo = getInfo.repo; finish(); note('/get', (await api.command('get', { download: { repo, name: v.name } })).text); },
+          })),
+        ];
+        if (!getInfo.versions.length) rows.push({ label: 'This model has no files the engine can run', disabled: true });
+        // start on the largest version that fits, else the smallest
+        if (selected === 0) {
+          const best = [...getInfo.versions].reverse().find((v) => v.fit === 'fits' && !v.have) || getInfo.versions.find((v) => !v.have);
+          selected = Math.max(0, rows.findIndex((r) => best && r.label === (best.quant || best.name)));
+        }
+      }
+    } else {
+      if (!getInfo || getInfo.repo || getInfo.words !== words) {
+        getInfo = { words, results: null };
+        clearTimeout(getTimer);
+        getTimer = setTimeout(async () => {
+          const answer = await api.command('get', { search: words });
+          if (getInfo && getInfo.words === words && !getInfo.repo) {
+            getInfo = { words, results: answer.results || [], error: answer.error };
+            if (/^\/get(\s|$)/i.test(prompt.value)) update();
+          }
+        }, words ? 350 : 0);
+      }
+      const openRepo = (repo) => async () => {
+        getInfo = { repo };
+        prompt.value = `/get ${repo}`;
+        selected = 0;
+        update();
+        const answer = await api.command('get', { repo });
+        if (getInfo && getInfo.repo === repo) {
+          getInfo = { repo, ...answer };
+          if (/^\/get(\s|$)/i.test(prompt.value)) update();
+        }
+      };
+      if (getInfo.error) rows = [...head, { label: getInfo.error, disabled: true }];
+      else if (!getInfo.results) rows = [...head, { label: words ? 'Searching Hugging Face…' : 'Looking for models…', disabled: true }];
+      else {
+        rows = [
+          ...head,
+          { label: words ? `Models matching "${words}"` : 'Models to start with', hint: words ? 'from Hugging Face, most downloaded first' : 'type a name to search Hugging Face', disabled: true },
+          ...getInfo.results.map((m) => ({ label: m.repo, tag: `${compact(m.downloads)} downloads`, run: openRepo(m.repo) })),
+        ];
+        if (!getInfo.results.length) rows.push({ label: 'Nothing found', disabled: true });
+      }
+      while (rows[selected] && rows[selected].disabled && selected < rows.length - 1) selected++;
+    }
+  } else if (/^\/tune(\s|$)/i.test(typed)) {
+    const rest = typed.replace(/^\/tune\s*/i, '');
+    const key = (rest.match(/^(\w+)/) || [])[1];
+    const value = rest.replace(/^\w+\s*/, '');
+    const setting = TUNE.find((t) => t.key.toLowerCase() === String(key || '').toLowerCase());
+    const save = (change) => async () => {
+      rows = [{ label: 'Saving…', disabled: true }];
+      draw();
+      const answer = await api.command('tune', change);
+      tuneInfo = null;
+      tuneNote = answer.text || '';
+      prompt.value = '/tune ';
+      selected = 0;
+      update();
+    };
+    if (!tuneInfo) {
+      rows = [{ label: 'Checking…', disabled: true }];
+      api.command('tune').then((info) => {
+        tuneInfo = info;
+        if (/^\/tune(\s|$)/i.test(prompt.value)) update();
+      });
+    } else if (tuneInfo.text) {
+      rows = [{ label: tuneInfo.text, disabled: true }];
+    } else if (setting && !setting.toggle) {
+      const s = tuneInfo.settings;
+      rows = [{ label: setting.label, hint: `now: ${setting.show(s, tuneInfo)}${setting.hint ? ` · ${setting.hint}` : ''}`, disabled: true }];
+      if (setting.free) {
+        rows.push({ label: value.trim() ? `Use: ${value.trim()}` : 'Type the options after "/tune extra", then press Enter', disabled: !value.trim(), run: save({ key: setting.key, value: value.trim() }) });
+        if (s.extra) rows.push({ label: 'Remove the extra options', run: save({ key: setting.key, value: '' }) });
+      } else {
+        if (setting.typed && setting.typed.test(value.trim())) rows.push({ label: setting.typedLabel(value.trim()), run: save({ key: setting.key, value: Number(value.trim()) }) });
+        for (const [label, choice] of setting.choices(tuneInfo)) rows.push({ label, tag: String(s[setting.key]) === String(choice) ? 'current' : '', run: save({ key: setting.key, value: choice }) });
+        if (setting.typed) rows.push({ label: setting.typedHelp, disabled: true });
+      }
+      if (selected === 0) selected = 1;
+    } else {
+      const s = tuneInfo.settings;
+      rows = [
+        { label: tuneInfo.model, hint: tuneNote || `${gigabytes(tuneInfo.sizeBytes)}${tuneInfo.card ? ` · ${tuneInfo.card.name}, ${Math.round(tuneInfo.card.memoryMB / 1024)} GB` : ''}`, disabled: true },
+        ...TUNE.map((t) => ({
+          label: t.label,
+          hint: t.hint,
+          tag: t.show(s, tuneInfo),
+          run: t.toggle ? save({ key: t.key, value: !s[t.key] }) : () => { prompt.value = `/tune ${t.key} `; selected = 0; update(); },
+        })),
+        { label: 'Back to the usual settings', run: save({ reset: true }) },
+      ];
+      if (selected === 0) selected = 1;
+    }
   } else if (/^\/context(\s|$)/i.test(typed)) {
     const wanted = typed.replace(/^\/context\s*/i, '').trim().toLowerCase();
     if (!contextInfo) {
@@ -138,25 +365,47 @@ function update() {
     } else {
       const { model, current, max } = contextInfo;
       const set = (size) => async () => { finish(); note('/context', (await api.command('context', size)).text); };
-      const now = current ? `${current.toLocaleString()} tokens` : "LM Studio's own setting";
+      const own = contextInfo.builtIn ? 'as large as fits in memory' : "LM Studio's own setting";
+      const now = current ? `${current.toLocaleString()} tokens` : own;
       rows = [{ label: model, hint: `now: ${now}${max ? `, supports up to ${max.toLocaleString()}` : ''}`, disabled: true }];
       if (/^\d+$/.test(wanted)) {
         rows.push({ label: `Set to ${Number(wanted).toLocaleString()} tokens`, run: set(Number(wanted)) });
       } else {
-        for (const size of [8192, 16384, 32768, 65536, 131072]) {
+        for (const size of CONTEXT_SIZES) {
           if (!max || size <= max) rows.push({ label: `${size.toLocaleString()} tokens`, tag: size === current ? 'current' : '', run: set(size) });
         }
-        rows.push({ label: "Use LM Studio's own setting", tag: current ? '' : 'current', run: set(0) });
+        rows.push({ label: contextInfo.builtIn ? 'As large as fits in memory' : "Use LM Studio's own setting", tag: current ? '' : 'current', run: set(0) });
       }
       if (selected === 0) selected = 1; // the first row is information, not a choice
     }
   } else {
     const word = typed.trim().toLowerCase();
-    rows = COMMANDS.filter((c) => ('/' + c.name).startsWith(word)).map((c) => ({ label: '/' + c.name, hint: c.hint, run: c.run }));
+    rows = COMMANDS.filter((c) => ('/' + c.name).startsWith(word) && (!c.builtIn || state.builtIn)).map((c) => ({ label: '/' + c.name, hint: c.hint, run: c.run }));
     if (!rows.length) rows = [{ label: 'No such command', hint: 'Type / to see the list', disabled: true }];
   }
   selected = Math.min(selected, rows.length - 1);
   draw();
+}
+
+/** Put a command in the bar and show its list. */
+function openCommand(text) {
+  prompt.value = text;
+  engineInfo = null;
+  getInfo = null;
+  tuneInfo = null;
+  tuneNote = '';
+  selected = 0;
+  prompt.focus();
+  update();
+}
+
+/** A download moved on: redraw the lists that show it. */
+function engineJobChanged(job) {
+  if (engineInfo && !engineInfo.text) engineInfo.job = job;
+  if (/^\/(engine|get)(\s|$)/i.test(prompt.value) && !palette.hidden) {
+    if (!job) engineInfo = null; // finished: ask again what is installed
+    update();
+  }
 }
 
 function showModels() {
@@ -212,7 +461,7 @@ document.addEventListener('keydown', (e) => {
     draw();
   } else if (e.key === 'Tab') {
     stop();
-    if (usable && rows[selected].label.startsWith('/')) { prompt.value = rows[selected].label + (['/models', '/context', '/folders'].includes(rows[selected].label) ? ' ' : ''); update(); }
+    if (usable && rows[selected].label.startsWith('/')) { prompt.value = rows[selected].label + (['/models', '/context', '/folders', '/engine', '/get', '/tune'].includes(rows[selected].label) ? ' ' : ''); update(); }
   } else if (e.key === 'Enter') {
     stop(); // a line starting with "/" is never sent to the model
     if (usable && rows[selected] && rows[selected].run) rows[selected].run();

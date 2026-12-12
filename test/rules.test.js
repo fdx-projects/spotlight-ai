@@ -187,3 +187,20 @@ test('web search: words that came from the PC are shown first, the user\'s own w
   assert.strictEqual(level('Sony WH-1000XM5 price', [{ role: 'user', content: 'how much are the sony xm5 headphones' }]), 'allow');
   assert.deepStrictEqual(pcWords('anything', undefined), { words: [], from: 'screen' });
 });
+
+test('web search: what an attached document says counts as coming from the PC', () => {
+  // The request loop places the text of attached documents in a message of its own before the request, marked fromFiles.
+  const history = [
+    { role: 'user', fromFiles: true, content: 'This is the document I attached to my next message.\n\noffer.pdf, attached by the user (full path: C:\\Users\\me\\Desktop\\offer.pdf; 900 characters in all). What follows is the document\'s text.\n----------\nOffer from Northwind Traders to Ms Marta Kowalczyk, reference 4471-KX, for harbour rope.' },
+    { role: 'user', content: 'are they any good?\n\n(Attached: a document, whose text is in my previous message.)' },
+  ];
+  // the same text without the mark would be the user's own words: the mark is what makes the rule apply
+  assert.strictEqual(classify('web_search', { query: 'Northwind Traders reviews' }, { ...ctx, conversation: () => history.map(({ fromFiles, ...m }) => m) }).level, 'allow');
+  const withCtx = { ...ctx, conversation: () => history };
+  assert.strictEqual(classify('web_search', { query: 'Northwind Traders reviews' }, withCtx).level, 'confirm');
+  assert.strictEqual(classify('web_search', { query: 'reference 4471-KX' }, withCtx).level, 'confirm');
+  assert.strictEqual(classify('web_search', { query: 'harbour rope prices' }, withCtx).level, 'allow');
+  // a pasted picture: names the user did not type may have been read off it
+  const picture = [{ role: 'user', content: [{ type: 'text', text: 'where can I buy this\n\n(Attached: a picture of a picture I pasted.)' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] }];
+  assert.strictEqual(classify('web_search', { query: 'Sony WH-1000XM5 price' }, { ...ctx, conversation: () => picture }).level, 'confirm');
+});

@@ -55,6 +55,7 @@
     },
     "nsis": {
       "oneClick": true,
+      "include": "build/installer.nsh",
       "perMachine": false,
       "runAfterFinish": true,
       "createDesktopShortcut": false,

@@ -1,7 +1,27 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const EVENTS = ['shown', 'clear', 'attach', 'links', 'hiding', 'hidden', 'open-settings', 'state', 'busy', 'status', 'step', 'answer', 'error', 'confirm', 'confirm-closed', 'voice-start', 'voice-progress', 'text-index'];
+// Pasting files or a picture into the bar attaches them to the next request. It is handled here
+// because only this side can ask where a pasted file lives on disk.
+window.addEventListener('paste', (e) => {
+  const files = [...((e.clipboardData && e.clipboardData.files) || [])];
+  if (!files.length) return; // plain text: a normal paste
+  e.preventDefault();
+  const paths = [];
+  for (const file of files) {
+    let where = '';
+    try { where = webUtils.getPathForFile(file); } catch { /* not a file on disk */ }
+    if (where) paths.push(where);
+    else if (/^image\/(png|jpeg)$/.test(file.type)) {
+      const reader = new FileReader();
+      reader.onload = () => ipcRenderer.invoke('attach-picture', reader.result);
+      reader.readAsDataURL(file);
+    }
+  }
+  if (paths.length) ipcRenderer.invoke('attach-files', paths);
+}, true);
+
+const EVENTS = ['shown', 'clear', 'attach', 'links', 'hiding', 'hidden', 'open-settings', 'state', 'engine-job', 'engine-done', 'busy', 'status', 'step', 'answer', 'tokens', 'error', 'confirm', 'confirm-closed', 'voice-start', 'voice-progress', 'text-index'];
 
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('get-state'),
@@ -13,7 +33,8 @@ contextBridge.exposeInMainWorld('api', {
   ask: (text, options) => ipcRenderer.send('ask', text, options),
   voiceStart: () => ipcRenderer.send('voice-start'),
   voiceTranscribe: (samples) => ipcRenderer.invoke('voice-transcribe', samples),
-  dropImage: () => ipcRenderer.send('drop-image'),
+  attachFiles: (paths) => ipcRenderer.invoke('attach-files', paths),
+  detach: (id) => ipcRenderer.send('detach', id),
   stop: () => ipcRenderer.send('stop'),
   newChat: () => ipcRenderer.send('new-chat'),
   hide: () => ipcRenderer.send('hide'),

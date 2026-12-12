@@ -72,6 +72,105 @@ const partNumber = (name) => Number((name.match(/(\d+)\.xml$/) || [0, 0])[1]);
 const numbered = (files, pattern) => [...files.keys()].filter((n) => pattern.test(n)).sort((a, b) => partNumber(a) - partNumber(b));
 const part = (files, name) => (files.has(name) ? files.get(name)().toString('utf8') : '');
 
+// ---------------------------------------------------------------- Excel
+
+// Number formats Excel has built in that show a date or a time (the rest of 14-22 and 45-47).
+const BUILT_IN_DATE = new Set([14, 15, 16, 17, 22, 27, 28, 29, 30, 31, 34, 35, 36, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
+const BUILT_IN_TIME = new Set([18, 19, 20, 21, 32, 33, 45, 46, 47]);
+
+/** For each cell style: 'date', 'time' (a time of day or a length of time) or '' for a plain number. */
+function excelStyles(xml) {
+  const custom = new Map([...xml.matchAll(/<numFmt\b[^>]*\bnumFmtId="(\d+)"[^>]*\bformatCode="([^"]*)"/g)].map((m) => [Number(m[1]), decode(m[2])]));
+  const cellXfs = (xml.match(/<cellXfs\b[\s\S]*?<\/cellXfs>/) || [''])[0];
+  return [...cellXfs.matchAll(/<xf\b[^>]*>/g)].map((m) => {
+    const id = Number((m[0].match(/\bnumFmtId="(\d+)"/) || [0, 0])[1]);
+    if (BUILT_IN_DATE.has(id)) return 'date';
+    if (BUILT_IN_TIME.has(id)) return 'time';
+    const code = (custom.get(id) || '').replace(/"[^"]*"|\[\$[^\]]*\]|\\./g, ''); // quoted text and currency marks are not date letters
+    if (/[dy]/i.test(code)) return 'date';
+    if (/[hs]/i.test(code)) return 'time';
+    return '';
+  });
+}
+
+const two = (n) => String(n).padStart(2, '0');
+
+/** A cell's number the way a person reads it: a date, a time, or the number without rounding noise. */
+function excelNumber(raw, kind) {
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return raw;
+  if (kind === 'time' || (kind === 'date' && value < 1)) {
+    const minutes = Math.round(value * 1440);
+    return `${Math.floor(minutes / 60)}:${two(minutes % 60)}`; // 0.3125 is 7:30; 1.5 is 36:00 (a length of time)
+  }
+  if (kind === 'date' && value < 2958466) {
+    const day = new Date(Date.UTC(1899, 11, 30) + Math.round(value * 86400000));
+    const date = `${day.getUTCFullYear()}-${two(day.getUTCMonth() + 1)}-${two(day.getUTCDate())}`;
+    return value % 1 ? `${date} ${two(day.getUTCHours())}:${two(day.getUTCMinutes())}` : date;
+  }
+  return String(Number(value.toPrecision(12)));
+}
+
+/**
+ * A workbook as text: each sheet's name, then its rows, the cells of a row separated by " | ".
+ * Numbers, dates, times and the results of formulas are included. An empty cell between filled ones
+ * keeps its place, so a value still stands under its column's heading (hours under their day).
+ */
+function excelText(files) {
+  const names = [...part(files, 'xl/workbook.xml').matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map((m) => decode(m[1]));
+  const shared = [...part(files, 'xl/sharedStrings.xml').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)]
+    .map((m) => decode(m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').replace(/<[^>]*>/g, '')));
+  const sheets = numbered(files, /^xl\/worksheets\/sheet\d+\.xml$/);
+  // A workbook without readable sheets still gives its sheet names and the texts typed into it.
+  if (!sheets.length) return [...names, ...shared].join('\n');
+  const styles = excelStyles(part(files, 'xl/styles.xml'));
+  const out = [];
+  sheets.forEach((name, index) => {
+    const rows = [];
+    let firstColumn = Infinity;
+    for (const row of part(files, name).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+      const cells = [];
+      let next = 1;
+      for (const cell of row[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const body = cell[2] || '';
+        const type = (cell[1].match(/\bt="([^"]*)"/) || [0, 'n'])[1];
+        const value = (body.match(/<v\b[^>]*>([\s\S]*?)<\/v>/) || [0, ''])[1];
+        let text = '';
+        if (type === 's') text = shared[Number(value)] || '';
+        else if (type === 'inlineStr') text = decode(body.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').replace(/<[^>]*>/g, ''));
+        else if (type === 'str') text = decode(value);
+        else if (type === 'b') text = value === '1' ? 'TRUE' : 'FALSE';
+        else if (type === 'e') text = '';
+        else if (value !== '') text = excelNumber(value, styles[Number((cell[1].match(/\bs="(\d+)"/) || [0, -1])[1])] || '');
+        // "AB12" is column 28; a cell without a reference follows the one before it
+        const letters = (cell[1].match(/\br="([A-Z]+)\d+"/) || [0, ''])[1];
+        const column = letters ? [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) : next;
+        next = column + 1;
+        text = text.replace(/\s+/g, ' ').trim();
+        if (text) {
+          cells.push({ column, text });
+          firstColumn = Math.min(firstColumn, column);
+        }
+      }
+      if (cells.length) rows.push(cells);
+    }
+    const lines = rows.map((cells) => {
+      const line = [];
+      let at = firstColumn;
+      for (const cell of cells) {
+        const gap = cell.column - at;
+        if (gap > 40) line.push('…'); // a far-away cell: not worth forty empty places
+        else for (let i = 0; i < gap; i++) line.push('');
+        line.push(cell.text);
+        at = cell.column + 1;
+      }
+      return line.join(' | ');
+    });
+    if (lines.length || names[index]) out.push(`${names[index] || `Sheet ${index + 1}`}\n${lines.join('\n')}`.trim());
+  });
+  return out.join('\n\n');
+}
+
 function officeText(buf, type) {
   const files = unzip(buf);
   if (type === 'docx' || type === 'docm') {
@@ -82,9 +181,7 @@ function officeText(buf, type) {
     return numbered(files, /^ppt\/slides\/slide\d+\.xml$/).map((name) => xmlText(part(files, name), /<\/a:p>/g)).join('\n\n');
   }
   if (type === 'xlsx' || type === 'xlsm') {
-    const sheets = [...part(files, 'xl/workbook.xml').matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map((m) => decode(m[1]));
-    // The text of every cell lives in one shared list; numbers typed into cells are not included.
-    return `${sheets.join('\n')}\n${xmlText(part(files, 'xl/sharedStrings.xml'), /<\/si>/g, /<rPh\b[\s\S]*?<\/rPh>/g)}`;
+    return excelText(files);
   }
   if (type === 'odt') return xmlText(part(files, 'content.xml'), /<\/text:(p|h)>|<text:line-break\/>/g).replace(/<text:tab\/>/g, ' ');
   return '';

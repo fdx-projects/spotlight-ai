@@ -219,9 +219,9 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
 
   /** Send the conversation to the model and stream the answer into the toolbar. Returns the full answer. */
   async function stream(messages, signal) {
-    const { baseUrl, model, idleSeconds } = settings();
-    if (!model) throw new FriendlyError('No model is loaded in LM Studio.', 'model');
+    if (!settings().model) throw new FriendlyError('No model is chosen yet. Open the bar and type /models.', 'model');
     if (ensureModel) await ensureModel();
+    const { baseUrl, model, idleSeconds } = settings(); // after the model is ready: the built-in engine has its address only once it runs
     let res;
     try {
       res = await fetch(`${baseUrl}/chat/completions`, {

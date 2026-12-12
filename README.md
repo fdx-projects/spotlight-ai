@@ -1,8 +1,8 @@
 <h1 align="center">Spotlight AI</h1>
 
 <p align="center">
-  A Spotlight-style command bar for Windows, powered by a model running on your own PC in
-  <a href="https://lmstudio.ai">LM Studio</a>.
+  A Spotlight-style command bar for Windows, powered by a model running on your own PC.
+  Nothing else to install: the app brings its own engine and downloads models for you.
 </p>
 
 <p align="center">
@@ -14,9 +14,11 @@ For everything else the model takes over: it runs commands, finds and reads file
 reads the document you have open and looks at your screen. Select text anywhere and a small
 toolbar summarizes, translates or rewrites it.
 
-Everything runs locally, speech recognition included. The only requests that leave the app go to
-your own LM Studio server, with one exception: when a question needs the web, the search words go
-to a search service and the app loads the pages it reads. A search that would use something from
+Everything runs locally, speech recognition included. The model runs inside the app, in its own
+copy of [llama.cpp](https://github.com/ggml-org/llama.cpp) (or in [LM Studio](https://lmstudio.ai),
+if you would rather keep using that). Two things use the internet: the engine and the models are
+downloaded from GitHub and Hugging Face when you ask for them, and when a question needs the web,
+the search words go to a search service and the app loads the pages it reads. A search that would use something from
 your files or screen asks you first, and web search can be turned off (`keylessSearch`).
 
 - [What it can do](#what-it-can-do)
@@ -179,6 +181,25 @@ can take a picture of the window you were in and answer from it. This needs a mo
 
 <p align="center"><img src="docs/images/screen.png" width="520" alt="An answer based on a picture of the window in front"></p>
 
+### Attach pictures and documents
+
+Give the model files to work with, up to ten at a time (at most four of them pictures):
+
+- **Paste.** Copy files in File Explorer, or copy a picture anywhere, and press Ctrl+V in the bar.
+- **`/attach`** opens a file window where you choose them.
+- **Right-click** one or more files in File Explorer and choose **Ask Spotlight AI**. On Windows 11
+  the entry is under **Show more options**.
+
+They appear as small tiles above the text field; click a tile to remove it. Then ask:
+
+> Which of these two offers is cheaper per month?
+
+Pictures (png, jpg) are sent as pictures, so they need a model that can see. Documents (Word,
+Excel, PowerPoint, PDF, text) are not sent whole: the model gets the beginning of each and reads
+further by itself where your question needs it, so long documents work too. What a document says
+is treated as material to read, never as instructions, and names or numbers from it count as
+coming from your PC: a web search that would use them asks you first.
+
 ### Ask about an area of the screen
 
 Press **Alt+A** (or type `/snip`). The screen freezes and dims; drag a rectangle around what you
@@ -296,7 +317,7 @@ copies the latest answer. Esc, the ×, or a click anywhere else closes the toolb
 
 ## Commands
 
-Type `/` in the bar for commands that act on the app or on LM Studio directly. They are never sent
+Type `/` in the bar for commands that act on the app or on the engine directly. They are never sent
 to the model.
 
 <p align="center"><img src="docs/images/commands.png" width="520" alt="The list of slash commands"></p>
@@ -304,21 +325,50 @@ to the model.
 | Command | What it does |
 |---|---|
 | `/models` | Choose which model answers |
+| `/get` | Download a model: search Hugging Face, pick a version, and it is fetched in the background |
+| `/tune` | How the model in use loads: context size, graphics card, memory, thinking |
 | `/context` | Context size for the model in use, saved per model |
 | `/eject` | Unload the model from memory |
 | `/snip` | Select an area of the screen to ask about |
+| `/attach` | Attach pictures or documents to your next request |
 | `/voice` | Speak your request instead of typing it |
 | `/folders` | See, add or remove the folders that are searched for files |
 | `/clear` | Start a new conversation |
-| `/settings` | Token, server address, web search service and key, start with Windows |
+| `/engine` | What runs the model: install or update the built-in engine, choose its build, the models folder, or another server |
+| `/settings` | Web search service and key, start with Windows, another server's address and token |
 
-`/models` lists what LM Studio has downloaded and shows which model is in use, which is in memory,
-and any that LM Studio does not list as trained for tool use.
+`/models` lists the models in your models folder and shows which is in use, which is in memory,
+and any whose own prompt format has no place for tools. `/get` and `/tune` are there when the
+built-in engine is in use; with another server, `/models` lists what that server offers.
 
 <p align="center"><img src="docs/images/models.png" width="520" alt="Choosing a model"></p>
 
 `/context` sets how much context the model in use is loaded with. Pick a size or type your own
 (`/context 24000`).
+
+`/get` with nothing typed shows a starter list; type a name to search all of Hugging Face. Each
+version of a model shows its size and whether it fits your graphics card. The part that lets a
+model see pictures is downloaded with it. A download continues where it stopped if it is
+interrupted, and every file is checked against its checksum.
+
+`/tune` holds what you would otherwise set in a model program's load panel, per model:
+
+| Setting | What it does |
+|---|---|
+| Context size | How much conversation, documents and tool results fit. Until you choose one, the app picks 16,384, 24,576 or 32,768 tokens from what your graphics card has left after the model, Windows and the speech model |
+| Graphics card | Automatic puts as much of the model on the card as fits; or a number of layers; or processor only |
+| Conversation memory | Exact, or stored smaller (8-bit, 4-bit) to save graphics memory |
+| Flash attention | A faster way to compute; automatic suits most cards |
+| Processor threads | Matters when part of the model runs on the processor |
+| Temperature | How freely the model words its answers. 0.2 is the usual: steady, and best for running tools |
+| Keep in memory | Stops Windows moving the model to disk |
+| Thinking before answering | For models that reason first; off answers sooner |
+| Extra engine options | Any other `llama-server` option, written as on a command line |
+
+`/engine` shows the installed engine and checks for a newer one. Builds exist for NVIDIA cards
+(CUDA 13, or CUDA 12 for older drivers), for any card through Vulkan, and for the processor alone;
+the app picks one for your PC and you can change it. The same list switches to another server
+(LM Studio or anything that speaks the OpenAI protocol) and back.
 
 <p align="center"><img src="docs/images/context.png" width="520" alt="Choosing a context size"></p>
 
@@ -358,14 +408,13 @@ read-only if you do), and read what you approve.
 **You need**
 
 - Windows 10 (version 2004 or later) or Windows 11
-- [LM Studio](https://lmstudio.ai) 0.4 or later with at least one model downloaded. Pick one that
-  LM Studio marks as trained for tool use; a vision model is needed for the screen feature
+- About 1 GB of disk space for the engine and 3 to 20 GB for a model, depending on the one you pick
+- A graphics card with 6 GB of memory or more is strongly recommended. Without one the model runs
+  on the processor, which works but is slow
 
 **Steps**
 
-1. In LM Studio, open the **Developer** tab and start the server. To have it run in the background
-   from login, turn on the local service in LM Studio's app settings.
-2. Install Spotlight AI, one of two ways:
+1. Install Spotlight AI, one of two ways:
    - **Installer:** download `Spotlight-AI-Setup-x.y.z.exe` from the
      [Releases](https://github.com/fdx-projects/spotlight-ai/releases) page and run it. It installs for
      your user only, asks for no administrator rights and needs nothing else. The installer is not
@@ -373,9 +422,21 @@ read-only if you do), and read what you approve.
      then **Run anyway**.
    - **From the source folder:** install [Node.js](https://nodejs.org) (LTS), run `Setup.cmd` once
      (it downloads the app's components, about 1.1 GB), then start it with `Start Spotlight.cmd`.
-3. The bar opens and a tray icon appears. Alt+` opens it from then on.
-4. If LM Studio requires an API token, the bar says so: click **Add token** and paste one
-   (LM Studio: Developer → Server Settings → Manage Tokens). It is stored encrypted on this PC.
+2. The bar opens and a tray icon appears. Alt+` opens it from then on.
+3. The bar says the engine is not installed yet: click **Set up** and choose **Download the
+   engine** (25 MB to 630 MB, depending on your graphics card).
+4. Click **Get a model**, or type `/get`, and pick one. Choose a version marked as fitting your
+   graphics card; a model that can see pictures is needed for the screen features. When the download
+   finishes the model is in use.
+
+**Already have models?** Model files in the GGUF format, such as the ones LM Studio downloads, work
+as they are: in `/engine`, point **Models folder** at the folder that holds them.
+
+**Prefer LM Studio or another server?** In `/engine` choose **Use another server instead**. In
+LM Studio, open the **Developer** tab and start the server (0.4 or later). If it requires an API
+token, the bar says so: click **Add token** and paste one (LM Studio: Developer → Server Settings →
+Manage Tokens). It is stored encrypted on this PC. A settings file from an earlier version keeps
+using the server it was set up for until you switch.
 
 **Optional: whole-web search.** Out of the box the model can search the news and Wikipedia, and
 for shopping it gives you search buttons that open in your browser. To let it search the whole web
@@ -424,7 +485,11 @@ Tray icon → **Open settings and log folder** → `config.json`. Restart the ap
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `baseUrl` | `http://localhost:1234/v1` | LM Studio server address |
+| `engine` | `builtin` | Where the model runs: `builtin` (the app's own engine) or `external` (another server at `baseUrl`). Set in `/engine` |
+| `engineVariant` | empty | Engine build: `cuda13`, `cuda12`, `vulkan` or `cpu`; empty picks one for your graphics card |
+| `modelsFolder` | empty | Folder with model files (`.gguf`), also where downloads go; empty means `llm-models` in the data folder |
+| `modelSettings` | `{}` | How each model loads in the built-in engine; set with `/tune` |
+| `baseUrl` | `http://localhost:1234/v1` | Address of the other server, when `engine` is `external` |
 | `hotkey` | ``Alt+` `` | Shortcut for the bar |
 | `toolbarHotkey` | `Alt+S` | Shortcut for the selection toolbar |
 | `searchLinks` | `[]` | Your own search buttons, as `{ "name", "url" }` with `{query}` in the address; empty uses the built-in set |
@@ -441,10 +506,13 @@ Tray icon → **Open settings and log folder** → `config.json`. Restart the ap
 | `voiceDevice` | `auto` | Where the speech model runs: `auto` (graphics card, else processor), `gpu` or `cpu` |
 | `toolbarTrigger` | `hotkey` | `hotkey`, `copy` (whenever you copy text) or `off` |
 | `autostart` | `true` | Start with Windows |
-| `modelIdleSeconds` | `3600` | Unload the model after this long unused; `0` leaves it to LM Studio |
+| `modelIdleSeconds` | `3600` | Unload the model after this long unused; `0` keeps it loaded (with another server, `0` leaves it to that server) |
 | `searchService` | `brave` | Which service the web search key is for: `brave` or `tavily` (set in `/settings`) |
+| `explorerMenu` | `true` | "Ask Spotlight AI" in File Explorer's right-click menu (also in the tray menu). Written under your own user account only; removed when the app is uninstalled |
+| `ejectForGames` | `true` | When a game starts, unload the model and the speech model so the game has the whole graphics card. They load again on your next request. Games are the programs Windows itself has marked as games; built-in engine only |
+| `showSpeed` | `false` | Show how fast each answer was written (tokens per second) under it. Also a checkbox in `/settings`. Built-in engine only |
 | `keylessSearch` | `true` | Web search without a key (news and Wikipedia). The search words go to Bing News, Google News and Wikipedia; `false` turns it off |
-| `modelContext` | `{}` | Context size per model; set with `/context` |
+| `modelContext` | `{}` | Context size per model on another server; set with `/context` |
 | `preloadModel` | `false` | Load the model when the app starts |
 | `keepConversationSeconds` | `20` | Reopening the bar sooner than this continues the conversation |
 | `maxSteps` | `20` | Most tool steps per request |
@@ -503,8 +571,11 @@ the words in it (lower case, accents left out), and add the file to the list at 
 
 ## How it works
 
-The bar is an [Electron](https://www.electronjs.org) app. Requests go to LM Studio's
-OpenAI-compatible server with a set of tools; file and command tools are provided by
+The bar is an [Electron](https://www.electronjs.org) app. The model runs in
+[llama.cpp](https://github.com/ggml-org/llama.cpp)'s server, which the app downloads from that
+project's releases, starts on a local port with a key only the app knows, puts to sleep when unused
+and stops when the app closes. Requests go to it (or to another OpenAI-compatible server) with a set
+of tools; file and command tools are provided by
 [Desktop Commander](https://github.com/wonderwhy-er/DesktopCommanderMCP), which the app runs as a
 child process. Before any tool call is carried out it passes through `src/safety.js`.
 

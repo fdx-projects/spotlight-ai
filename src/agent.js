@@ -11,7 +11,7 @@ const MAX_HISTORY_CHARS = 28000;
 const OLD_RESULT_CHARS = 400; // what is kept of a tool result from an earlier turn when the history has to shrink
 const NUDGE = 'You have not answered yet. Reply now in plain text. If I asked for information, write out the actual results from the tool output (names, sizes, values). Do not reply with just "Done".';
 const IMAGE_GONE = '[An earlier screenshot was here. It has been removed to save space; call look_at_screen again if you need to see the screen.]';
-const NO_VISION = '[A screenshot was taken, but the loaded model cannot view images. Tell the user that seeing the screen needs a vision-capable model loaded in LM Studio.]';
+const NO_VISION = '[A screenshot was taken, but the loaded model cannot view images. Tell the user that seeing the screen needs a model that can see pictures.]';
 const hasImage = (m) => Array.isArray(m.content);
 const EMPTY_REPLY = /^(done|ok|okay|completed|finished|task completed|all done)?[.!\s]*$/i;
 
@@ -31,18 +31,18 @@ function stripThinking(text) {
 }
 
 function explainHttp(status, body) {
-  if (status === 401 || status === 403) return new FriendlyError('LM Studio rejected the request. Add your LM Studio API token in Settings.', 'auth');
+  if (status === 401 || status === 403) return new FriendlyError('The model server rejected the request. If it needs a token, add it in /settings.', 'auth');
   let detail = '';
   try { detail = JSON.parse(body).error?.message || JSON.parse(body).error || ''; } catch { detail = body.slice(0, 300); }
   if (/context|token/i.test(detail) && /exceed|overflow|too (long|many)/i.test(detail)) {
-    return new FriendlyError('The conversation no longer fits in the model\'s context window. Start a new chat (Ctrl+N), or raise the context length for this model in LM Studio.', 'context');
+    return new FriendlyError('The conversation no longer fits in the model\'s context window. Start a new chat (Ctrl+N), or raise the context size with /context.', 'context');
   }
-  return new FriendlyError(`LM Studio returned an error (${status}). ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.trim(), 'http');
+  return new FriendlyError(`The model server returned an error (${status}). ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.trim(), 'http');
 }
 
 function explainNetwork(err) {
   if (err.name === 'AbortError') return err;
-  return new FriendlyError('Can\'t reach LM Studio. Make sure its local server is running (Developer tab → Start server).', 'offline');
+  return new FriendlyError('Can\'t reach the model server. With LM Studio, make sure its local server is running (Developer tab → Start server); or type /engine to use the built-in engine.', 'offline');
 }
 
 class Agent {
@@ -98,18 +98,38 @@ class Agent {
    * and what was tried; only if that is not enough are the oldest whole turns dropped.
    */
   trimHistory() {
-    const size = () => this.history.reduce((n, m) => n + (hasImage(m) ? 3000 : (m.content || '').length) + JSON.stringify(m.tool_calls || '').length, 0);
-    for (let i = 0; i < this.history.length - 1 && size() > this.maxHistoryChars; i++) {
+    const size = () => this.historyChars();
+    // With a known context size the limit is what the instructions, the tools and an answer leave free.
+    const limit = this.contextChars() || this.maxHistoryChars;
+    for (let i = 0; i < this.history.length - 1 && size() > limit; i++) {
       const m = this.history[i];
       if (m.role === 'tool' && typeof m.content === 'string' && m.content.length > OLD_RESULT_CHARS + 80) {
         m.content = `${m.content.slice(0, OLD_RESULT_CHARS)}\n[The rest of this result was removed to save space. Run the tool again if it is needed.]`;
       }
     }
-    while (size() > this.maxHistoryChars) {
-      const nextUser = this.history.findIndex((m, i) => i > 0 && m.role === 'user');
+    // Whole turns go next, oldest first, never the one being answered. A turn starts at the user's message, or at
+    // the documents attached to it; the reminder to answer is not a turn.
+    const startsTurn = (m, i) => m.role === 'user' && m.content !== NUDGE && (m.fromFiles || !(this.history[i - 1] && this.history[i - 1].fromFiles));
+    while (size() > limit) {
+      const nextUser = this.history.findIndex((m, i) => i > 0 && startsTurn(m, i));
       if (nextUser === -1) break;
       this.history.splice(0, nextUser);
     }
+  }
+
+  historyChars() {
+    return this.history.reduce((n, m) => n + (hasImage(m) ? 3000 : (m.content || '').length) + JSON.stringify(m.tool_calls || '').length, 0);
+  }
+
+  /**
+   * How many characters of conversation fit the model's context, or 0 when its size is not known.
+   * The instructions and tools are measured from the first reply (about 5,000 tokens); 3,000 tokens stay free for
+   * thinking and the answer; a token is counted as 2.8 characters, which is on the careful side for web pages.
+   */
+  contextChars() {
+    const { contextTokens } = typeof this.settings === 'function' ? this.settings() : {};
+    if (!(contextTokens > 0)) return 0;
+    return Math.max(6000, Math.floor((contextTokens - (this.baseTokens || 5500) - 3000) * 2.8));
   }
 
   /** Keep only the newest screenshot in the conversation: pictures are large. */
@@ -129,7 +149,7 @@ class Agent {
   /** One streamed completion. Returns { content, toolCalls }. */
   async complete(signal) {
     this.dropOldImages(true);
-    const { baseUrl, model, idleSeconds } = this.settings();
+    const { baseUrl, model, idleSeconds, temperature } = this.settings();
     let res;
     try {
       res = await fetch(`${baseUrl}/chat/completions`, {
@@ -138,9 +158,9 @@ class Agent {
         signal,
         body: JSON.stringify({
           model,
-          messages: [{ role: 'system', content: this.systemPrompt() }, ...this.history.map(({ fromUser, ...message }) => message)],
+          messages: [{ role: 'system', content: this.systemPrompt() }, ...this.history.map(({ fromUser, fromFiles, ...message }) => message)],
           tools: [...this.local.specs, ...this.mcp.tools],
-          temperature: 0.2,
+          temperature: Number.isFinite(temperature) ? temperature : 0.2, // per model in the built-in engine (/tune)
           presence_penalty: 0, // a penalty discourages repeating file names and numbers from tool output
           ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}), // LM Studio: unload the model after this long unused
           stream: true,
@@ -153,6 +173,9 @@ class Agent {
 
     let content = '';
     const calls = [];
+    let finish = '';
+    let promptTokens = 0; let speed = 0;
+    let answerTokens = 0;
     let buffer = '';
     const decoder = new TextDecoder();
     for await (const chunk of res.body) {
@@ -167,6 +190,10 @@ class Agent {
         let json;
         try { json = JSON.parse(payload); } catch { continue; }
         if (json.error) throw explainHttp(500, JSON.stringify(json));
+        // How full the context is: llama.cpp reports it as timings, other servers as usage.
+        if (json.timings && json.timings.prompt_n >= 0) { promptTokens = (json.timings.prompt_n || 0) + (json.timings.cache_n || 0); answerTokens = json.timings.predicted_n || 0; speed = Number(json.timings.predicted_per_second) || 0; }
+        else if (json.usage && json.usage.prompt_tokens) { promptTokens = json.usage.prompt_tokens; answerTokens = json.usage.completion_tokens || 0; }
+        if (json.choices?.[0]?.finish_reason) finish = json.choices[0].finish_reason;
         const delta = json.choices?.[0]?.delta;
         if (!delta) continue;
         if (delta.reasoning_content || delta.reasoning) this.emit('status', { text: 'Thinking' });
@@ -185,6 +212,13 @@ class Agent {
         }
       }
     }
+    if (promptTokens) {
+      this.emit('tokens', { prompt: promptTokens, answer: answerTokens, finish, speed }); // speed: tokens a second, only llama.cpp reports it
+      // What the instructions and tools take by themselves: the whole prompt less the conversation (4 characters a token, so rather too much than too little).
+      if (!this.baseTokens) this.baseTokens = Math.min(promptTokens, Math.max(2000, promptTokens - Math.ceil(this.historyChars() / 4)));
+    }
+    // 'length' means the model ran out of room in the middle of its reply: what came is not an answer.
+    if (finish === 'length') throw new FriendlyError('The conversation has filled the model\'s context, so the answer was cut off. Start a new chat (Ctrl+N), or give the model more room with /context.', 'context');
     return { content: stripThinking(content), toolCalls: calls.filter(Boolean) };
   }
 
@@ -258,7 +292,7 @@ class Agent {
     this.emit('busy', { busy: true });
     try {
       const { model, maxSteps } = this.settings();
-      if (!model) throw new FriendlyError('No model selected. Load a model in LM Studio, then pick it from the model menu.', 'model');
+      if (!model) throw new FriendlyError('No model is chosen yet. Type /models to pick one.', 'model');
       this.emit('status', { text: 'Connecting to tools' });
       try {
         await this.mcp.connect();
@@ -268,27 +302,52 @@ class Agent {
 
       if (this.ensureModel) await this.ensureModel();
 
-      if (attachment) {
+      // What the user attached. Pictures go into the request itself. Documents were read by the app:
+      // their text goes in a message of its own just before the request, marked fromFiles so the
+      // ask-first rule for searches still treats it as file content and not as the user's own words.
+      // (Handing it over as a made-up read_document call left a small model answering with nothing.)
+      const images = (attachment && attachment.images) || [];
+      let documents = [];
+      if (attachment && attachment.documents) {
+        this.emit('status', { text: 'Reading what you attached' });
+        documents = await attachment.documents();
+        if (signal.aborted) throw new Error('stopped');
+      }
+      const attached = [];
+      if (images.length) attached.push(images.length === 1 ? `a picture of ${images[0].label}` : `${images.length} pictures`);
+      if (documents.length) attached.push(documents.length === 1 ? 'a document, whose text is in my previous message' : `${documents.length} documents, whose text is in my previous message`);
+      const said = attached.length ? `${userText}\n\n(Attached: ${attached.join(' and ')}.)` : userText;
+      if (documents.length) {
+        const text = documents.map((d) => d.text).join('\n\n==========\n\n');
+        this.history.push({
+          role: 'user',
+          fromFiles: true,
+          content: `${documents.length === 1 ? 'This is the document' : `These are the ${documents.length} documents`} I attached to my next message.\n\n${text}`,
+        });
+        documents.forEach((d, i) => this.emit('step', { id: `attached_${Date.now().toString(36)}_${i}`, tool: 'read_document', title: 'Read document', detail: d.name, state: d.isError ? 'error' : 'done', output: d.isError ? d.text : '' }));
+        // room for what was attached, so trimming does not cut it straight away
+        this.maxHistoryChars = Math.max(this.maxHistoryChars, text.length + 16000);
+      }
+      if (images.length) {
         this.history.push({
           role: 'user',
           fromUser: true,
-          content: [
-            { type: 'text', text: `${userText}\n\n(Attached: a picture of ${attachment.label}.)` },
-            { type: 'image_url', image_url: { url: attachment.url } },
-          ],
+          content: [{ type: 'text', text: said }, ...images.map((image) => ({ type: 'image_url', image_url: { url: image.url } }))],
         });
       } else {
-        this.history.push({ role: 'user', content: userText });
+        this.history.push({ role: 'user', content: said });
       }
       this.trimHistory();
-      this.lastOutput = null;
+      // If the model stays silent even when asked again, the attached text is shown rather than "Done."
+      this.lastOutput = documents.length ? { ok: true, text: documents.map((d) => d.text).join('\n\n') } : null;
       this.pendingImages = [];
-      let usedTools = false;
+      let usedTools = documents.length > 0; // an empty reply after reading attached documents is asked again, like after a tool
       let visionRetried = false;
       let nudged = false;
 
       for (let step = 0; step < maxSteps; step++) {
         this.emit('status', { text: step === 0 ? 'Thinking' : 'Working' });
+        if (step > 0 && this.contextChars()) this.trimHistory(); // tool results gathered in this turn count too
         let reply;
         try {
           reply = await this.complete(signal);

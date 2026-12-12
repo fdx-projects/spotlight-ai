@@ -54,3 +54,41 @@ test('when shortening is not enough, the oldest whole turns go', () => {
   agent.trimHistory();
   assert.deepStrictEqual(agent.history.map((m) => m.content.slice(0, 5)), ['two', 'b b b', 'three']);
 });
+
+test('with a known context size the conversation is kept to what fits in it', () => {
+  // 16,384 tokens, 5,000 of them instructions and tools, 3,000 kept free: about 23,000 characters of conversation.
+  const small = new Agent({ settings: () => ({ contextTokens: 16384 }) });
+  small.baseTokens = 5000;
+  assert.strictEqual(small.contextChars(), Math.floor((16384 - 5000 - 3000) * 2.8));
+  small.history = [...turn('tell me about this mouse', 2, 6000, 'It is a mouse.'), ...turn('any competitors?', 3, 6000, 'Several.'), { role: 'user', content: 'how does it compare to the other one?' }];
+  small.trimHistory();
+  assert.ok(small.historyChars() <= small.contextChars());
+  assert.strictEqual(small.history[small.history.length - 1].content, 'how does it compare to the other one?');
+  assert.ok(small.history.some((m) => /removed to save space/.test(m.content))); // older pages shortened
+
+  // The same conversation with twice the context is left whole.
+  const large = new Agent({ settings: () => ({ contextTokens: 32768 }) });
+  large.baseTokens = 5000;
+  const before = [...turn('tell me about this mouse', 2, 6000, 'It is a mouse.'), ...turn('any competitors?', 3, 6000, 'Several.'), { role: 'user', content: 'how does it compare to the other one?' }];
+  large.history = structuredClone(before);
+  large.trimHistory();
+  assert.deepStrictEqual(large.history, before);
+
+  // No context size known (another server with its own setting): the fixed limit as before.
+  assert.strictEqual(new Agent({ settings: () => ({}) }).contextChars(), 0);
+  assert.strictEqual(new Agent({}).contextChars(), 0);
+});
+
+test('documents attached to a request leave with it, and the turn being answered is never cut', () => {
+  const agent = new Agent({ settings: () => ({ contextTokens: 8192 }) });
+  agent.baseTokens = 5000;
+  agent.history = [
+    ...turn('an old question', 2, 4000, 'An old answer.'),
+    { role: 'user', fromFiles: true, content: 'This is the document I attached to my next message.\n\n' + 'd'.repeat(9000) },
+    { role: 'user', content: 'what does it say?' },
+  ];
+  agent.trimHistory();
+  assert.strictEqual(agent.history.length, 2); // the old turn went; the document stayed with its question
+  assert.strictEqual(agent.history[0].fromFiles, true);
+  assert.strictEqual(agent.history[1].content, 'what does it say?');
+});
