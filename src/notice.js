@@ -23,6 +23,8 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
   let hovered = false;
   let height = 0;
   let ticker = null;
+  let hiding = null; // the last card is shrinking away: the window hides when it is done
+  const LEAVE_MS = 240; // the page's card-out animation (0.18 s) and a little more
   const aborts = new Map();
 
   const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', extra: c.item.extra || '', placeholder: c.item.placeholder || '', thread: c.thread, busy: c.busy }));
@@ -66,11 +68,17 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
     if (!cards.length) {
       height = 0;
       send('nt-cards', []);
-      if (win && !win.isDestroyed() && win.isVisible()) { win.blur(); win.hide(); } // blur first: a hidden focused window stays Windows' active window
+      clearTimeout(hiding);
+      hiding = setTimeout(() => {
+        hiding = null;
+        if (!cards.length && win && !win.isDestroyed() && win.isVisible()) { win.blur(); win.hide(); } // blur first: a hidden focused window stays Windows' active window
+      }, LEAVE_MS);
       clearInterval(ticker);
       ticker = null;
       return;
     }
+    clearTimeout(hiding);
+    hiding = null;
     ensureWindow();
     win.setContentProtection(!visibleToCapture()); // what a mail says stays out of screen shares and recordings
     send('nt-cards', publicCards());
@@ -135,13 +143,14 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
     height = next;
     place();
     if (!win.isVisible()) win.showInactive(); // never takes the keyboard from what the user is doing
+    send('nt-sized'); // the cards that waited for room may appear now
   });
 
   return {
     push,
     dismiss,
     count: () => cards.length,
-    dispose: () => { clearInterval(ticker); for (const a of aborts.values()) a.abort(); if (win && !win.isDestroyed()) win.destroy(); },
+    dispose: () => { clearInterval(ticker); clearTimeout(hiding); for (const a of aborts.values()) a.abort(); if (win && !win.isDestroyed()) win.destroy(); },
   };
 }
 

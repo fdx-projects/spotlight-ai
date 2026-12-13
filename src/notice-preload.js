@@ -1,7 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = ['nt-cards', 'nt-text'];
+const EVENTS = ['nt-cards', 'nt-text', 'nt-sized'];
 
 contextBridge.exposeInMainWorld('nt', {
   dismiss: (id) => ipcRenderer.send('nt-dismiss', id),

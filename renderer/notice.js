@@ -7,7 +7,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const made = new Map(); // id -> { root, src, title, summary, extra, thread, ask }
 
 function make(card) {
-  const root = el('article', 'card');
+  const root = el('article', 'card pre'); // unseen until the window has room for it (see 'nt-sized')
   const head = el('header');
   const src = el('span', 'src');
   const close = el('button', 'x');
@@ -66,14 +66,15 @@ function report() {
 nt.on('nt-cards', (cards) => {
   const shown = cards.slice(0, SHOWN);
   const keep = new Set(shown.map((c) => c.id));
-  for (const [id, parts] of made) if (!keep.has(id)) { parts.root.remove(); made.delete(id); }
+  for (const [id, parts] of made) if (!keep.has(id)) { leave(parts.root); made.delete(id); }
   const old = box.querySelector('.more');
   if (old) old.remove();
   shown.forEach((card, i) => {
     let parts = made.get(card.id);
     if (!parts) { parts = make(card); made.set(card.id, parts); }
     fill(parts, card);
-    if (box.children[i] !== parts.root) box.insertBefore(parts.root, box.children[i] || null);
+    const live = [...box.children].filter((c) => !c.classList.contains('out')); // a card on its way out keeps its place
+    if (live[i] !== parts.root) box.insertBefore(parts.root, live[i] || null);
   });
   if (cards.length > SHOWN) {
     const more = el('button', 'more', `+${cards.length - SHOWN} more · dismiss all`);
@@ -81,6 +82,25 @@ nt.on('nt-cards', (cards) => {
     box.append(more);
   }
   report();
+});
+
+/** A card that is gone shrinks away first, then gives its room back. */
+function leave(root) {
+  if (root.classList.contains('pre')) { root.remove(); return; }
+  root.classList.remove('in');
+  root.classList.add('out');
+  let done = false;
+  const gone = () => { if (done) return; done = true; root.remove(); report(); };
+  root.addEventListener('animationend', gone, { once: true });
+  setTimeout(gone, 260); // should the animation never report its end
+}
+
+// The window is now as tall as the cards, and on screen: the ones waiting may appear.
+nt.on('nt-sized', () => {
+  // two frames on, so a window that was hidden a moment ago has drawn itself once before anything moves
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const root of box.querySelectorAll('.card.pre')) { root.classList.remove('pre'); root.classList.add('in'); }
+  }));
 });
 
 nt.on('nt-text', ({ id, text }) => {
