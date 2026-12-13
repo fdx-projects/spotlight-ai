@@ -195,3 +195,54 @@ test('engine: what is installed is read from its folder, and nothing is reported
   fs.writeFileSync(path.join(dir, 'installed.json'), JSON.stringify({ variant: 'cpu', tag: 'b1', folder: '..\\..\\Windows\\System32', runtime: '' }));
   assert.strictEqual(engine.installed(dir), null);
 });
+
+test('two requests arriving together start one engine, and a changed model replaces it', async () => {
+  const { Engine } = require('../src/engine');
+  const engine = new Engine({ log: () => {}, pidFile: path.join(os.tmpdir(), `spot-engine-${process.pid}.json`) });
+  const started = [];
+  let stopped = 0;
+  engine.start = async (spec) => { await new Promise((r) => setTimeout(r, 20)); started.push(spec.model); engine.child = {}; };
+  engine.stop = async () => { await new Promise((r) => setTimeout(r, 5)); if (engine.child) stopped++; engine.child = null; };
+  const a = { exe: 'x', args: ['-m', 'a'], model: 'a' };
+  await Promise.all([engine.ensure(a), engine.ensure(a), engine.ensure(a)]);
+  assert.deepStrictEqual(started, ['a']);
+  await engine.ensure(a);
+  assert.deepStrictEqual(started, ['a']);
+  await Promise.all([engine.ensure({ exe: 'x', args: ['-m', 'b'], model: 'b' }), engine.ensure(a)]);
+  assert.deepStrictEqual(started, ['a', 'b', 'a']);
+  assert.strictEqual(stopped, 2);
+});
+
+test('a model started with a small picture limit is loaded again with a proper one', async () => {
+  const { Engine, pictureLimit, pictureBoost, pictureParts } = require('../src/engine');
+  const said = ['load_hparams: image max tokens is capped to 280 by default, the model supports up to 1120', 'something else'];
+  assert.deepStrictEqual(pictureLimit(said), { now: 280, max: 1120 });
+  assert.strictEqual(pictureLimit(['nothing about pictures']), null);
+  assert.strictEqual(pictureBoost({ now: 280, max: 1120 }, ['-m', 'a']), 512);
+  assert.strictEqual(pictureBoost({ now: 2116, max: 4096 }, ['-m', 'a']), 0); // already larger: left alone
+  assert.strictEqual(pictureBoost({ now: 280, max: 1120 }, ['-m', 'a', '--image-max-tokens', '300']), 0); // the user's own choice stands
+  assert.strictEqual(pictureBoost(null, []), 0);
+
+  const engine = new Engine({ log: () => {}, pidFile: path.join(os.tmpdir(), `spot-engine-p-${process.pid}.json`) });
+  const started = [];
+  engine.start = async (spec) => { started.push(spec.args.join(' ')); engine.child = {}; if (spec.model === 'small' && !spec.args.includes('--image-max-tokens')) engine.pictureCap = pictureLimit(said); };
+  engine.stop = async () => { engine.child = null; engine.signature = ''; };
+  const small = { exe: 'x', args: ['-m', 'small'], model: 'small' };
+  await engine.ensure(small);
+  assert.deepStrictEqual(started, ['-m small', '-m small --image-max-tokens 512']);
+  assert.strictEqual(engine.pictureTokens, 512);
+  await engine.ensure(small); // the same request again: nothing restarts
+  assert.strictEqual(started.length, 2);
+  await engine.ensure({ exe: 'x', args: ['-m', 'other'], model: 'other' });
+  assert.strictEqual(engine.pictureTokens, 0); // said nothing: not known
+  await engine.ensure(small); // learnt: one start, not two
+  assert.deepStrictEqual(started.slice(3), ['-m small --image-max-tokens 512']);
+
+  // the whole screen: in parts only for a model with a small picture limit
+  assert.strictEqual(pictureParts(4096, 1152, 512), 4);
+  assert.strictEqual(pictureParts(1920, 1080, 512), 2);
+  assert.strictEqual(pictureParts(3440, 1440, 512), 3);
+  assert.strictEqual(pictureParts(1080, 1920, 512), 1);
+  assert.strictEqual(pictureParts(4096, 1152, 2116), 1);
+  assert.strictEqual(pictureParts(4096, 1152, 0), 1);
+});

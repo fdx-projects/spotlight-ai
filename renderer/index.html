@@ -50,10 +50,55 @@
           </label>
           <p class="help">With a key the model searches the whole web: shops, prices, reviews. Without one it searches news and Wikipedia.</p>
           <label class="row"><input id="set-auto" type="checkbox"> Start with Windows</label>
+          <label class="row"><input id="set-keep" type="checkbox"> Keep the model loaded (loads at start, leaves for games and returns after)</label>
           <label class="row"><input id="set-speed" type="checkbox"> Show the speed under each answer (tokens per second)</label>
           <div class="actions">
             <span id="set-msg" class="help"></span>
             <button id="set-save" class="btn primary">Save</button>
+          </div>
+        </section>
+
+        <section id="mail" hidden>
+          <div id="mail-list"></div>
+          <div class="seg" role="tablist" aria-label="Kind of account">
+            <button id="mail-kind-imap" class="seg-btn" role="tab" aria-selected="true">IMAP</button>
+            <button id="mail-kind-ms" class="seg-btn" role="tab" aria-selected="false">Microsoft</button>
+          </div>
+          <div id="mail-imap" class="mail-form">
+            <div class="mail-fields">
+              <label>Mail address
+                <input id="mail-address" type="text" autocomplete="off" spellcheck="false" placeholder="you@example.org">
+              </label>
+              <label>Password
+                <input id="mail-pass" type="password" autocomplete="off" placeholder="Gmail: an app password">
+              </label>
+            </div>
+            <label>Mail server (only if it is not found by itself)
+              <input id="mail-server" type="text" autocomplete="off" spellcheck="false" placeholder="mail.example.org">
+            </label>
+            <p class="help">For a mailbox at your own domain, Gmail and most others. The password is checked against the server and stored encrypted on this PC.</p>
+          </div>
+          <div id="mail-microsoft" class="mail-form" hidden>
+            <label id="mail-client-label" hidden>Your own Microsoft application ID (optional)
+              <input id="mail-client" type="text" autocomplete="off" spellcheck="false" placeholder="1a2b3c4d-1234-1234-1234-1a2b3c4d5e6f">
+            </label>
+            <p class="help">For Hotmail, Outlook.com and Microsoft 365. You sign in on Microsoft's page in your browser and allow reading mail and calendar; Spotlight never sees that password.</p>
+            <button id="mail-client-change" class="link">Use my own application ID</button>
+            <button id="mail-client-reset" class="link" hidden>Using your own application ID · go back to the built-in one</button>
+          </div>
+          <label>Show a card for
+            <select id="mail-mode">
+              <option value="people">Mail from people (no newsletters)</option>
+              <option value="all">All new mail</option>
+              <option value="off">Nothing for now</option>
+            </select>
+          </label>
+          <p class="help">Inboxes are only read: nothing is marked as read, moved, deleted or sent.</p>
+          <div id="mail-msg" class="help mail-msg" hidden></div>
+          <div class="actions">
+            <button id="mail-close" class="btn">Close</button>
+            <button id="mail-add" class="btn primary">Add account</button>
+            <button id="mail-ms" class="btn primary" hidden>Sign in with Microsoft</button>
           </div>
         </section>
 
@@ -80,6 +125,7 @@
   <script src="backdrop.js"></script>
   <script src="renderer.js"></script>
   <script src="commands.js"></script>
+  <script src="mail.js"></script>
   <script src="instant.js"></script>
   <script src="voice.js"></script>
 </body>

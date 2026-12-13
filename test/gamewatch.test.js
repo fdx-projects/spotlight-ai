@@ -57,3 +57,37 @@ test('a game is reported once, not while a request runs, and not when it was the
   await watch.tick();
   assert.deepStrictEqual(seen, [1, 3]);
 });
+
+test('with "keep loaded" the watch goes on while the model is out and reports the end of the game', async () => {
+  let active = true;
+  let keep = true;
+  const events = [];
+  const watch = new GameWatch({ active: () => active, always: () => keep, onGame: (g) => { events.push('game ' + g.pid); active = false; return true; }, onClear: () => { events.push('clear'); active = true; } });
+  let now = [];
+  watch.running = async () => now;
+  await watch.tick();
+  now = [{ name: 'SpaceRacer.exe', pid: 1 }];
+  await watch.tick(); // the game starts: the model goes
+  assert.deepStrictEqual(events, ['game 1']);
+  await watch.tick(); // still playing, nothing loaded
+  assert.strictEqual(watch.playing, true);
+  now = [];
+  await watch.tick(); // gone once: could be a launcher handing over
+  assert.deepStrictEqual(events, ['game 1']);
+  now = [{ name: 'SpaceRacer.exe', pid: 2 }];
+  await watch.tick(); // it was: the game itself is up now, and nothing is loaded to take away
+  now = [];
+  await watch.tick();
+  await watch.tick(); // gone twice: over
+  assert.deepStrictEqual(events, ['game 1', 'clear']);
+  assert.strictEqual(watch.playing, false);
+  await watch.tick();
+  assert.deepStrictEqual(events, ['game 1', 'clear']); // said once
+  // without "keep loaded" nothing is watched while the model is out, and nothing comes back by itself
+  keep = false;
+  now = [{ name: 'SpaceRacer.exe', pid: 3 }];
+  await watch.tick();
+  now = [];
+  await watch.tick(); await watch.tick(); await watch.tick();
+  assert.deepStrictEqual(events, ['game 1', 'clear', 'game 3']);
+});

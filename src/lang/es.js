@@ -85,5 +85,42 @@ module.exports = {
     before: ['antes de', 'antes del'],
   },
 
+  // Words for the instant controls and timers ("volume 30", "wifi off", "timer 10 min"). Regular-expression text.
+
+  controls: {
+
+    volume: ['volumen'],
+
+    mute: ['silenciar', 'silencio'],
+
+    unmute: ['activar sonido'],
+
+    brightness: ['brillo'],
+
+    dark: ['modo oscuro', 'tema oscuro'],
+
+    light: ['modo claro', 'tema claro'],
+
+    wifi: ['wi-?fi'],
+
+    bluetooth: ['bluetooth'],
+
+    on: ['activar', 'encender'],
+
+    off: ['desactivar', 'apagar'],
+
+    lock: ['bloquear', 'bloquear pc'],
+
+    timer: ['temporizador'],
+
+    hours: ['h', 'horas?'],
+
+    minutes: ['m', 'min', 'minutos?'],
+
+    seconds: ['s', 'seg', 'segundos?'],
+
+  },
+
+
   silence: ['gracias', 'muchas gracias', 'gracias por ver el video', 'subtitulos\\b.*', 'adios'],
 };

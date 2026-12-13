@@ -242,6 +242,7 @@ function closeConfirm() {
 
 function closeSheets() {
   $('settings').hidden = true;
+  $('mail').hidden = true;
 }
 
 function toggleSettings(force) {
@@ -258,6 +259,7 @@ function toggleSettings(force) {
   $('set-service').value = state.searchService || 'brave';
   $('set-auto').checked = !!state.autostart;
   $('set-speed').checked = !!state.showSpeed;
+  $('set-keep').checked = !!state.keepModelLoaded;
   $('set-msg').textContent = '';
   panel.hidden = false;
   (state.builtIn ? $('set-search') : state.hasApiKey ? $('set-url') : $('set-key')).focus();
@@ -266,7 +268,7 @@ function toggleSettings(force) {
 async function saveSettings() {
   $('set-save').disabled = true;
   $('set-msg').textContent = 'Checking connection…';
-  const next = await api.saveSettings({ baseUrl: $('set-url').value, apiKey: $('set-key').value, searchKey: $('set-search').value, searchService: $('set-service').value, autostart: $('set-auto').checked, showSpeed: $('set-speed').checked });
+  const next = await api.saveSettings({ baseUrl: $('set-url').value, apiKey: $('set-key').value, searchKey: $('set-search').value, searchService: $('set-service').value, autostart: $('set-auto').checked, showSpeed: $('set-speed').checked, keepModelLoaded: $('set-keep').checked });
   $('set-save').disabled = false;
   applyState(next);
   if (next.models.length || next.builtIn) {
@@ -323,7 +325,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
     if (busy) api.stop();
-    else if (!$('settings').hidden) { closeSheets(); prompt.focus(); }
+    else if (!$('settings').hidden || !$('mail').hidden) { closeSheets(); prompt.focus(); }
     else api.hide();
   } else if (e.key === 'Enter') {
     if (!$('settings').hidden) saveSettings();

@@ -17,6 +17,8 @@ const { execFile } = require('child_process');
 const { startApps } = require('./localtools');
 const fileIndex = require('./fileindex');
 const quick = require('./quick');
+const controls = require('./controls');
+const { spanText } = require('./reminders');
 const previewer = require('./preview');
 
 const APP_ALIASES = { 'vs code': 'visual studio code', vscode: 'visual studio code', code: 'visual studio code', chrome: 'google chrome', edge: 'microsoft edge', explorer: 'file explorer', calc: 'calculator', cmd: 'command prompt' };
@@ -174,6 +176,12 @@ function lookUp(text) {
   const answer = value === null ? quick.convert(raw) || quick.dateAnswer(raw) : null;
   if (answer) rows.push({ kind: 'sum', title: answer.title, subtitle: `${answer.subtitle} · Enter copies`, target: answer.copy, score: 200 });
 
+  // Typed controls ("volume 30", "wifi off") and timers ("timer 10 min") act on Enter.
+  const asked = value === null && !answer ? quick.control(raw) : null;
+  if (asked) rows.push({ kind: 'control', title: controls.describe(asked), subtitle: 'Enter does it', target: asked, score: 210 });
+  const countdown = value === null && !answer && !asked ? quick.timer(raw) : null;
+  if (countdown) rows.push({ kind: 'timer', title: `Timer: ${spanText(countdown.seconds)}${countdown.label ? ` · ${countdown.label}` : ''}`, subtitle: 'Enter starts it; Windows shows a notification when it ends', target: countdown, score: 210 });
+
   if (/^(https?:\/\/|www\.)\S+$/i.test(raw) || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|org|net|io|dev|ai|app|de|hr|uk|eu|fr|it|es|nl|at|ch)(\/\S*)?$/i.test(raw)) {
     rows.push({ kind: 'link', title: raw, subtitle: 'Open in browser', target: /^https?:\/\//i.test(raw) ? raw : `https://${raw}`, score: 150 });
   }
@@ -189,16 +197,24 @@ function lookUp(text) {
   rows.sort((a, b) => b.score - a.score);
   const top = rows.slice(0, MAX_ROWS);
   const words = name.split(/\s+/).length;
-  const strong = top.length > 0 && (top[0].kind === 'sum' || top[0].kind === 'link' || (top[0].score >= 90 && words <= 4));
+  const strong = top.length > 0 && (top[0].kind === 'sum' || top[0].kind === 'link' || top[0].kind === 'control' || top[0].kind === 'timer' || (top[0].score >= 90 && words <= 4));
   // Words that are neither a sum, a date, an address nor a question may be words from inside a document.
   const textQuery = value === null && !answer && !top.some((r) => r.kind === 'link') && !questionLike && !verb && name.trim().length >= 4 && words <= 6 ? name.trim() : '';
   return { top, strong, textQuery };
 }
 
 /** Carry out a row from the last query. Returns a short description of what happened. */
-async function run(id, { shell, clipboard }) {
+async function run(id, { shell, clipboard, control, timer }) {
   const row = lastRows.get(id);
   if (!row) return { ok: false, text: 'That result is no longer available.' };
+  if (row.kind === 'control') {
+    const res = await control(row.target);
+    return { ok: res.ok, text: res.text, stay: true, note: '' };
+  }
+  if (row.kind === 'timer') {
+    const res = await timer(row.target.seconds, row.target.label);
+    return { ok: res.ok, text: res.text, stay: true, note: '/reminders shows and cancels it' };
+  }
   if (row.kind === 'app') {
     await new Promise((resolve) => execFile('explorer.exe', [`shell:AppsFolder\\${row.target}`], { windowsHide: true }, () => resolve()));
     return { ok: true, text: `Opened ${row.title}` };

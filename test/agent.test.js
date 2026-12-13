@@ -92,3 +92,23 @@ test('documents attached to a request leave with it, and the turn being answered
   assert.strictEqual(agent.history[0].fromFiles, true);
   assert.strictEqual(agent.history[1].content, 'what does it say?');
 });
+
+test('messages go out in an order every chat template accepts', () => {
+  const { alternate } = require('../src/agent');
+  const picture = [{ type: 'text', text: 'This is the picture.' }, { type: 'image_url', image_url: { url: 'data:x' } }];
+  const sent = alternate([
+    { role: 'user', content: 'From the attached file: totals' },
+    { role: 'user', content: 'what is the total?' },
+    { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'look_at_screen', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: 'c1', content: 'Took a picture.' },
+    { role: 'user', content: picture },
+    { role: 'user', content: 'and the date?' },
+  ]);
+  assert.deepStrictEqual(sent.map((m) => m.role), ['user', 'assistant', 'tool', 'assistant', 'user']);
+  assert.strictEqual(sent[0].content, 'From the attached file: totals\n\nwhat is the total?');
+  assert.strictEqual(sent[4].content.length, 3); // the picture message and the question after it, as one
+  assert.deepStrictEqual(sent[4].content[2], { type: 'text', text: 'and the date?' });
+  // an ordinary conversation is left exactly as it is
+  const plain = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }, { role: 'user', content: 'bye' }];
+  assert.deepStrictEqual(alternate(plain), plain);
+});

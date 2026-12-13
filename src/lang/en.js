@@ -90,5 +90,24 @@ module.exports = {
   },
 
   // What the speech model writes when it hears only noise.
+  // Words for the instant controls and timers ("volume 30", "wifi off", "timer 10 min"). Regular-expression text.
+  controls: {
+    volume: ['volume', 'sound'],
+    mute: ['mute'],
+    unmute: ['unmute'],
+    brightness: ['brightness'],
+    dark: ['dark mode', 'dark theme'],
+    light: ['light mode', 'light theme'],
+    wifi: ['wi-?fi', 'wi fi'],
+    bluetooth: ['bluetooth'],
+    on: ['on'],
+    off: ['off'],
+    lock: ['lock', 'lock pc', 'lock screen', 'lock the pc'],
+    timer: ['timer'],
+    hours: ['h', 'hrs?', 'hours?'],
+    minutes: ['m', 'mins?', 'minutes?'],
+    seconds: ['s', 'secs?', 'seconds?'],
+  },
+
   silence: ['you', 'thank you', 'thanks', 'thanks for watching', 'bye'],
 };

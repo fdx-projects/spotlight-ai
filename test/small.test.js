@@ -1,0 +1,140 @@
+'use strict';
+// Memory, reminders, typed controls and timers, clipboard history.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const lang = require('../src/lang');
+const quick = require('../src/quick');
+const controls = require('../src/controls');
+const memory = require('../src/memory');
+const { Reminders, resolveTime, whenText, spanText } = require('../src/reminders');
+const { ClipHistory } = require('../src/cliphistory');
+
+const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'spot-small-'));
+
+test('typed controls', () => {
+  lang.use(['en', 'de']);
+  assert.deepStrictEqual(quick.control('volume 30'), { control: 'volume', value: 30 });
+  assert.deepStrictEqual(quick.control('Volume 30 %'), { control: 'volume', value: 30 });
+  assert.deepStrictEqual(quick.control('brightness 100'), { control: 'brightness', value: 100 });
+  assert.deepStrictEqual(quick.control('mute'), { control: 'mute', value: true });
+  assert.deepStrictEqual(quick.control('unmute'), { control: 'mute', value: false });
+  assert.deepStrictEqual(quick.control('dark mode'), { control: 'theme', value: 'dark' });
+  assert.deepStrictEqual(quick.control('Wi-Fi off'), { control: 'wifi', value: 'off' });
+  assert.deepStrictEqual(quick.control('bluetooth on'), { control: 'bluetooth', value: 'on' });
+  assert.deepStrictEqual(quick.control('wlan aus'), { control: 'wifi', value: 'off' }); // German
+  assert.deepStrictEqual(quick.control('lock'), { control: 'lock', value: '' });
+  for (const not of ['volume', 'volume 130', 'what is the volume', 'turn it off', 'dark', 'wifi', 'mute the neighbours']) assert.strictEqual(quick.control(not), null, not);
+  lang.use(['en']);
+  assert.strictEqual(quick.control('wlan aus'), null); // a language that is not chosen does not apply
+});
+
+test('typed timers', () => {
+  lang.use(['en']);
+  assert.deepStrictEqual(quick.timer('timer 10 min'), { seconds: 600, label: '' });
+  assert.deepStrictEqual(quick.timer('timer 1h 30m'), { seconds: 5400, label: '' });
+  assert.deepStrictEqual(quick.timer('timer 1.5 hours'), { seconds: 5400, label: '' });
+  assert.deepStrictEqual(quick.timer('20 minute timer'), { seconds: 1200, label: '' });
+  assert.deepStrictEqual(quick.timer('timer 5 min tea'), { seconds: 300, label: 'tea' });
+  assert.deepStrictEqual(quick.timer('timer 45'), { seconds: 2700, label: '' }); // a bare number is minutes
+  for (const not of ['timer', 'timer tea', 'timer 0 min', 'timer 30 hours', 'egg timer recipe']) assert.strictEqual(quick.timer(not), null, not);
+});
+
+test('what a control may be asked to do', () => {
+  assert.deepStrictEqual(controls.check('volume', '45%'), { control: 'volume', value: 45 });
+  assert.deepStrictEqual(controls.check('Brightness', 70), { control: 'brightness', value: 70 });
+  assert.deepStrictEqual(controls.check('mute', 'false'), { control: 'mute', value: false });
+  assert.deepStrictEqual(controls.check('theme', 'Dark'), { control: 'theme', value: 'dark' });
+  assert.deepStrictEqual(controls.check('wifi', 'off'), { control: 'wifi', value: 'off' });
+  assert.deepStrictEqual(controls.check('bluetooth', true), { control: 'bluetooth', value: 'on' });
+  for (const [c, v] of [['volume', 140], ['volume', ''], ['brightness', 'high'], ['theme', 'blue'], ['wifi', 'maybe'], ['shutdown', ''], ['volume', '30; calc']]) assert.ok(controls.check(c, v).error, `${c} ${v}`);
+  assert.strictEqual(controls.describe({ control: 'volume', value: 30 }), 'Set the volume to 30%');
+});
+
+test('notes are kept, not doubled, removed, and capped for the prompt', () => {
+  const file = path.join(scratch(), 'memory.md');
+  assert.deepStrictEqual(memory.notes(file), []);
+  assert.ok(memory.add(file, 'My accountant is   Ann Lee').ok);
+  assert.strictEqual(memory.add(file, 'my accountant is ann lee').text, 'That was already remembered.');
+  assert.ok(memory.add(file, 'Invoices go in D:\\Work\\Invoices').ok);
+  assert.ok(!memory.add(file, '').ok);
+  assert.ok(!memory.add(file, 'x'.repeat(301)).ok);
+  assert.deepStrictEqual(memory.notes(file), ['My accountant is Ann Lee', 'Invoices go in D:\\Work\\Invoices']);
+  assert.match(fs.readFileSync(file, 'utf8'), /^# What Spotlight remembers/); // a file the user can read and edit
+  fs.appendFileSync(file, 'a line the user typed without a dash\n- and one with\n');
+  assert.deepStrictEqual(memory.forPrompt(file), ['- My accountant is Ann Lee', '- Invoices go in D:\\Work\\Invoices', '- and one with']);
+  assert.deepStrictEqual(memory.forPrompt(file, 30), ['- and one with']); // the newest are kept when room is short
+  assert.deepStrictEqual(memory.remove(file, 'ACCOUNTANT'), ['My accountant is Ann Lee']);
+  assert.deepStrictEqual(memory.remove(file, 'nothing like this'), []);
+  assert.strictEqual(memory.notes(file).length, 2);
+});
+
+test('when a reminder is for', () => {
+  const now = new Date(2026, 11, 14, 10, 30, 0);
+  assert.strictEqual(resolveTime({ minutes: 20 }, now).getTime(), now.getTime() + 20 * 60000);
+  assert.deepStrictEqual(resolveTime({ at: '15:00' }, now), new Date(2026, 11, 14, 15, 0, 0));
+  assert.deepStrictEqual(resolveTime({ at: '9:15' }, now), new Date(2026, 11, 15, 9, 15, 0)); // already past today: tomorrow
+  assert.deepStrictEqual(resolveTime({ at: '2026-12-20T08:00' }, now), new Date(2026, 11, 20, 8, 0, 0));
+  for (const bad of [{ at: '25:00' }, { at: '2026-12-01T08:00' }, { at: 'soon' }, { minutes: -5 }, { minutes: 'x' }, {}]) assert.strictEqual(typeof resolveTime(bad, now), 'string', JSON.stringify(bad));
+  assert.strictEqual(whenText(new Date(2026, 11, 14, 12, 40), now), 'today 12:40 (in 2 h 10 min)');
+  assert.strictEqual(whenText(new Date(2026, 11, 15, 9, 0), now), 'tomorrow 09:00 (in 22 h 30 min)');
+  assert.strictEqual(spanText(5400), '1 h 30 min');
+  assert.strictEqual(spanText(90), '1 min 30 s');
+});
+
+test('reminders are kept across a restart, shown when due, and cancelled', async () => {
+  const file = path.join(scratch(), 'reminders.json');
+  const shown = [];
+  const first = new Reminders({ file, notify: (r) => shown.push(r) });
+  first.start();
+  const soon = first.add('Call back', new Date(Date.now() + 60));
+  const later = first.add('Pay the invoice', new Date(Date.now() + 3600000));
+  const gone = first.add('Not needed', new Date(Date.now() + 7200000));
+  assert.strictEqual(first.cancel(gone.id).text, 'Not needed');
+  assert.strictEqual(first.cancel(999), null);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepStrictEqual(shown.map((r) => [r.text, r.late]), [['Call back', false]]);
+  assert.deepStrictEqual(first.list().map((r) => r.id), [later.id]);
+  first.stop();
+  // the app was closed while one came due
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  saved.push({ id: 40, text: 'Missed', at: Date.now() - 600000 });
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const second = new Reminders({ file, notify: (r) => shown.push(r) });
+  second.start();
+  assert.deepStrictEqual(shown.map((r) => [r.text, r.late]), [['Call back', false], ['Missed', true]]);
+  assert.deepStrictEqual(second.list().map((r) => r.text), ['Pay the invoice']);
+  assert.ok(second.add('Next', new Date(Date.now() + 60000)).id > 40); // numbers are not reused
+  second.stop();
+  assert.ok(soon.id);
+});
+
+test('clipboard history: newest first, no doubles, nothing from a password manager or the app itself', async () => {
+  let now = 'before the app started';
+  let formats = ['text/plain'];
+  const clips = new ClipHistory({ read: async () => now, formats: async () => formats, max: 3 });
+  clips.last = now;
+  await clips.tick();
+  assert.deepStrictEqual(clips.list(), []);
+  for (const text of ['one', 'two', 'one', '   ', 'three']) { now = text; await clips.tick(); }
+  assert.deepStrictEqual(clips.list().map((c) => c.text), ['three', 'one', 'two']);
+  now = 'hunter2-secret';
+  formats = ['text/plain', 'ExcludeClipboardContentFromMonitorProcessing'];
+  await clips.tick();
+  formats = ['text/plain'];
+  clips.pause(60000); // the selection toolbar is copying
+  now = 'selected by the toolbar';
+  await clips.tick();
+  clips.pausedUntil = 0;
+  now = 'pasted back by the app';
+  clips.wrote(now);
+  await clips.tick();
+  now = 'x'.repeat(20001);
+  await clips.tick();
+  assert.deepStrictEqual(clips.list().map((c) => c.text), ['three', 'one', 'two']);
+  now = 'four';
+  await clips.tick();
+  assert.deepStrictEqual(clips.list().map((c) => c.text), ['four', 'three', 'one']); // the oldest drops out
+});

@@ -317,6 +317,39 @@ function engineArgs(model, settings, { idleSeconds = 0 } = {}) {
   return [...args, ...splitArgs(s.extra)];
 }
 
+// ---------------------------------------------------------------- pictures
+
+// Some models (Gemma) are started by llama.cpp with far fewer tokens per picture than they can take: 280 of 1,120,
+// which turns a screenshot into a blur the model then describes from imagination. The engine says so while loading.
+// 512 is what one batch holds, and such models must take a picture in one batch; it costs no extra memory.
+const PICTURE_ROOM = 512;
+
+/** What the engine wrote about its picture limit while loading: { now, max }, or null when it said nothing. */
+function pictureLimit(lines) {
+  for (const line of lines) {
+    const m = /image max tokens is capped to (\d+) by default, the model supports up to (\d+)/.exec(String(line));
+    if (m) return { now: Number(m[1]), max: Number(m[2]) };
+  }
+  return null;
+}
+
+/** The limit to start the model with instead, or 0 when it is fine as it is (or the user set one in "extra"). */
+function pictureBoost(limit, args) {
+  if (!limit || args.includes('--image-max-tokens')) return 0;
+  const better = Math.min(limit.max, PICTURE_ROOM);
+  return better > limit.now ? better : 0;
+}
+
+/**
+ * In how many parts, side by side, a picture of the whole screen goes to the model. A model with a small picture
+ * limit cannot read a wide screen squeezed into one picture; one with a large limit reads it whole, and parts
+ * would only cost it thousands of tokens. tokens: the model's limit per picture, 0 when unknown.
+ */
+function pictureParts(width, height, tokens) {
+  if (!(tokens > 0 && tokens <= PICTURE_ROOM) || !(width > 0 && height > 0)) return 1;
+  return Math.min(4, Math.max(1, Math.round(width / height / 0.9)));
+}
+
 // ---------------------------------------------------------------- the running process
 
 function freePort() {
@@ -343,6 +376,9 @@ class Engine {
     this.model = '';
     this.starting = null;
     this.tail = []; // the engine's last lines, for saying why it stopped
+    this.pictureCap = null; // what the engine said about its picture limit while loading
+    this.pictureTokens = 0; // tokens one picture may take with the running model; 0 when not known
+    this.boosts = new Map(); // model -> the picture limit it is started with, once learnt
     // Requests must carry this, so no other program on the PC can use the engine through its port.
     this.apiKey = crypto.randomBytes(24).toString('hex');
   }
@@ -359,14 +395,37 @@ class Engine {
    * Make sure the engine runs with exactly this model and these options, (re)starting it when it does not.
    * spec: { exe, runtimeDir, model (its id), args }. Resolves when the model is ready to answer.
    */
-  async ensure(spec, onStatus) {
-    const signature = JSON.stringify([spec.exe, spec.args]);
-    if (this.signature === signature && this.child) return this.starting || undefined;
-    if (this.starting) await this.starting.catch(() => {});
-    await this.stop();
-    this.signature = signature;
-    this.starting = this.start(spec, onStatus).finally(() => { this.starting = null; });
-    return this.starting;
+  ensure(spec, onStatus) {
+    // One at a time: two requests arriving together (the bar and a background summary, say) once started an
+    // engine each, and the first was left running with its copy of the model.
+    const turn = (this.turn || Promise.resolve()).catch(() => {}).then(async () => {
+      const signature = JSON.stringify([spec.exe, spec.args]);
+      if (this.signature === signature && this.child) return;
+      await this.stop();
+      this.signature = signature;
+      const known = this.boosts.get(spec.model);
+      let args = known && !spec.args.includes('--image-max-tokens') ? [...spec.args, '--image-max-tokens', String(known)] : spec.args;
+      this.pictureCap = null;
+      this.pictureTokens = 0;
+      this.starting = this.start({ ...spec, args }, onStatus).finally(() => { this.starting = null; });
+      await this.starting;
+      // A model that was started with a small share of the picture size it supports is loaded once more with a
+      // proper one (a few seconds, once per model while the app runs).
+      const boost = pictureBoost(this.pictureCap, args);
+      if (boost) {
+        this.log(`${spec.model}: pictures were limited to ${this.pictureCap.now} tokens of ${this.pictureCap.max}; loading again with ${boost}`);
+        this.boosts.set(spec.model, boost);
+        args = [...args, '--image-max-tokens', String(boost)];
+        await this.stop();
+        this.signature = signature;
+        this.starting = this.start({ ...spec, args }, onStatus).finally(() => { this.starting = null; });
+        await this.starting;
+      }
+      const set = args.indexOf('--image-max-tokens');
+      this.pictureTokens = set >= 0 ? Number(args[set + 1]) || 0 : this.pictureCap ? this.pictureCap.now : 0;
+    });
+    this.turn = turn;
+    return turn;
   }
 
   async start(spec, onStatus) {
@@ -382,6 +441,7 @@ class Engine {
     this.model = spec.model;
     const keep = (data) => {
       for (const line of String(data).split(/\r?\n/)) if (line.trim()) this.tail.push(line.trim());
+      this.pictureCap = this.pictureCap || pictureLimit(String(data).split(/\r?\n/));
       if (this.tail.length > 60) this.tail.splice(0, this.tail.length - 60);
     };
     child.stdout.on('data', keep);
@@ -491,4 +551,5 @@ module.exports = {
   detectGraphics, parseGraphics, chooseVariant, pickAssets, buildNumber,
   download, hashFile, freeSpace, extract, installed, checkUpdate, install,
   modelSettings, suggestContext, splitArgs, engineArgs, Engine, CLIENT,
+  pictureLimit, pictureBoost, pictureParts,
 };

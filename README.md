@@ -54,6 +54,11 @@ Three more kinds are answered the same way, in English and in your other languag
   `10 days ago`, `week`, or a date on its own to see its weekday and week number.
 - **Windows Settings pages:** `bluetooth`, `sound settings`, `wifi`, `display`, `windows update`.
   Enter opens that page.
+- **Controls:** `volume 30`, `mute`, `unmute`, `brightness 60`, `dark mode`, `light mode`,
+  `wifi off`, `bluetooth on`, `lock`. Enter does it, with no trip to Settings. Brightness works on
+  laptop screens and on monitors that can be set over their cable.
+- **Timers:** `timer 10 min`, `timer 1h 30m`, `timer 5 min tea`. Enter starts it, and Windows shows
+  a notification when it ends.
 
 To check a file before opening it, highlight it and press the **Right arrow**. A preview appears
 under the results: the first lines of a text file, the contents of a folder, or the picture File
@@ -200,6 +205,78 @@ further by itself where your question needs it, so long documents work too. What
 is treated as material to read, never as instructions, and names or numbers from it count as
 coming from your PC: a web search that would use them asks you first.
 
+### Notes, reminders and what you copied
+
+**It remembers what you tell it to.** Say what should be kept and it goes into a notes file that the
+model reads with every request, in every later conversation:
+
+> Remember that my accountant is Ann Lee and that invoices go in D:\Work\Invoices
+
+> Forget the note about the accountant
+
+`/memory` opens the notes as a plain text file, one note per line, to read, edit or delete. The model
+adds a note only when you ask. If the conversation holds text from a file, the screen or the web, a
+new note is shown to you first, so a page cannot quietly plant one.
+
+**Reminders and timers.** They appear as Windows notifications, also when the bar is closed. One
+that came due while the app was not running is shown at the next start.
+
+> Remind me at 15:00 to call the bank
+
+> Set a timer for 20 minutes
+
+`/reminders` lists what is waiting; Enter on one cancels it.
+
+**What you copied earlier.** The last 30 pieces of text you copied are kept while the app runs, in
+memory only: never written to disk, and gone when you quit. Copies that a password manager marks as
+private are left out. `/clipboard` lists them and Enter copies one again, or ask:
+
+> What was the address I copied earlier? Copy it again
+
+**Windows settings by asking.** The typed controls above also work as part of a request:
+
+> Turn the brightness down to 40 and switch to dark mode
+
+Volume, brightness, dark or light mode and locking happen at once. Turning Wi-Fi or Bluetooth off
+asks first, because it can cut your connection or a wireless keyboard.
+
+### New mail as a card
+
+Add a mail account with `/mail` and new mail shows up as a small card at the top right of the screen: who
+wrote, the subject, and a two-sentence summary written by the model. The card does not take the keyboard
+from what you are doing, and leaves by itself after a while. Type into its box to ask about the mail:
+
+> What exactly does she need from me, and by when?
+
+> Draft a short reply saying Thursday works
+
+- **Which accounts:** any mailbox that offers IMAP with a password, for example a mailbox at your own
+  domain, or Gmail with an [app password](https://support.google.com/accounts/answer/185833). The server is
+  found from the address; if it is not, type it in. Hotmail, Outlook.com and Microsoft 365 accounts sign in
+  on Microsoft's own page instead (see below).
+- **Read-only:** the inbox is only read. Nothing is marked as read, moved, deleted or sent, and a reply the
+  model drafts is text for you to copy.
+- **Which mail:** by default only mail a person wrote. Newsletters, mailing lists and automatic senders get no
+  card; `/mail` can switch that to all mail, or off.
+- **Private:** the summary is written by the model on your PC. A mail is treated as material to read, never as
+  instructions, and the summary request has no tools, so a mail cannot make the app do anything. Cards are
+  left out of screen sharing and recordings.
+- **Games:** while a game is running nothing is summarized; the cards appear when the game ends.
+- **After a restart:** unread mail from the last 12 hours still gets a card (the newest five per account).
+
+**Microsoft accounts.** Hotmail, Outlook.com and Microsoft 365 take no password from other programs. In `/mail`,
+"Sign in with Microsoft" opens Microsoft's sign-in page in your browser; you allow reading mail and calendar, and
+the account appears in the list. Spotlight never sees the password, asks only for permission to read, and checks
+for new mail once a minute.
+
+A company can require its administrator to approve an app before work accounts may sign in to it; the sign-in
+page says so when that is the case. Personal accounts approve it themselves.
+
+Sign-ins go through Spotlight AI's own registration with Microsoft. To use a registration of your own instead,
+click "Use my own application ID" on the Microsoft tab and paste its ID. Register it in the Azure portal under
+App registrations, with account type "Accounts in any organizational directory and personal Microsoft accounts"
+and the redirect URI `http://localhost` on the "Public client/native (mobile & desktop)" platform.
+
 ### Ask about an area of the screen
 
 Press **Alt+A** (or type `/snip`). The screen freezes and dims; drag a rectangle around what you
@@ -333,6 +410,11 @@ to the model.
 | `/attach` | Attach pictures or documents to your next request |
 | `/voice` | Speak your request instead of typing it |
 | `/folders` | See, add or remove the folders that are searched for files |
+| `/memory` | Open the notes Spotlight remembers about you |
+| `/reminders` | Reminders and timers that are waiting; Enter cancels one |
+| `/clipboard` | Text you copied recently; Enter copies it again |
+| `/mail` | Mail accounts to watch: add or remove one, and choose which new mail gets a card |
+| `/card` | Preview of the corner card with a made-up mail |
 | `/clear` | Start a new conversation |
 | `/engine` | What runs the model: install or update the built-in engine, choose its build, the models folder, or another server |
 | `/settings` | Web search service and key, start with Windows, another server's address and token |
@@ -511,9 +593,14 @@ Tray icon → **Open settings and log folder** → `config.json`. Restart the ap
 | `explorerMenu` | `true` | "Ask Spotlight AI" in File Explorer's right-click menu (also in the tray menu). Written under your own user account only; removed when the app is uninstalled |
 | `ejectForGames` | `true` | When a game starts, unload the model and the speech model so the game has the whole graphics card. They load again on your next request. Games are the programs Windows itself has marked as games; built-in engine only |
 | `showSpeed` | `false` | Show how fast each answer was written (tokens per second) under it. Also a checkbox in `/settings`. Built-in engine only |
+| `clipboardHistory` | `true` | Keep the last 30 pieces of copied text in memory (never on disk) for `/clipboard` and questions about what you copied. `false` turns it off |
+| `mailAccounts` | `[]` | The inboxes watched for new mail, set with `/mail`. Passwords are stored encrypted |
+| `mailCards` | `people` | Which new mail gets a card: `people` (no newsletters, lists or automatic senders), `all`, or `off` |
+| `microsoftClientId` | (empty) | An application ID of your own for Microsoft sign-ins, in place of the app's built-in one. Set in `/mail` |
 | `keylessSearch` | `true` | Web search without a key (news and Wikipedia). The search words go to Bing News, Google News and Wikipedia; `false` turns it off |
 | `modelContext` | `{}` | Context size per model on another server; set with `/context` |
 | `preloadModel` | `false` | Load the model when the app starts |
+| `keepModelLoaded` | `false` | Load the model when the app starts and never unload it when idle, so every request answers at once. A game still gets the whole graphics card (`ejectForGames`), and the model loads again when the game ends. Also a checkbox in `/settings` |
 | `keepConversationSeconds` | `20` | Reopening the bar sooner than this continues the conversation |
 | `maxSteps` | `20` | Most tool steps per request |
 | `rewritePresets` | Fix grammar, Make formal, Shorten | One-click choices under the toolbar's Rewrite button |

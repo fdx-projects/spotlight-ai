@@ -91,7 +91,7 @@ function cleanPresets(list) {
     .map((x) => ({ label: x.label.trim().slice(0, 30), instruction: x.instruction.trim().slice(0, 2000) }));
 }
 
-function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, backdrop, presets, keepOpen }) {
+function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, backdrop, presets, keepOpen, clipboardBusy = () => {} }) {
   const isEnabled = () => mode() !== 'off';
   let win = null;
   let text = '';
@@ -647,6 +647,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
       snapshot = await Promise.race([takeSnapshot(), new Promise((resolve) => setTimeout(() => resolve(null), 400))]);
     } catch { /* paste anyway */ }
     ignoreCopiesUntil = Date.now() + 4000;
+    clipboardBusy(6000); // the paste goes through the clipboard and the old content comes back after it
     lastClipboard = pasteText;
     await Promise.resolve(clipboard.writeText(pasteText)).catch(() => {});
     clearTimeout(lingerTimer);

@@ -1,0 +1,105 @@
+'use strict';
+// Mail: finding the server, which messages get a card, and watching an inbox on a stand-in server without changing it.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { MailWatch, guessServer, parseServer, readMessage, whyNoCard } = require('../src/mail');
+const { fakeImap, rawMail } = require('./fake-imap');
+
+const until = async (check, ms = 4000) => { const t0 = Date.now(); while (!check()) { if (Date.now() - t0 > ms) throw new Error('waited too long'); await new Promise((r) => setTimeout(r, 25)); } };
+const stateFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'spot-mail-')), 'mail-state.json');
+
+test('the mail server is found from the address or from where the domain\'s mail goes', async () => {
+  const mx = (answers) => async (domain) => { if (!answers[domain]) throw new Error('ENOTFOUND'); return answers[domain].map((exchange, i) => ({ exchange, priority: i })); };
+  assert.deepStrictEqual(await guessServer('ann@gmail.com', mx({})), { host: 'imap.gmail.com' });
+  assert.deepStrictEqual(await guessServer('info@example.org', mx({ 'example.org': ['mx1.spacemail.com.'] })), { host: 'mail.spacemail.com' });
+  assert.deepStrictEqual(await guessServer('ann@example.org', mx({ 'example.org': ['aspmx.l.google.com'] })), { host: 'imap.gmail.com' });
+  assert.deepStrictEqual(await guessServer('ann@hotmail.com', mx({})), { microsoft: true });
+  assert.deepStrictEqual(await guessServer('ann@example.org', mx({ 'example.org': ['example-org.mail.protection.outlook.com'] })), { microsoft: true });
+  assert.deepStrictEqual(await guessServer('ann@example.org', mx({ 'example.org': ['mail.elsewhere.net'] })), {}); // unknown: the user names it
+  assert.deepStrictEqual(await guessServer('ann@nowhere.example', mx({})), {});
+  assert.deepStrictEqual(await guessServer('not an address', mx({})), {});
+});
+
+test('a server is the encrypted port, or a plain one on this PC only', () => {
+  assert.deepStrictEqual(parseServer('Mail.Example.org'), { host: 'mail.example.org', port: 993, secure: true });
+  assert.deepStrictEqual(parseServer('mail.example.org:993'), { host: 'mail.example.org', port: 993, secure: true });
+  assert.deepStrictEqual(parseServer('127.0.0.1:1143'), { host: '127.0.0.1', port: 1143, secure: false });
+  assert.strictEqual(parseServer('mail.example.org:143'), null); // a password must not travel in the clear
+  assert.strictEqual(parseServer('mail example'), null);
+  assert.strictEqual(parseServer(''), null);
+});
+
+test('mail a person wrote gets a card; newsletters, lists and automatic senders do not', async () => {
+  const account = { address: 'me@example.org' };
+  const why = async (o, mode) => whyNoCard(await readMessage(rawMail(o)), account, mode);
+  assert.strictEqual(await why({}), '');
+  assert.strictEqual(await why({ headers: ['List-Unsubscribe: <mailto:leave@example.org>'] }), 'a newsletter or mailing list');
+  assert.strictEqual(await why({ headers: ['List-Id: <team.example.org>'] }), 'a newsletter or mailing list');
+  assert.strictEqual(await why({ headers: ['Precedence: bulk'] }), 'bulk mail');
+  assert.strictEqual(await why({ headers: ['Auto-Submitted: auto-replied'] }), 'an automatic message');
+  assert.strictEqual(await why({ headers: ['Auto-Submitted: no'] }), '');
+  assert.strictEqual(await why({ from: 'Shop <no-reply@shop.example>' }), 'an automatic sender');
+  assert.strictEqual(await why({ from: 'Nora Reply <nora.reply@example.org>' }), ''); // a person whose name merely resembles one
+  assert.strictEqual(await why({ from: 'Me <ME@example.org>' }), 'sent by the account itself');
+  assert.strictEqual(await why({ from: 'Shop <no-reply@shop.example>' }, 'all'), '');
+  assert.strictEqual(await why({ from: 'Me <me@example.org>' }, 'all'), 'sent by the account itself');
+  assert.strictEqual(await why({}, 'off'), 'cards are off');
+});
+
+test('a message is read into sender, subject and its own text, without what it quotes', async () => {
+  const m = await readMessage(rawMail({ from: '"Lee, Ann" <Ann.Lee@Example.org>', subject: 'Re: Figures', text: 'Fine by me.\r\n\r\n> earlier words\r\n> more of them\r\n\r\n\r\n\r\nSee you Friday.' }));
+  assert.deepStrictEqual([m.from, m.address, m.subject, m.text], ['Lee, Ann', 'ann.lee@example.org', 'Re: Figures', 'Fine by me.\n\nSee you Friday.']);
+});
+
+test('an inbox is watched read-only: old mail gets no card, new mail does, and the place is kept across a restart', async () => {
+  const server = await fakeImap({ user: 'me@example.org', pass: 'stand-in "pw"', messages: [{ raw: rawMail({ subject: 'Already there' }) }] });
+  const account = { id: 'a1', address: 'me@example.org', host: '127.0.0.1', port: server.port, secure: false };
+  const file = stateFile();
+  const got = [];
+  const make = () => new MailWatch({ accounts: () => [account], password: () => 'stand-in "pw"', stateFile: file, onMail: (item) => got.push(item), retryMs: 50, noopMs: 60 });
+  let watch = make();
+  watch.refresh();
+  await until(() => watch.status()[0].status === 'connected');
+  server.add(rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Figures by Friday', text: 'Please send the totals.' }));
+  server.add(rawMail({ from: 'News <newsletter@shop.example>', subject: 'Deals', headers: ['List-Unsubscribe: <mailto:x@shop.example>'] }));
+  await until(() => got.length === 1);
+  assert.deepStrictEqual({ ...got[0], when: '' }, { id: 'mail:a1:77:2', source: 'Mail', account: 'me@example.org', from: 'Ann Lee', title: 'Figures by Friday', text: 'Please send the totals.', when: '' });
+  await until(() => JSON.parse(fs.readFileSync(file, 'utf8')).a1.last === 3); // the newsletter was passed over, not forgotten
+  // the connection breaks: it comes back by itself and picks up what arrived meanwhile
+  server.drop();
+  server.add(rawMail({ subject: 'While away' }));
+  await until(() => got.length === 2);
+  assert.strictEqual(got[1].title, 'While away');
+  watch.stop();
+  // the app is closed; two mails arrive, one of them already read elsewhere
+  server.add(rawMail({ subject: 'Read on the phone' }), ['\\Seen']);
+  server.add(rawMail({ subject: 'Still unread' }));
+  watch = make();
+  watch.refresh();
+  await until(() => got.length === 3);
+  assert.strictEqual(got[2].title, 'Still unread');
+  watch.stop();
+  assert.deepStrictEqual(server.writes, []); // nothing was marked, moved or deleted
+  assert.ok(server.commands.includes('EXAMINE') && !server.commands.includes('SELECT'));
+  await server.close();
+});
+
+test('a wrong password is said plainly and not tried again', async () => {
+  const server = await fakeImap({ user: 'me@example.org', pass: 'right' });
+  const account = { id: 'a2', address: 'me@example.org', host: '127.0.0.1', port: server.port, secure: false };
+  const watch = new MailWatch({ accounts: () => [account], password: () => 'wrong', stateFile: stateFile(), onMail: () => {}, retryMs: 30 });
+  assert.deepStrictEqual((await watch.test(account, 'right')).ok, true);
+  const bad = await watch.test(account, 'wrong');
+  assert.strictEqual(bad.ok, false);
+  assert.match(bad.text, /refused the sign-in/);
+  watch.refresh();
+  await until(() => watch.status()[0].status === 'sign-in failed');
+  const tries = server.commands.filter((c) => c === 'AUTHENTICATE' || c === 'LOGIN').length;
+  await new Promise((r) => setTimeout(r, 200));
+  assert.strictEqual(server.commands.filter((c) => c === 'AUTHENTICATE' || c === 'LOGIN').length, tries);
+  watch.stop();
+  await server.close();
+});

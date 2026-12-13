@@ -158,7 +158,7 @@ class Agent {
         signal,
         body: JSON.stringify({
           model,
-          messages: [{ role: 'system', content: this.systemPrompt() }, ...this.history.map(({ fromUser, fromFiles, ...message }) => message)],
+          messages: [{ role: 'system', content: this.systemPrompt() }, ...alternate(this.history.map(({ fromUser, fromFiles, ...message }) => message))],
           tools: [...this.local.specs, ...this.mcp.tools],
           temperature: Number.isFinite(temperature) ? temperature : 0.2, // per model in the built-in engine (/tune)
           presence_penalty: 0, // a penalty discourages repeating file names and numbers from tool output
@@ -266,7 +266,8 @@ class Agent {
         this.emit('step', { ...step, state: 'done', output: result.display || '' });
         return text;
       }
-      if (result.image) this.pendingImages.push({ url: result.image, label: result.label || 'the screen' });
+      if (result.images && result.images.length) this.pendingImages.push({ urls: result.images, label: result.label || 'the screen' }); // one thing in several parts
+      else if (result.image) this.pendingImages.push({ urls: [result.image], label: result.label || 'the screen' });
       else this.lastOutput = { text, ok: !result.isError };
       if (text.length > MAX_TOOL_OUTPUT) text = `${text.slice(0, MAX_TOOL_OUTPUT)}\n… [output truncated, ${text.length - MAX_TOOL_OUTPUT} more characters]`;
       this.emit('step', { ...step, state: result.isError ? 'error' : 'done', output: text });
@@ -400,8 +401,10 @@ class Agent {
           this.history.push({
             role: 'user',
             content: [
-              { type: 'text', text: `This is the picture of ${image.label} that look_at_screen just took. Use it to answer my request.` },
-              { type: 'image_url', image_url: { url: image.url } },
+              { type: 'text', text: image.urls.length > 1
+                ? `These ${image.urls.length} pictures are ${image.label} that look_at_screen just took, in parts from left to right; a window can continue from one part into the next. Use them to answer my request.`
+                : `This is the picture of ${image.label} that look_at_screen just took. Use it to answer my request.` },
+              ...image.urls.map((url) => ({ type: 'image_url', image_url: { url } })),
             ],
           });
         }
@@ -425,4 +428,28 @@ class Agent {
   }
 }
 
-module.exports = { Agent, FriendlyError, stripThinking, explainHttp, explainNetwork };
+/**
+ * The conversation in an order every chat template accepts. Some (Mistral's) refuse a user message straight after
+ * another user message or after a tool result ("conversation roles must alternate"), which is how attached documents
+ * and the picture from look_at_screen travel. Two user messages in a row become one; between a tool result and a
+ * user message goes a short assistant line. Only what is sent changes: the history keeps its own shape.
+ */
+function alternate(messages) {
+  const parts = (content) => (Array.isArray(content) ? content : [{ type: 'text', text: String(content || '') }]);
+  const out = [];
+  for (const message of messages) {
+    const last = out[out.length - 1];
+    if (message.role === 'user' && last && last.role === 'user') {
+      const joined = typeof last.content === 'string' && typeof message.content === 'string'
+        ? `${last.content}\n\n${message.content}`
+        : [...parts(last.content), ...parts(message.content)];
+      out[out.length - 1] = { ...last, content: joined };
+      continue;
+    }
+    if (message.role === 'user' && last && last.role === 'tool') out.push({ role: 'assistant', content: 'One moment.' });
+    out.push(message);
+  }
+  return out;
+}
+
+module.exports = { Agent, FriendlyError, stripThinking, explainHttp, explainNetwork, alternate };

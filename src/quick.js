@@ -352,6 +352,66 @@ const SETTINGS = [
   ['About this PC', 'about', 'about', 'about pc', 'pc info', 'system info'],
 ];
 
+// --------------------------------------------------------------- controls and timers
+
+const group = (words) => `(?:${words.join('|')})`;
+
+/**
+ * A typed control: "volume 30", "mute", "brightness 60", "dark mode", "wifi off", "bluetooth on", "lock".
+ * @returns {{control: string, value: *}|null} in the form controls.check() gives back
+ */
+function control(text) {
+  const w = lang.controls();
+  const q = fold(text).replace(/\s+/g, ' ').trim().replace(/\s*%$/, '');
+  if (!q || q.length > 40) return null;
+  const is = (key) => new RegExp(`^${group(w[key])}$`).test(q);
+  let m = q.match(new RegExp(`^${group(w.volume)} (\\d{1,3})$`));
+  if (m && +m[1] <= 100) return { control: 'volume', value: +m[1] };
+  m = q.match(new RegExp(`^${group(w.brightness)} (\\d{1,3})$`));
+  if (m && +m[1] <= 100) return { control: 'brightness', value: +m[1] };
+  if (is('unmute')) return { control: 'mute', value: false };
+  if (is('mute')) return { control: 'mute', value: true };
+  if (is('dark')) return { control: 'theme', value: 'dark' };
+  if (is('light')) return { control: 'theme', value: 'light' };
+  if (is('lock')) return { control: 'lock', value: '' };
+  for (const radio of ['wifi', 'bluetooth']) {
+    for (const state of ['on', 'off']) {
+      // "wifi off" and, where the verb comes first, "ugasi wifi"
+      if (new RegExp(`^(?:${group(w[radio])} ${group(w[state])}|${group(w[state])} ${group(w[radio])})$`).test(q)) return { control: radio, value: state };
+    }
+  }
+  return null;
+}
+
+/**
+ * A typed timer: "timer 10 min", "timer 1h 30m", "20 minute timer", "timer 5 min tea".
+ * @returns {{seconds: number, label: string}|null}
+ */
+function timer(text) {
+  const w = lang.controls();
+  const q = fold(text).replace(/\s+/g, ' ').trim();
+  const word = group(w.timer);
+  const m = q.match(new RegExp(`^${word} (.+)$`)) || q.match(new RegExp(`^(.+?) ${word}$`));
+  if (!m) return null;
+  let rest = m[1];
+  let seconds = 0;
+  const unit = [['hours', 3600], ['minutes', 60], ['seconds', 1]];
+  for (;;) {
+    let hit = null;
+    for (const [key, size] of unit) {
+      const part = rest.match(new RegExp(`^(\\d+(?:[.,]\\d+)?) ?${group(w[key])}(?= |$) ?`));
+      if (part) { hit = [part[0].length, parseFloat(part[1].replace(',', '.')) * size]; break; }
+    }
+    if (!hit) break;
+    seconds += hit[1];
+    rest = rest.slice(hit[0]);
+  }
+  if (!seconds && /^\d+$/.test(rest)) { seconds = Number(rest) * 60; rest = ''; } // a bare number is minutes
+  seconds = Math.round(seconds);
+  if (seconds < 1 || seconds > 86400) return null;
+  return { seconds, label: rest.trim().slice(0, 80) };
+}
+
 /** Pages of Windows Settings matching a typed name. Saying "settings" ("sound settings") makes the match firmer. */
 function settingsPages(query, limit = 2) {
   let q = fold(query).replace(/[^a-z0-9]+/g, ' ').trim();
@@ -371,4 +431,4 @@ function settingsPages(query, limit = 2) {
   return hits.slice(0, limit);
 }
 
-module.exports = { convert, dateAnswer, parseDate, settingsPages, isoWeek, unitOf };
+module.exports = { convert, dateAnswer, parseDate, settingsPages, isoWeek, unitOf, control, timer };

@@ -598,6 +598,39 @@ function classify(tool, args, ctx) {
       // Reading the screen is harmless while the picture stays on this PC.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share a picture of your screen', 'The model server is not on this PC, so the picture would leave it.', 'Sends a picture of your screen over the network');
       return out('allow', 'Look at screen', args.target === 'screen' ? 'whole screen' : 'window in front');
+    case 'remember':
+    case 'forget': {
+      // A note is read by every later conversation, so one that a web page or a document could have talked the
+      // model into is shown first. With only the user's own words in the conversation it is theirs to keep.
+      const what = tool === 'remember' ? String(args.note || '') : String(args.words || '');
+      const title = tool === 'remember' ? 'Remember' : 'Forget notes containing';
+      if (outsideText(ctx.conversation ? ctx.conversation() : [])) return out('confirm', title, what, tool === 'remember' ? 'Keeps a note for all later conversations, and this conversation contains text from files, the screen or the web' : 'Removes notes, and this conversation contains text from files, the screen or the web');
+      return out('allow', title, what);
+    }
+    case 'set_reminder':
+      // A notification at a later time, from the app's own list.
+      return out('allow', 'Set a reminder', `${String(args.text || '')}${args.at ? ` at ${args.at}` : args.in_minutes ? ` in ${args.in_minutes} min` : ''}`);
+    case 'list_reminders':
+      return out('allow', 'List reminders', '');
+    case 'cancel_reminder':
+      return out('allow', 'Cancel a reminder', `number ${args.id}`);
+    case 'system_control': {
+      const control = String(args.control || '').toLowerCase();
+      const value = String(args.value ?? '').toLowerCase();
+      const label = `${control}${value ? ` ${value}` : ''}`;
+      // Sound, brightness, colours and the lock screen are undone in a second. Switching a radio off can cut the
+      // user off: the internet, or a wireless keyboard, mouse or headset.
+      if ((control === 'wifi' || control === 'bluetooth') && value !== 'on' && value !== 'true') {
+        return out('confirm', 'Change a Windows setting', label, control === 'wifi' ? 'Turning Wi-Fi off cuts the wireless internet connection' : 'Turning Bluetooth off disconnects wireless keyboards, mice and headphones');
+      }
+      return out('allow', 'Change a Windows setting', label);
+    }
+    case 'clipboard_history':
+      // What the user copied can be anything; it stays on this PC unless the model is somewhere else.
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share what you copied', 'The model server is not on this PC, so the text you copied recently would leave it.', 'Sends recently copied text to the model server');
+      return out('allow', 'Clipboard history', 'what was copied recently');
+    case 'copy_to_clipboard':
+      return out('allow', 'Copy to the clipboard', String(args.text || '').slice(0, 200));
     case 'open_app':
       if (ctx.elevated) return out('block', 'Open app', args.name, 'the assistant is running as administrator, so apps are not launched');
       return out('allow', 'Open app', args.name);
@@ -625,6 +658,24 @@ function isElevated() {
 
 // Tools whose results come from the internet, not from the PC.
 const WEB_TOOLS = new Set(['web_search', 'read_web_page', 'search_links']);
+// Tools whose results are the app's own words about what it did, not text from somewhere else.
+const OWN_WORDS = new Set(['remember', 'forget', 'set_reminder', 'list_reminders', 'cancel_reminder', 'system_control', 'copy_to_clipboard', 'open_app', 'open_file', 'search_links']);
+
+/**
+ * Does the conversation hold text that is not the user's or the model's: a tool result that read a file, the
+ * screen, the clipboard or the web, an attached document, or a picture?
+ */
+function outsideText(history) {
+  const toolNames = new Map();
+  for (const message of Array.isArray(history) ? history : []) {
+    if (!message) continue;
+    if (message.role === 'assistant') for (const call of message.tool_calls || []) if (call && call.id) toolNames.set(call.id, call.function && call.function.name);
+    if (message.role === 'tool' && !OWN_WORDS.has(toolNames.get(message.tool_call_id))) return true;
+    if (message.role === 'user' && message.fromFiles === true) return true;
+    if (message.role === 'user' && Array.isArray(message.content) && message.content.some((part) => part && part.type === 'image_url')) return true;
+  }
+  return false;
+}
 const foldWord = (s) => String(s).toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '');
 const wordsOf = (text) => String(text || '').match(/[\p{L}\p{N}][\p{L}\p{N}@._-]*[\p{L}\p{N}]|[\p{L}\p{N}]/gu) || [];
 
@@ -686,4 +737,4 @@ function pcWords(query, history) {
   return { words: fromPicture, from: 'screen' };
 }
 
-module.exports = { buildContext, classify, classifyCommand, normPath, isElevated, lex, pcWords };
+module.exports = { buildContext, classify, classifyCommand, normPath, isElevated, lex, pcWords, outsideText };

@@ -75,10 +75,15 @@ class GameWatch {
    * @param {object} o
    * @param {() => boolean} o.active   is anything of the app's on the graphics card right now?
    * @param {(game: {name: string, pid: number}) => Promise<boolean>|boolean} o.onGame  free the card; false = could not yet, ask again
+   * @param {() => boolean} [o.always]  keep watching while nothing is loaded too (so the end of a game is noticed)
+   * @param {() => Promise<void>|void} [o.onClear]  no game is running any more (two looks in a row); only while `always`
    * @param {number} [o.everyMs]
    */
-  constructor({ active, onGame, everyMs = 5000, log = () => {} }) {
-    Object.assign(this, { active, onGame, everyMs, log });
+  constructor({ active, onGame, always = () => false, onClear = () => {}, everyMs = 5000, log = () => {} }) {
+    Object.assign(this, { active, onGame, always, onClear, everyMs, log });
+    this.playing = false; // a game is running, as far as the last look knows
+    this.looked = false; // has there been a look since the watch (re)started?
+    this.clearLooks = 0;
     this.timer = null;
     this.busy = false;
     this.wasActive = false;
@@ -122,17 +127,30 @@ class GameWatch {
   }
 
   async tick() {
-    if (!this.active()) { this.wasActive = false; return; }
+    const on = this.active();
+    const always = this.always();
+    if (!on) this.wasActive = false;
+    if (!on && !always) { this.playing = false; this.looked = false; return; }
     if (this.busy) return;
     // A game that was already running when the model was loaded stays as it is: the user asked for the model then.
-    const justLoaded = !this.wasActive;
-    this.wasActive = true;
+    const justLoaded = on && !this.wasActive;
+    if (on) this.wasActive = true;
     this.busy = true;
     try {
-      for (const game of await this.running()) {
+      const games = await this.running();
+      this.looked = true; // `playing` is now a fact, not a leftover
+      for (const game of on ? games : []) {
         if (this.handled.has(game.pid)) continue;
         if (justLoaded) { this.handled.add(game.pid); continue; }
         if ((await this.onGame(game)) !== false) this.handled.add(game.pid);
+      }
+      if (games.length) {
+        this.playing = true;
+        this.clearLooks = 0;
+      } else if (this.playing && ++this.clearLooks >= 2) { // twice, so a launcher handing over to the game is not an ending
+        this.playing = false;
+        this.clearLooks = 0;
+        if (always) await this.onClear();
       }
     } finally {
       this.busy = false;

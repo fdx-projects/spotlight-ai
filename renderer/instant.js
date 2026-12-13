@@ -1,5 +1,5 @@
 'use strict';
-/* global api, $, el, prompt, busy, attachment, confirmReq */
+/* global api, $, el, prompt, busy, attached, confirmReq */
 /**
  * Instant results under the bar: apps, files, sums and web addresses matched as you
  * type, without the model. The last row always offers to ask the model instead.
@@ -12,7 +12,7 @@
  * file or folder without opening it; Left arrow or Esc closes it again.
  */
 const instantBox = $('instant');
-const KIND_LABEL = { app: 'App', file: 'File', folder: 'Folder', sum: 'Copy', link: 'Open', setting: 'Open', text: 'In text', ask: 'Ctrl+Enter' };
+const KIND_LABEL = { app: 'App', file: 'File', folder: 'Folder', sum: 'Copy', control: 'Do it', timer: 'Start', link: 'Open', setting: 'Open', text: 'In text', ask: 'Ctrl+Enter' };
 
 let instantRows = [];
 let instantSelected = 0;
@@ -89,7 +89,7 @@ function drawInstant() {
 
 async function updateInstant() {
   const text = prompt.value;
-  if (busy || attachment || confirmReq || !text.trim() || text.startsWith('/')) return closeInstant();
+  if (busy || attached.length || confirmReq || !text.trim() || text.startsWith('/')) return closeInstant();
   const token = ++instantToken;
   const result = await api.instant(text);
   if (token !== instantToken || prompt.value !== text) return; // a newer keystroke has taken over
@@ -117,7 +117,7 @@ async function runInstant() {
   }
   if (result.stay) {
     // a copied sum: say so in place, and leave the bar open for the next one
-    instantRows = [{ id: 'none', kind: 'none', title: result.text, subtitle: 'on the clipboard' }];
+    instantRows = [{ id: 'none', kind: 'none', title: result.text, subtitle: result.note === undefined ? 'on the clipboard' : result.note }];
     instantSelected = -1;
     drawInstant();
     prompt.select();

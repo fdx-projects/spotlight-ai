@@ -1,0 +1,148 @@
+'use strict';
+/*
+ * The corner cards: a small window at the top right of the screen that shows what arrived in the background
+ * (see background.js) with its summary, and takes follow-up questions about it. It appears without taking the
+ * keyboard, and a card leaves by itself unless the mouse is on it or a question was asked.
+ */
+const { BrowserWindow, ipcMain, screen } = require('electron');
+const path = require('path');
+
+const WIDTH = 420; // the page's own margin for the shadow included
+const STAY_MS = 25000;
+const MAX_CARDS = 12;
+
+/**
+ * @param {object} o
+ * @param {(item: object, thread: object[], question: string, onText: (t: string) => void, signal: AbortSignal) => Promise<string>} o.answer
+ * @param {() => boolean} o.visibleToCapture  true in screenshot mode
+ */
+function createNotices({ answer, log = () => {}, visibleToCapture = () => false, stayMs = STAY_MS }) {
+  let win = null;
+  let ready = false;
+  let cards = []; // newest first: { id, item, summary, thread: [{q, a}], busy, until }
+  let hovered = false;
+  let height = 0;
+  let ticker = null;
+  const aborts = new Map();
+
+  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', thread: c.thread, busy: c.busy }));
+  const send = (channel, data) => { if (win && !win.isDestroyed() && ready) win.webContents.send(channel, data); };
+
+  function place() {
+    if (!win || win.isDestroyed() || !height) return;
+    const area = screen.getPrimaryDisplay().workArea;
+    win.setBounds({ x: area.x + area.width - WIDTH, y: area.y, width: WIDTH, height: Math.min(height, area.height) });
+  }
+
+  function ensureWindow() {
+    if (win && !win.isDestroyed()) return win;
+    ready = false;
+    win = new BrowserWindow({
+      width: WIDTH,
+      height: 10,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      focusable: true,
+      backgroundColor: '#00000000',
+      webPreferences: { preload: path.join(__dirname, 'notice-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+    });
+    win.setAlwaysOnTop(true, 'pop-up-menu');
+    win.setMenu(null);
+    win.loadFile(path.join(__dirname, '..', 'renderer', 'notice.html'));
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (e) => e.preventDefault());
+    win.webContents.once('did-finish-load', () => { ready = true; send('nt-cards', publicCards()); });
+    win.on('closed', () => { win = null; ready = false; });
+    return win;
+  }
+
+  function update() {
+    if (!cards.length) {
+      height = 0;
+      send('nt-cards', []);
+      if (win && !win.isDestroyed() && win.isVisible()) { win.blur(); win.hide(); } // blur first: a hidden focused window stays Windows' active window
+      clearInterval(ticker);
+      ticker = null;
+      return;
+    }
+    ensureWindow();
+    win.setContentProtection(!visibleToCapture()); // what a mail says stays out of screen shares and recordings
+    send('nt-cards', publicCards());
+    if (!ticker) { ticker = setInterval(expire, 1000); if (ticker.unref) ticker.unref(); }
+  }
+
+  function expire() {
+    const now = Date.now();
+    const focused = !!(win && !win.isDestroyed() && win.isFocused());
+    if (hovered || focused) { for (const c of cards) c.until = Math.max(c.until, now + 8000); return; } // being read: nothing leaves
+    const before = cards.length;
+    cards = cards.filter((c) => c.busy || c.thread.length || c.until > now); // one that was asked about stays until it is closed
+    if (cards.length !== before) update();
+  }
+
+  /** Show something that arrived. */
+  function push(item) {
+    cards = [{ id: String(item.id), item, summary: item.summary || '', note: item.summary ? '' : 'The model could not be asked for a summary.', thread: [], busy: false, until: Date.now() + stayMs }, ...cards.filter((c) => c.id !== String(item.id))];
+    for (const gone of cards.slice(MAX_CARDS)) { const a = aborts.get(gone.id); if (a) a.abort(); }
+    cards = cards.slice(0, MAX_CARDS);
+    update();
+  }
+
+  function dismiss(id) {
+    const a = aborts.get(id);
+    if (a) a.abort();
+    cards = id === '*' ? [] : cards.filter((c) => c.id !== id);
+    if (id === '*') for (const each of aborts.values()) each.abort();
+    update();
+  }
+
+  async function ask(id, question) {
+    const card = cards.find((c) => c.id === id);
+    const text = String(question || '').trim().slice(0, 2000);
+    if (!card || card.busy || !text) return;
+    const turn = { q: text, a: '' };
+    card.thread.push(turn);
+    card.busy = true;
+    const abort = new AbortController();
+    aborts.set(id, abort);
+    update();
+    try {
+      turn.a = await answer({ ...card.item, summary: card.summary }, card.thread.slice(0, -1), text, (partial) => send('nt-text', { id, text: partial }), abort.signal);
+      if (!turn.a) turn.a = 'The model gave no answer.';
+    } catch (err) {
+      turn.a = abort.signal.aborted ? '' : (err && err.message) || 'That did not work.';
+      turn.error = true;
+      log(`card: follow-up failed: ${turn.a}`);
+    } finally {
+      aborts.delete(id);
+      card.busy = false;
+      if (cards.includes(card)) update();
+    }
+  }
+
+  ipcMain.on('nt-dismiss', (_e, id) => dismiss(String(id)));
+  ipcMain.on('nt-ask', (_e, id, question) => { ask(String(id), question); });
+  ipcMain.on('nt-hover', (_e, on) => { hovered = !!on; });
+  ipcMain.on('nt-resize', (_e, h) => {
+    const next = Math.max(0, Math.round(Number(h) || 0));
+    if (!win || win.isDestroyed() || !cards.length || !next) return;
+    height = next;
+    place();
+    if (!win.isVisible()) win.showInactive(); // never takes the keyboard from what the user is doing
+  });
+
+  return {
+    push,
+    dismiss,
+    count: () => cards.length,
+    dispose: () => { clearInterval(ticker); for (const a of aborts.values()) a.abort(); if (win && !win.isDestroyed()) win.destroy(); },
+  };
+}
+
+module.exports = { createNotices };

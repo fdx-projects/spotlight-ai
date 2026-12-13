@@ -1,5 +1,5 @@
 'use strict';
-/* global api, $, el, prompt, busy, state, confirmReq, startTurn, setStatus, renderAnswer, syncBar, newChat, toggleSettings, closeSheets, turn */
+/* global api, $, el, prompt, busy, state, confirmReq, startTurn, setStatus, renderAnswer, syncBar, newChat, toggleSettings, toggleMail, closeSheets, turn */
 /**
  * Slash commands. Typing "/" in the bar lists them; they act on the app, the built-in engine
  * or LM Studio directly and are never sent to the model.
@@ -16,6 +16,11 @@ const COMMANDS = [
   { name: 'attach', hint: 'Attach pictures or documents to your next request', run: () => { finish(); api.command('attach'); } },
   { name: 'voice', hint: 'Speak your request instead of typing it', run: () => { finish(); api.voiceStart(); } },
   { name: 'folders', hint: 'Which folders are searched for files', run: showFolders },
+  { name: 'memory', hint: 'Open the notes Spotlight remembers about you', run: () => { finish(); api.command('memory').then((res) => { if (res && res.text) note('/memory', res.text); }); } },
+  { name: 'reminders', hint: 'Reminders and timers that are waiting', run: () => showList('/reminders ') },
+  { name: 'clipboard', hint: 'Text you copied recently; Enter copies it again', run: () => showList('/clipboard ') },
+  { name: 'mail', hint: 'Mail accounts to watch: new mail shows as a card with a summary', run: () => { finish(); toggleMail(true); } },
+  { name: 'card', hint: 'Show a sample of the corner card (a made-up mail, summarized)', run: () => { finish(); api.command('card').then((res) => { if (res && res.text) note('/card', res.text); }); } },
   { name: 'clear', hint: 'Start a new conversation', run: () => { finish(); newChat(); } },
   { name: 'engine', hint: 'What runs the model: the built-in engine, its updates, the models folder', run: () => openCommand('/engine ') },
   { name: 'settings', hint: 'Web search key, start with Windows, another server\'s address and token', run: () => { finish(); toggleSettings(true); } },
@@ -26,6 +31,8 @@ let selected = 0;
 let modelInfo = null; // answer to the last "which models are there" question
 let contextInfo = null; // answer to the last "what context size is set" question
 let folderInfo = null; // answer to the last "which folders are indexed" question
+let listInfo = null; // what /reminders or /clipboard shows: { command, at, ...answer }
+let listAsking = false;
 let engineInfo = null; // answer to the last "what about the engine" question
 let getInfo = null; // what /get shows: { words, results } for a search, { repo, versions } for one model
 let getTimer = null;
@@ -108,7 +115,7 @@ function note(command, text) {
 function draw() {
   palette.replaceChildren(
     ...rows.map((row, i) => {
-      const button = el('button', 'row');
+      const button = el('button', row.full ? 'row full' : 'row'); // full: the label is shown whole, on more lines if need be
       button.disabled = !!row.disabled;
       button.setAttribute('aria-selected', String(i === selected && !row.disabled));
       button.append(el('span', 'label', row.label));
@@ -190,6 +197,31 @@ function update() {
       ];
       if (selected === 0) selected = 1; // the first row is information, not a choice
     }
+  } else if (/^\/(reminders|clipboard)(\s|$)/i.test(typed)) {
+    const command = typed.match(/^\/(\w+)/)[1].toLowerCase();
+    const still = () => new RegExp(`^/${command}(\\s|$)`, 'i').test(prompt.value);
+    const ask = (arg) => { listAsking = true; return api.command(command, arg).then((info) => { listAsking = false; listInfo = { command, at: Date.now(), ...info }; if (still()) update(); }); };
+    if (!listInfo || listInfo.command !== command) {
+      rows = [{ label: 'Looking…', disabled: true }];
+      if (!listAsking) ask();
+      return draw();
+    }
+    if (Date.now() - listInfo.at > 4000 && !listAsking) ask(); // what is shown may be from an earlier look: refresh it behind the list
+    if (command === 'reminders') {
+      rows = listInfo.items.length
+        ? [{ label: `${listInfo.items.length} waiting`, hint: listInfo.message || 'Enter on one cancels it', disabled: true },
+          ...listInfo.items.map((r) => ({ label: r.text, tag: r.when, run: () => ask({ cancel: r.id }) }))]
+        : [{ label: 'No reminders or timers are waiting', hint: listInfo.message || 'Type "timer 10 min", or ask: remind me at 15:00 to call back', disabled: true }];
+      if (selected === 0 && rows.length > 1) selected = 1;
+    } else if (listInfo.off) {
+      rows = [{ label: 'Clipboard history is turned off', hint: 'the clipboardHistory setting', disabled: true }];
+    } else {
+      rows = listInfo.items.length
+        ? [{ label: 'Copied recently', hint: 'Enter copies it again · kept only while the app runs', disabled: true },
+          ...listInfo.items.map((c) => ({ label: c.text, tag: `${c.age}${c.length > 140 ? ` · ${c.length.toLocaleString()} characters` : ''}`, run: async () => { const res = await api.command('clipboard', { copy: c.index }); finish(); if (res && res.text) note('/clipboard', res.text); } }))]
+        : [{ label: 'Nothing copied since Spotlight started', hint: 'Text you copy from now on appears here', disabled: true }];
+      if (selected === 0 && rows.length > 1) selected = 1;
+    }
   } else if (/^\/engine(\s|$)/i.test(typed)) {
     const act = (arg, waiting) => async () => {
       rows = [{ label: waiting || 'Working…', disabled: true }];
@@ -252,7 +284,7 @@ function update() {
         const fit = { fits: 'fits your graphics card', tight: 'a tight fit on your card', large: 'larger than your card: slow' };
         rows = [
           ...head,
-          { label: getInfo.repo, hint: `${getInfo.versions.length} version${getInfo.versions.length === 1 ? '' : 's'}${getInfo.picturePart ? ' · can see pictures' : ''}`, disabled: true },
+          { label: getInfo.repo, full: true, hint: `${getInfo.versions.length} version${getInfo.versions.length === 1 ? '' : 's'}${getInfo.picturePart ? ' · can see pictures' : ''}`, disabled: true },
           ...getInfo.versions.map((v) => ({
             label: v.quant || v.name,
             hint: gigabytes(v.size + getInfo.picturePart),
@@ -297,7 +329,7 @@ function update() {
         rows = [
           ...head,
           { label: words ? `Models matching "${words}"` : 'Models to start with', hint: words ? 'from Hugging Face, most downloaded first' : 'type a name to search Hugging Face', disabled: true },
-          ...getInfo.results.map((m) => ({ label: m.repo, tag: `${compact(m.downloads)} downloads`, run: openRepo(m.repo) })),
+          ...getInfo.results.map((m) => ({ label: m.repo, full: true, tag: `${compact(m.downloads)} downloads`, run: openRepo(m.repo) })),
         ];
         if (!getInfo.results.length) rows.push({ label: 'Nothing found', disabled: true });
       }
@@ -416,6 +448,14 @@ function showModels() {
   update();
 }
 
+function showList(command) {
+  prompt.value = command;
+  listInfo = null;
+  selected = 0;
+  prompt.focus();
+  update();
+}
+
 function showFolders() {
   prompt.value = '/folders ';
   folderInfo = null;
@@ -461,7 +501,7 @@ document.addEventListener('keydown', (e) => {
     draw();
   } else if (e.key === 'Tab') {
     stop();
-    if (usable && rows[selected].label.startsWith('/')) { prompt.value = rows[selected].label + (['/models', '/context', '/folders', '/engine', '/get', '/tune'].includes(rows[selected].label) ? ' ' : ''); update(); }
+    if (usable && rows[selected].label.startsWith('/')) { prompt.value = rows[selected].label + (['/models', '/context', '/folders', '/engine', '/get', '/tune', '/reminders', '/clipboard'].includes(rows[selected].label) ? ' ' : ''); update(); }
   } else if (e.key === 'Enter') {
     stop(); // a line starting with "/" is never sent to the model
     if (usable && rows[selected] && rows[selected].run) rows[selected].run();

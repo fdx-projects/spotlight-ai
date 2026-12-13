@@ -87,5 +87,42 @@ module.exports = {
     before: ['prije'],
   },
 
+  // Words for the instant controls and timers ("volume 30", "wifi off", "timer 10 min"). Regular-expression text.
+
+  controls: {
+
+    volume: ['glasnoca', 'zvuk'],
+
+    mute: ['utisaj', 'iskljuci zvuk'],
+
+    unmute: ['ukljuci zvuk'],
+
+    brightness: ['svjetlina'],
+
+    dark: ['tamni nacin', 'tamna tema'],
+
+    light: ['svijetli nacin', 'svijetla tema'],
+
+    wifi: ['wi-?fi'],
+
+    bluetooth: ['bluetooth'],
+
+    on: ['ukljuci', 'upali'],
+
+    off: ['iskljuci', 'ugasi'],
+
+    lock: ['zakljucaj', 'zakljucaj racunalo'],
+
+    timer: ['timer', 'tajmer', 'odbrojavanje'],
+
+    hours: ['h', 'sata?', 'sati'],
+
+    minutes: ['m', 'min', 'minut[aeu]?'],
+
+    seconds: ['s', 'sek', 'sekund[aei]?'],
+
+  },
+
+
   silence: ['hvala', 'hvala vam', 'hvala sto pratite', 'titlovi\\b.*'],
 };
