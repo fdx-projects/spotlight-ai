@@ -54,6 +54,13 @@ async function guessServer(address, resolveMx = dns.promises.resolveMx) {
 }
 
 /** Text of a message as it travels -> what a card needs. */
+/** "Ann Lee <ann@example.org>, Tom Baker <tom@example.org>" from a To or Cc header: at most eight, then "and N more". */
+function people(field) {
+  const list = [].concat(field || []).flatMap((f) => (f && f.value) || []).filter((p) => p && (p.address || p.name));
+  const shown = list.slice(0, 8).map((p) => (p.name && p.address ? `${p.name} <${p.address}>` : p.address || p.name));
+  return shown.join(', ') + (list.length > 8 ? ` and ${list.length - 8} more` : '');
+}
+
 async function readMessage(source) {
   const mail = await simpleParser(source, { skipImageLinks: true, skipTextToHtml: true, skipTextLinks: true });
   const from = (mail.from && mail.from.value && mail.from.value[0]) || {};
@@ -67,6 +74,8 @@ async function readMessage(source) {
     subject: String(mail.subject || '').trim(),
     text,
     date: mail.date instanceof Date && !Number.isNaN(mail.date.getTime()) ? mail.date : null,
+    to: people(mail.to),
+    cc: people(mail.cc),
     attachments: (mail.attachments || []).map((a) => a.filename).filter(Boolean),
     headers,
   };
@@ -125,6 +134,43 @@ class MailWatch {
   /** [{ id, status: 'connecting' | 'connected' | 'offline' | 'sign-in failed', error }] */
   status() {
     return [...this.running].map(([id, run]) => ({ id, status: run.status, error: run.error || '' }));
+  }
+
+  /**
+   * The unread mail of every watched inbox, newest first, for the model's check_mail tool. Looks at the newest 60
+   * messages of each; reads without marking anything (the inbox is open read-only).
+   * @returns {Promise<{ account: string, error?: string, mails: object[] }[]>}
+   */
+  async unread(most = 8) {
+    const accounts = new Map(this.accounts().map((a) => [a.id, a]));
+    const out = [];
+    for (const [id, run] of this.running) {
+      const account = accounts.get(id);
+      if (!account) continue;
+      const client = run.client;
+      if (run.status !== 'connected' || !client || !client.mailbox) { out.push({ account: account.address, error: run.error || 'not connected right now', mails: [] }); continue; }
+      try {
+        const exists = Number(client.mailbox.exists) || 0;
+        const fresh = [];
+        if (exists) {
+          for await (const msg of client.fetch(`${Math.max(1, exists - 59)}:*`, { uid: true, flags: true, internalDate: true })) {
+            if (!(msg.flags && msg.flags.has('\\Seen'))) fresh.push({ uid: msg.uid, at: msg.internalDate });
+          }
+        }
+        fresh.sort((a, b) => b.uid - a.uid);
+        const mails = [];
+        for (const m of fresh.slice(0, most)) {
+          const one = await client.fetchOne(String(m.uid), { uid: true, source: { maxLength: 24000 } }, { uid: true });
+          if (!one || !one.source) continue;
+          const message = await readMessage(one.source);
+          mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text });
+        }
+        out.push({ account: account.address, more: Math.max(0, fresh.length - mails.length), mails });
+      } catch (err) {
+        out.push({ account: account.address, error: err.message, mails: [] });
+      }
+    }
+    return out;
   }
 
   client(account, pass) {
@@ -245,6 +291,8 @@ class MailWatch {
         source: 'Mail',
         account: account.address,
         from: message.from,
+        to: message.to,
+        cc: message.cc,
         title: message.subject || '(no subject)',
         text: `${message.text}${more}`,
         when: message.date ? message.date.toISOString().slice(0, 16).replace('T', ' ') : '',

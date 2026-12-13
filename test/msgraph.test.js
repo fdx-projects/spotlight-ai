@@ -79,7 +79,7 @@ test('new mail is read through Graph: old mail gets no card, new mail does once,
   await until(() => got.length === 1);
   await new Promise((r) => setTimeout(r, 150)); // several more looks: nothing is shown twice
   assert.strictEqual(got.length, 1);
-  assert.deepStrictEqual({ ...got[0], id: 'x', when: '' }, { id: 'x', source: 'Mail', account: 'ann@example.org', from: 'Tom Baker', title: 'Server room on Tuesday', text: 'Can you let them in?', when: '' });
+  assert.deepStrictEqual({ ...got[0], id: 'x', when: '' }, { id: 'x', source: 'Mail', account: 'ann@example.org', from: 'Tom Baker', to: '', cc: '', title: 'Server room on Tuesday', text: 'Can you let them in?', when: '' });
   watch.stop();
   // while the app is closed: one read elsewhere, one unread
   ms.add({ subject: 'Read on the phone', isRead: true });

@@ -118,12 +118,36 @@ function signIn({ clientId, openUrl, timeoutMs = 240000 }) {
 }
 
 /** A Graph message -> the same shape mail.js reads an IMAP message into. */
+const graphPeople = (list) => { const all = (list || []).map((r) => (r && r.emailAddress) || {}).filter((p) => p.address || p.name); return all.slice(0, 8).map((p) => (p.name && p.address && p.name !== p.address ? `${p.name} <${p.address}>` : p.address || p.name)).join(', ') + (all.length > 8 ? ` and ${all.length - 8} more` : ''); };
+
 function readGraphMessage(m) {
   const from = (m.from && m.from.emailAddress) || {};
   const headers = new Map();
   for (const h of m.internetMessageHeaders || []) headers.set(String(h.name || '').toLowerCase(), String(h.value || ''));
   const text = String((m.body && m.body.content) || '').replace(/\r/g, '').split('\n').filter((line) => !/^\s*>/.test(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return { from: String(from.name || from.address || '').trim(), address: String(from.address || '').toLowerCase(), subject: String(m.subject || '').trim(), text, date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, attachments: [], hasAttachments: !!m.hasAttachments, headers };
+  return { from: String(from.name || from.address || '').trim(), address: String(from.address || '').toLowerCase(), subject: String(m.subject || '').trim(), to: graphPeople(m.toRecipients), cc: graphPeople(m.ccRecipients), text, date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, attachments: [], hasAttachments: !!m.hasAttachments, headers };
+}
+
+/**
+ * One place that renews an account's access: mail and calendar both ask here. Microsoft hands out a new lasting
+ * permission at each renewal, so two renewals at once with the same one can leave the loser signed out.
+ * @returns {(account: object) => Promise<string>} the access token, renewed when it is about to run out
+ */
+function tokenSource({ clientId, token, saveToken }) {
+  const have = new Map(); // account id -> { accessToken, expiresAt }
+  const busy = new Map(); // account id -> the renewal under way
+  return (account) => {
+    const got = have.get(account.id);
+    if (got && got.expiresAt - Date.now() > 120000) return Promise.resolve(got.accessToken);
+    if (!busy.has(account.id)) {
+      busy.set(account.id, refresh(clientId(), token(account)).then((tokens) => {
+        if (tokens.refreshToken) saveToken(account, tokens.refreshToken);
+        have.set(account.id, tokens);
+        return tokens.accessToken;
+      }).finally(() => busy.delete(account.id)));
+    }
+    return busy.get(account.id);
+  };
 }
 
 class GraphWatch {
@@ -134,8 +158,10 @@ class GraphWatch {
    * @param {(account: object) => string} o.token       the stored refresh token
    * @param {(account: object, refreshToken: string) => void} o.saveToken
    * @param {(message: object, account: object, mode: string) => string} o.whyNoCard
+   * @param {(account: object) => Promise<string>} [o.access]   a shared tokenSource, when the calendar reads the same accounts
    */
-  constructor({ clientId, accounts, token, saveToken, stateFile, onMail, whyNoCard, mode = () => 'people', log = () => {}, everyMs = 60000 }) {
+  constructor({ clientId, accounts, token, saveToken, access, stateFile, onMail, whyNoCard, mode = () => 'people', log = () => {}, everyMs = 60000 }) {
+    this.access = access || tokenSource({ clientId, token, saveToken });
     Object.assign(this, { clientId, accounts, token, saveToken, stateFile, onMail, whyNoCard, mode, log, everyMs });
     this.running = new Map();
     this.state = {};
@@ -162,16 +188,10 @@ class GraphWatch {
   }
 
   watch(account) {
-    const run = { status: 'connecting', error: '', stopped: false, timer: null, access: null };
+    const run = { status: 'connecting', error: '', stopped: false, timer: null };
     run.stop = () => { run.stopped = true; clearTimeout(run.timer); };
     const again = (ms) => { if (run.stopped) return; run.timer = setTimeout(look, ms); if (run.timer.unref) run.timer.unref(); };
-    const accessToken = async () => {
-      if (run.access && run.access.expiresAt - Date.now() > 120000) return run.access.accessToken;
-      const tokens = await refresh(this.clientId(), this.token(account));
-      if (tokens.refreshToken) this.saveToken(account, tokens.refreshToken);
-      run.access = tokens;
-      return tokens.accessToken;
-    };
+    const accessToken = () => this.access(account);
     const look = async () => {
       if (run.stopped) return;
       try {
@@ -207,12 +227,34 @@ class GraphWatch {
     return run;
   }
 
+  /** The unread mail of every Microsoft inbox, newest first, for the model's check_mail tool. */
+  async unread(most = 8) {
+    const out = [];
+    for (const account of this.accounts()) {
+      try {
+        const query = new URLSearchParams({
+          // Graph wants the field that orders the list in the filter too, and first
+          $filter: 'receivedDateTime ge 2000-01-01T00:00:00Z and isRead eq false',
+          $orderby: 'receivedDateTime desc',
+          $top: String(most),
+          $select: 'id,subject,from,receivedDateTime,isRead,body',
+        });
+        const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' });
+        const mails = (page.value || []).map((m) => { const r = readGraphMessage(m); return { from: r.from, address: r.address, subject: r.subject || '(no subject)', date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, text: r.text }; });
+        out.push({ account: account.address, more: page['@odata.nextLink'] ? 1 : 0, mails });
+      } catch (err) {
+        out.push({ account: account.address, error: err.message, mails: [] });
+      }
+    }
+    return out;
+  }
+
   async fetchNew(token, account, place, catchUp) {
     const query = new URLSearchParams({
       $filter: `receivedDateTime ge ${place.since}`,
       $orderby: 'receivedDateTime asc',
       $top: '25',
-      $select: 'id,subject,from,receivedDateTime,isRead,hasAttachments,body,internetMessageHeaders',
+      $select: 'id,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,hasAttachments,body,internetMessageHeaders',
     });
     const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, token, { Prefer: 'outlook.body-content-type="text"' });
     const known = new Set(place.seen);
@@ -238,6 +280,8 @@ class GraphWatch {
         source: 'Mail',
         account: account.address,
         from: message.from,
+        to: message.to,
+        cc: message.cc,
         title: message.subject || '(no subject)',
         text: `${message.text}${message.hasAttachments ? '\n\n(The mail has attachments.)' : ''}`,
         when: message.date ? message.date.toISOString().slice(0, 16).replace('T', ' ') : '',
@@ -246,4 +290,4 @@ class GraphWatch {
   }
 }
 
-module.exports = { GraphWatch, signIn, refresh, pkce, isClientId, readGraphMessage, SCOPES, BUILT_IN_CLIENT_ID };
+module.exports = { GraphWatch, tokenSource, signIn, refresh, graphGet, pkce, isClientId, readGraphMessage, SCOPES, BUILT_IN_CLIENT_ID };

@@ -422,6 +422,14 @@ api.on('confirm', showConfirm);
 api.on('confirm-closed', closeConfirm);
 
 new ResizeObserver(() => {
+  // The window grows to at most 72% of the screen's height (main.js): a panel longer than what is left scrolls inside itself.
+  const room = Math.round(window.screen.availHeight * 0.72);
+  for (const id of ['settings', 'mail']) {
+    const panel = $(id);
+    if (panel.hidden) continue;
+    const limit = `${Math.max(180, room - (root.offsetHeight - panel.offsetHeight))}px`;
+    if (panel.style.maxHeight !== limit) panel.style.maxHeight = limit;
+  }
   api.resize(root.offsetHeight);
   drawBackdrops();
 }).observe(root);

@@ -25,7 +25,7 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
   let ticker = null;
   const aborts = new Map();
 
-  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', thread: c.thread, busy: c.busy }));
+  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', extra: c.item.extra || '', placeholder: c.item.placeholder || '', thread: c.thread, busy: c.busy }));
   const send = (channel, data) => { if (win && !win.isDestroyed() && ready) win.webContents.send(channel, data); };
 
   function place() {
@@ -88,7 +88,7 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
 
   /** Show something that arrived. */
   function push(item) {
-    cards = [{ id: String(item.id), item, summary: item.summary || '', note: item.summary ? '' : 'The model could not be asked for a summary.', thread: [], busy: false, until: Date.now() + stayMs }, ...cards.filter((c) => c.id !== String(item.id))];
+    cards = [{ id: String(item.id), item, summary: item.summary || '', note: item.summary ? '' : 'The model could not be asked for a summary.', thread: [], busy: false, until: Date.now() + (Number(item.stayMs) || stayMs) }, ...cards.filter((c) => c.id !== String(item.id))];
     for (const gone of cards.slice(MAX_CARDS)) { const a = aborts.get(gone.id); if (a) a.abort(); }
     cards = cards.slice(0, MAX_CARDS);
     update();

@@ -607,6 +607,27 @@ function classify(tool, args, ctx) {
       if (outsideText(ctx.conversation ? ctx.conversation() : [])) return out('confirm', title, what, tool === 'remember' ? 'Keeps a note for all later conversations, and this conversation contains text from files, the screen or the web' : 'Removes notes, and this conversation contains text from files, the screen or the web');
       return out('allow', title, what);
     }
+    case 'check_mail':
+      // Inboxes are only read. What they hold stays on this PC unless the model is somewhere else.
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your mail', 'The model server is not on this PC, so your unread mail would leave it.', 'Sends mail from your inboxes over the network');
+      return out('allow', 'Mail', args.read ? `reading number ${args.read}` : 'unread mail');
+    case 'list_events':
+      // The calendar is only read. It stays on this PC unless the model is somewhere else.
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your calendar', 'The model server is not on this PC, so your calendar entries would leave it.', 'Sends calendar entries over the network');
+      return out('allow', 'Calendar', `${String(args.from || 'today')}${Number(args.days) > 1 ? `, ${Math.round(Number(args.days))} days` : ''}`);
+    case 'list_tasks':
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your task list', 'The model server is not on this PC, so your tasks (taken from your mail) would leave it.', 'Sends your task list over the network');
+      return out('allow', 'Task list', '');
+    case 'complete_task':
+      // Ticking a task off hides it from the list; it stays in the file for a month.
+      return out('allow', 'Tick off a task', `number ${args.id}`);
+    case 'add_task': {
+      // The list is the user's own to-do list, so a task that a page or a document could have talked the model into
+      // is shown first, like a note.
+      const what = `${String(args.text || '')}${args.due ? ` (due ${args.due})` : ''}`;
+      if (outsideText(ctx.conversation ? ctx.conversation() : [])) return out('confirm', 'Add a task', what, 'Adds to your task list, and this conversation contains text from files, the screen or the web');
+      return out('allow', 'Add a task', what);
+    }
     case 'set_reminder':
       // A notification at a later time, from the app's own list.
       return out('allow', 'Set a reminder', `${String(args.text || '')}${args.at ? ` at ${args.at}` : args.in_minutes ? ` in ${args.in_minutes} min` : ''}`);
@@ -659,7 +680,7 @@ function isElevated() {
 // Tools whose results come from the internet, not from the PC.
 const WEB_TOOLS = new Set(['web_search', 'read_web_page', 'search_links']);
 // Tools whose results are the app's own words about what it did, not text from somewhere else.
-const OWN_WORDS = new Set(['remember', 'forget', 'set_reminder', 'list_reminders', 'cancel_reminder', 'system_control', 'copy_to_clipboard', 'open_app', 'open_file', 'search_links']);
+const OWN_WORDS = new Set(['remember', 'forget', 'set_reminder', 'list_reminders', 'cancel_reminder', 'system_control', 'copy_to_clipboard', 'open_app', 'open_file', 'search_links', 'add_task']);
 
 /**
  * Does the conversation hold text that is not the user's or the model's: a tool result that read a file, the

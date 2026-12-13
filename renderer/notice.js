@@ -4,7 +4,7 @@
 const box = document.getElementById('cards');
 const SHOWN = 3; // the newest three; the rest wait behind "+N more"
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const made = new Map(); // id -> { root, src, title, summary, thread, ask }
+const made = new Map(); // id -> { root, src, title, summary, extra, thread, ask }
 
 function make(card) {
   const root = el('article', 'card');
@@ -18,6 +18,7 @@ function make(card) {
   head.append(src, close);
   const title = el('h2');
   const summary = el('div', 'summary');
+  const extra = el('div', 'extra');
   const thread = el('div', 'thread');
   const ask = el('input', 'ask');
   ask.type = 'text';
@@ -29,18 +30,21 @@ function make(card) {
     if (e.key === 'Enter' && ask.value.trim()) { nt.ask(card.id, ask.value); ask.value = ''; }
     else if (e.key === 'Escape') { e.preventDefault(); nt.dismiss(card.id); }
   });
-  root.append(head, title, summary, thread, ask);
-  return { root, src, title, summary, thread, ask };
+  root.append(head, title, summary, extra, thread, ask);
+  return { root, src, title, summary, extra, thread, ask };
 }
 
 function fill(parts, card) {
   parts.src.textContent = '';
   if (card.source) parts.src.append(card.source, card.from ? ' · ' : '');
   if (card.from) parts.src.append(el('b', '', card.from));
+  parts.ask.placeholder = card.placeholder || 'Ask a follow-up';
   parts.title.textContent = card.title;
   parts.title.hidden = !card.title;
   parts.summary.textContent = card.summary || card.note;
   parts.summary.classList.toggle('none', !card.summary);
+  parts.extra.textContent = card.extra || '';
+  parts.extra.hidden = !card.extra;
   parts.thread.textContent = '';
   card.thread.forEach((turn, i) => {
     parts.thread.append(el('div', 'q', turn.q));

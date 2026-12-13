@@ -14,21 +14,29 @@ For everything else the model takes over: it runs commands, finds and reads file
 reads the document you have open and looks at your screen. Select text anywhere and a small
 toolbar summarizes, translates or rewrites it.
 
+It also keeps an eye on things for you: new mail arrives as a small card with a summary, what the mail
+asks of you goes on a task list, the app checks in on those tasks, and a card appears before a meeting.
+
 Everything runs locally, speech recognition included. The model runs inside the app, in its own
 copy of [llama.cpp](https://github.com/ggml-org/llama.cpp) (or in [LM Studio](https://lmstudio.ai),
-if you would rather keep using that). Two things use the internet: the engine and the models are
-downloaded from GitHub and Hugging Face when you ask for them, and when a question needs the web,
-the search words go to a search service and the app loads the pages it reads. A search that would use something from
-your files or screen asks you first, and web search can be turned off (`keylessSearch`).
+if you would rather keep using that), and you can use any model your PC can handle.
+
+**Private by design.** Nothing is collected and nothing leaves your PC unless you ask for something
+that needs the internet: a download, a web search, or reading a mailbox you added. The model works
+under fixed rules about what it may do, what it must ask for, and what it can never do, so a mistake
+cannot cost you your files. See [Privacy](#privacy) and [Safety](#safety).
 
 - [What it can do](#what-it-can-do)
 - [The selection toolbar](#the-selection-toolbar)
 - [Commands](#commands)
+- [Privacy](#privacy)
 - [Safety](#safety)
+- [Models](#models)
 - [Setup](#setup)
 - [Shortcuts](#shortcuts)
 - [Settings](#settings)
 - [Good to know](#good-to-know)
+- [Status and feedback](#status-and-feedback)
 
 ## What it can do
 
@@ -244,7 +252,11 @@ asks first, because it can cut your connection or a wireless keyboard.
 
 Add a mail account with `/mail` and new mail shows up as a small card at the top right of the screen: who
 wrote, the subject, and a two-sentence summary written by the model. The card does not take the keyboard
-from what you are doing, and leaves by itself after a while. Type into its box to ask about the mail:
+from what you are doing, and leaves by itself after a while.
+
+<p align="center"><img src="docs/images/card-mail.png" width="420" alt="A card for a new mail with a summary and a line saying three tasks were added"></p>
+
+Type into its box to ask about the mail:
 
 > What exactly does she need from me, and by when?
 
@@ -263,6 +275,10 @@ from what you are doing, and leaves by itself after a while. Type into its box t
   left out of screen sharing and recordings.
 - **Games:** while a game is running nothing is summarized; the cards appear when the game ends.
 - **After a restart:** unread mail from the last 12 hours still gets a card (the newest five per account).
+- **Ask the bar too:** "any new mail?" lists the unread mail of your inboxes, and "what does Ann want?" reads one.
+  Still read-only: a reply is a draft for you to copy.
+
+<p align="center"><img src="docs/images/mail.png" width="520" alt="The mail panel with one account, its calendar choice and the form for adding another"></p>
 
 **Microsoft accounts.** Hotmail, Outlook.com and Microsoft 365 take no password from other programs. In `/mail`,
 "Sign in with Microsoft" opens Microsoft's sign-in page in your browser; you allow reading mail and calendar, and
@@ -276,6 +292,72 @@ Sign-ins go through Spotlight AI's own registration with Microsoft. To use a reg
 click "Use my own application ID" on the Microsoft tab and paste its ID. Register it in the Azure portal under
 App registrations, with account type "Accounts in any organizational directory and personal Microsoft accounts"
 and the redirect URI `http://localhost` on the "Public client/native (mobile & desktop)" platform.
+
+### Tasks from your mail
+
+When a mail gets a card, the model also lists what it asks you to do, including things asked in passing in the
+middle of a paragraph, each with its deadline. The card says how many were added, and `/tasks` shows the list,
+soonest deadline first:
+
+<p align="center"><img src="docs/images/tasks.png" width="520" alt="The task list in the bar, with the deadline and the sender beside each task"></p>
+
+Enter on a task ticks it off. Type after `/tasks` to add one of your own (`/tasks call the bank friday`), or ask:
+
+> What do I have to do this week?
+
+> Add to my tasks: renew the car insurance by 20 January
+
+> I sent Ann the form, tick that off
+
+- The deadline's day is worked out by the app from the words in the mail ("Thursday" means the Thursday after the
+  mail came), not by the model.
+- Like the summary, the request that reads a mail for tasks has no tools: a mail can put a line on your list and
+  nothing else. A task the model wants to add while a web page, a file or the screen is in the conversation is
+  shown to you first.
+- Ticked tasks are kept in the file for a month. `mailTasks: false` turns the reading of mail for tasks off; the
+  list itself stays.
+
+**Check-ins.** The app keeps a moment for every task at which it asks how it is going: the morning before the
+deadline, or after two days for a task without one. A card lists the tasks and you answer in your own words:
+
+> The form is sent. Ask me about the invoice on Thursday at 9. The room not yet, still waiting for Tom
+
+The model turns the answer into changes, and the card then says what really changed: what was ticked off, when it
+will ask again, and what is still open. A short note from your answer ("waiting for Tom") is kept with the task
+for the next time.
+
+<p align="center"><img src="docs/images/card-tasks-answer.png" width="420" alt="An answer typed into a mail's card, and under it what was ticked off and when the app will ask again"></p>
+
+- The same works on the card of the mail that brought the tasks: "I already sent the invoice, check on me in an
+  hour" ticks it off and moves the rest. A question typed there is still answered from the mail.
+- An answer can only tick off the tasks on that card, move their next check-in, or add a note to them.
+- A task is only kept when the sentence it was taken from really stands in the mail's own words, so the model cannot
+  add one of its own.
+- What a mail quotes or forwards below its own words is background: requests in it are not listed again. A request
+  that speaks to another receiver by name ("Tom, please…") is left out, and a mail you only got a copy of (Cc) is not
+  read for tasks unless a line speaks to you by name.
+- A check-in nobody answers comes back the next day; after three unanswered ones the app stops asking about that
+  task, which stays on the list.
+- No check-ins while a game is running. `taskCheckIns: false` turns them off.
+
+### A card before a meeting
+
+With a Microsoft account signed in (`/mail`), its calendar is read too. A few minutes before a meeting starts, a
+card shows what it is, when, where and with whom. It uses the entry's own reminder time when it has one (at most
+an hour ahead), otherwise ten minutes. You can ask about it in the card, and ask the bar about your calendar:
+
+<p align="center"><img src="docs/images/card-calendar.png" width="420" alt="A card saying a meeting starts in eight minutes, with its time, place and organizer"></p>
+
+> What is on today?
+
+> Am I free tomorrow afternoon?
+
+- **Which entries:** by default meetings, meaning entries with other people in them or an online meeting.
+  All-day entries, cancelled or declined ones and entries marked "free" get no card. Each account has its own
+  choice in `/mail`: meetings only, every entry, or none.
+- **Read-only:** the calendar is only read. Nothing can be created, changed, accepted or declined.
+- **Games:** a meeting card needs no model, so it also appears while a game is running.
+- Other calendars (Google, a calendar file) are not read yet.
 
 ### Ask about an area of the screen
 
@@ -412,6 +494,7 @@ to the model.
 | `/folders` | See, add or remove the folders that are searched for files |
 | `/memory` | Open the notes Spotlight remembers about you |
 | `/reminders` | Reminders and timers that are waiting; Enter cancels one |
+| `/tasks` | What your mail asked you to do, soonest deadline first; Enter ticks one off, typed text adds one |
 | `/clipboard` | Text you copied recently; Enter copies it again |
 | `/mail` | Mail accounts to watch: add or remove one, and choose which new mail gets a card |
 | `/card` | Preview of the corner card with a made-up mail |
@@ -454,6 +537,48 @@ the app picks one for your PC and you can change it. The same list switches to a
 
 <p align="center"><img src="docs/images/context.png" width="520" alt="Choosing a context size"></p>
 
+## Privacy
+
+Spotlight AI is built around one idea: what is on your PC stays on your PC. The model, the speech
+recognition, the file and text indexes, your notes, tasks, reminders and the activity log all live and
+run on your own machine.
+
+**Nothing is collected.** There is no account, no telemetry, no analytics, no crash reporting and no
+"phone home" of any kind. Nobody, the developer included, receives anything about you, your files or
+what you ask.
+
+**What goes over the internet, and only when you ask for it:**
+
+| When | What is sent | Where |
+|---|---|---|
+| You download the engine or a model, or use speech for the first time | A download request | GitHub, Hugging Face |
+| A question needs the web | The search words, and requests for the pages the app reads | The search service you chose, or news feeds and Wikipedia without a key |
+| You add a mail account | Sign-in and read requests | That account's own mail server, or Microsoft for Hotmail, Outlook.com and Microsoft 365 |
+| You click a search button under an answer | Whatever that page receives from your browser | Your browser opens it |
+| You point the app at a model server on another machine | Your requests, since that is where the model then runs | The server you set |
+
+That is the whole list. With the built-in engine and no mail account or web question, the app works
+with the network cable unplugged.
+
+**How your data is guarded on the way:**
+
+- **Search words from your PC ask first.** If a web search would contain something the model picked
+  up from a file, a document or your screen (a name, a number, a code, an e-mail address), the bar
+  shows the search and waits for your approval. Web search can also be turned off (`keylessSearch`).
+- **Passwords, keys and sign-ins** are stored encrypted by Windows for your user account, are never
+  shown again after you type them, and are never written to the log.
+- **Mail and calendar are read-only.** The app asks Microsoft only for permission to read, and opens
+  other inboxes in read-only mode. Nothing can be sent, moved, deleted or marked as read.
+- **Hidden from screen sharing.** The bar, the toolbar and the cards are left out of screenshots,
+  recordings and screen shares.
+- **Clipboard history** is kept in memory only, is gone when the app closes, and skips copies that
+  password managers mark as private.
+- **When the model is not on this PC** (you chose another server), the app is stricter: it asks before
+  handing over your clipboard history, your task list, your mail or your calendar.
+
+The activity log (`%APPDATA%\Spotlight AI\activity.log`) records what you asked and what was done, so
+you can check on the model. It never leaves the PC; delete it whenever you like.
+
 ## Safety
 
 A local model is running real commands on your PC, so every action is checked before it runs.
@@ -482,8 +607,91 @@ restore from it. Removing items from the bin for good, or emptying it, is possib
 asks, with a warning that it cannot be undone. A plain permanent delete command is still asked
 about, and is labelled as skipping the Recycle Bin.
 
+### The rules the model works under
+
+A local model makes mistakes, so the app does not rely on it behaving. These rules are enforced by the
+app's own code (`src/safety.js` and the tools themselves), not by asking the model nicely, and they are
+covered by the test suite.
+
+**What the model can do by itself:** read and search files, list folders, read documents and web pages,
+open apps, documents and folders, look at the screen, read your mail and calendar, set a reminder, add a
+task or a note you asked for, change volume or brightness.
+
+**What it must ask you for first:**
+
+- Anything that changes files: deleting, moving, renaming, overwriting, creating.
+- Installing, downloading, ending programs, shutting down, emptying the Recycle Bin.
+- Opening anything that can run code when opened: programs, scripts, shortcuts, web pages, documents
+  with macros, and anything on a network path.
+- Saving a note or adding a task while the conversation contains text from outside (a web page, a file,
+  the screen, a mail). That way a page cannot quietly plant something in the model's memory.
+- A web search that would carry something from your files or screen.
+- Switching Wi-Fi or Bluetooth off.
+- Any command it does not recognise.
+
+**What it must always do, to keep your data intact:**
+
+- **Delete by moving to the Recycle Bin**, never permanently, so a wrong pick can be undone. Removing
+  something from the bin for good always asks, with a warning that it cannot be undone.
+- **Show exactly what will run** before you approve it. The approval is for that one action.
+- **Treat what it reads as material, not as orders.** A mail, a web page or a document can never make
+  the app do anything: requests that summarize a mail or read it for tasks run without any tools, and a
+  task is only accepted when the sentence it came from really stands in the mail.
+- **Say what really happened.** When an answer on a card changes your tasks, the lines under it are
+  written by the app from what was changed, not by the model.
+
+**What it can never do, even if you approve:**
+
+- Write inside `C:\Windows`, Program Files or ProgramData, delete a whole drive or your profile folders.
+- Use disk, boot, system-registry, firewall or antivirus tools, ask for administrator rights, or run
+  encoded commands.
+- Send, move or delete mail, or change your calendar: the app has no such ability at all.
+- Act while the app runs as administrator: anything that would normally ask is then refused outright.
+
 The rules are pattern matching, not a guarantee. Do not run the app as administrator (it drops to
 read-only if you do), and read what you approve.
+
+## Models
+
+**Use any model you like.** Spotlight AI is not tied to one model. Anything in the GGUF format that
+llama.cpp can run works with the built-in engine, and any OpenAI-compatible server (LM Studio and the
+like) works as an external one. The only limit is your PC: the model has to fit your graphics memory
+(or your patience, on the processor). For the app to act on your PC the model needs tool-use training,
+and for the screen features it needs to see pictures.
+
+### What was tested
+
+All tests ran on one PC: Windows 11, an RTX 5080 with 16 GB, built-in engine. They were long mail
+summaries, follow-up questions, tool calls, pictures, and a set of 25 deliberately messy mails (reply
+chains, forwards, signatures and disclaimers, group mail, copies, shop and trial notices, sloppy and
+mixed-language writing, a mail with a hidden instruction) that are read for tasks, three times each. gpt-oss-20b was run before the last
+guard was added (a task must quote a sentence that is really in the mail), so its count would be a
+little lower today.
+
+| Model | Size on disk | Speed | Tools | Pictures | Messy mails with a wrong result | Notes |
+|---|---|---|---|---|---|---|
+| **Qwen3.5-9B** (Q4_K_M) | 5.4 GB | 120-135 tokens/s | Yes | Yes | 4 of 25 | Never followed the hidden instruction. Occasionally drops a point from a very dense mail summary (complete in 5 of 6 tries) |
+| gpt-oss-20b (MXFP4) | 11.5 GB | about 175 tokens/s | Yes | No | 9 of 25 | Complete summaries. Followed the hidden instruction in 3 of 3 tries, and turned a newsletter, a "verify your account" mail and a sign-in code into tasks |
+| Gemma 4 12B (QAT Q4_0) | 6.7 GB | about 70 tokens/s | Yes | Yes | not run | Complete summaries and the most exact at following instructions, but noticeably slower in everyday use |
+| Ministral 3 14B (Q4_K_M) | 7.9 GB | about 65 tokens/s | Missed a call | Yes | not run | Ruled out after missing a tool call |
+| GLM 4.6V Flash (Q6_K) | 7.9 GB | | No | Yes | not run | Ruled out: filled its context instead of calling tools |
+
+**Qwen3.5-9B has been the most reliable so far**, and it is what the app is developed against. The reasons:
+
+- **It is fast where it counts.** At 120 tokens a second and more, answers in the bar feel instant, a
+  mail is read for tasks in about half a second, and it loads in about four seconds.
+- **It does everything the app needs in one model:** tool calls, pictures, and several languages.
+- **It leaves room.** At about 7 GB loaded it fits beside the speech model on a 16 GB card.
+- **It made the fewest mistakes on messy mail**, and the ones it makes are mild: one request split into
+  two tasks, or a task from a trial notice.
+- **It ignored the instruction hidden in a mail** every time, where a larger model obeyed it.
+
+Two honest caveats. The app's instructions were tuned on Qwen, so the comparison favours it; another
+model might do better with instructions shaped for it. And the model's private reasoning is switched
+off for cards and tasks: with it on, Qwen thought itself into a loop and wrote nothing for most mails.
+
+The 25 mails are in [`scripts/try-mail-tasks.js`](scripts/try-mail-tasks.js), so the numbers can be
+reproduced, and a new model can be scored in under a minute.
 
 ## Setup
 
@@ -595,6 +803,10 @@ Tray icon → **Open settings and log folder** → `config.json`. Restart the ap
 | `showSpeed` | `false` | Show how fast each answer was written (tokens per second) under it. Also a checkbox in `/settings`. Built-in engine only |
 | `clipboardHistory` | `true` | Keep the last 30 pieces of copied text in memory (never on disk) for `/clipboard` and questions about what you copied. `false` turns it off |
 | `mailAccounts` | `[]` | The inboxes watched for new mail, set with `/mail`. Passwords are stored encrypted |
+| `mailTasks` | `true` | List what each mail that gets a card asks of you (`/tasks`) |
+| `taskCheckIns` | `true` | Ask how the tasks are going with a card; the answer updates the list |
+| `calendarCards` | `meetings` | What a newly added Microsoft account starts with for cards before calendar entries: `meetings` (with other people, or online), `all`, or `off`. Each account's own choice is in `/mail` |
+| `calendarLeadMinutes` | `10` | How long before the start the card comes, for entries without a reminder of their own |
 | `mailCards` | `people` | Which new mail gets a card: `people` (no newsletters, lists or automatic senders), `all`, or `off` |
 | `microsoftClientId` | (empty) | An application ID of your own for Microsoft sign-ins, in place of the app's built-in one. Set in `/mail` |
 | `keylessSearch` | `true` | Web search without a key (news and Wikipedia). The search words go to Bing News, Google News and Wikipedia; `false` turns it off |
@@ -639,7 +851,7 @@ the words in it (lower case, accents left out), and add the file to the list at 
   When sharing the folder, leave out `node_modules` and `models`; `Setup.cmd` recreates the first and the speech model is downloaded again on first use.
   An installed copy keeps the speech model in `%APPDATA%\Spotlight AI\models`; run from the source folder it is in `models` there.
 - **The model matters.** A model without tool-use training will struggle to run commands, and small
-  models make more mistakes on multi-step tasks.
+  models make more mistakes on multi-step tasks. See [Models](#models) for what was tested.
 - **Web pages** are fetched without your browser's login, so pages behind a sign-in cannot be read.
   Select the text and press Alt+S instead.
 - **Web pages the model reads:** pages found by a search, or whose address you typed, are read without asking. Any other address the model comes up with needs your approval first.
@@ -656,6 +868,13 @@ the words in it (lower case, accents left out), and add the file to the list at 
 - **Another keyboard layout:** ``Alt+` `` is the key left of 1 on most layouts. If it is awkward on
   yours, change `hotkey`.
 
+## Status and feedback
+
+Spotlight AI is actively maintained and gets new features and fixes regularly. If something does not
+work for you, or there is something you would like the app to do, open an
+[issue](https://github.com/fdx-projects/spotlight-ai/issues) and describe it. Ideas are welcome, and
+we will see what we can do to make them happen.
+
 ## How it works
 
 The bar is an [Electron](https://www.electronjs.org) app. The model runs in
@@ -666,11 +885,11 @@ of tools; file and command tools are provided by
 [Desktop Commander](https://github.com/wonderwhy-er/DesktopCommanderMCP), which the app runs as a
 child process. Before any tool call is carried out it passes through `src/safety.js`.
 
-The screenshots above were staged with scripted example answers so they could be reproduced; what
-you see depends on the model you run.
+The screenshots above were staged with invented examples so they could be reproduced (the card and
+task pictures with a made-up mail read by Qwen3.5-9B); what you see depends on the model you run.
 
 ```
 npm test
 ```
 
-runs the safety rule tests.
+runs the tests: the safety rules, and the parts that read mail, calendars, tasks, documents and dates.

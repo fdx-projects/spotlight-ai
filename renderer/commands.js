@@ -18,6 +18,7 @@ const COMMANDS = [
   { name: 'folders', hint: 'Which folders are searched for files', run: showFolders },
   { name: 'memory', hint: 'Open the notes Spotlight remembers about you', run: () => { finish(); api.command('memory').then((res) => { if (res && res.text) note('/memory', res.text); }); } },
   { name: 'reminders', hint: 'Reminders and timers that are waiting', run: () => showList('/reminders ') },
+  { name: 'tasks', hint: 'What your mail asked you to do; Enter ticks one off', run: () => showList('/tasks ') },
   { name: 'clipboard', hint: 'Text you copied recently; Enter copies it again', run: () => showList('/clipboard ') },
   { name: 'mail', hint: 'Mail accounts to watch: new mail shows as a card with a summary', run: () => { finish(); toggleMail(true); } },
   { name: 'card', hint: 'Show a sample of the corner card (a made-up mail, summarized)', run: () => { finish(); api.command('card').then((res) => { if (res && res.text) note('/card', res.text); }); } },
@@ -197,7 +198,7 @@ function update() {
       ];
       if (selected === 0) selected = 1; // the first row is information, not a choice
     }
-  } else if (/^\/(reminders|clipboard)(\s|$)/i.test(typed)) {
+  } else if (/^\/(reminders|clipboard|tasks)(\s|$)/i.test(typed)) {
     const command = typed.match(/^\/(\w+)/)[1].toLowerCase();
     const still = () => new RegExp(`^/${command}(\\s|$)`, 'i').test(prompt.value);
     const ask = (arg) => { listAsking = true; return api.command(command, arg).then((info) => { listAsking = false; listInfo = { command, at: Date.now(), ...info }; if (still()) update(); }); };
@@ -207,7 +208,16 @@ function update() {
       return draw();
     }
     if (Date.now() - listInfo.at > 4000 && !listAsking) ask(); // what is shown may be from an earlier look: refresh it behind the list
-    if (command === 'reminders') {
+    if (command === 'tasks') {
+      const typedTask = typed.replace(/^\/tasks\s*/i, '').trim();
+      const count = listInfo.items.length;
+      rows = [
+        ...(typedTask ? [{ label: `Add: ${typedTask}`, full: true, tag: 'Enter adds it', run: () => { prompt.value = '/tasks '; return ask({ add: typedTask }); } }] : []),
+        { label: count ? `${count} to do` : 'Nothing to do', hint: listInfo.message || (count ? 'Enter on one ticks it off · type after /tasks to add one' : listInfo.fromMail ? 'Tasks from your mail appear here · type after /tasks to add one' : 'Type after /tasks to add one'), disabled: true },
+        ...listInfo.items.map((t) => ({ label: t.text, full: true, tag: [t.due, t.from].filter(Boolean).join(' · '), run: () => ask({ done: t.id }) })),
+      ];
+      if (rows[selected] && rows[selected].disabled && rows.length > selected + 1) selected += 1;
+    } else if (command === 'reminders') {
       rows = listInfo.items.length
         ? [{ label: `${listInfo.items.length} waiting`, hint: listInfo.message || 'Enter on one cancels it', disabled: true },
           ...listInfo.items.map((r) => ({ label: r.text, tag: r.when, run: () => ask({ cancel: r.id }) }))]
@@ -501,7 +511,7 @@ document.addEventListener('keydown', (e) => {
     draw();
   } else if (e.key === 'Tab') {
     stop();
-    if (usable && rows[selected].label.startsWith('/')) { prompt.value = rows[selected].label + (['/models', '/context', '/folders', '/engine', '/get', '/tune', '/reminders', '/clipboard'].includes(rows[selected].label) ? ' ' : ''); update(); }
+    if (usable && rows[selected].label.startsWith('/')) { prompt.value = rows[selected].label + (['/models', '/context', '/folders', '/engine', '/get', '/tune', '/reminders', '/clipboard', '/tasks'].includes(rows[selected].label) ? ' ' : ''); update(); }
   } else if (e.key === 'Enter') {
     stop(); // a line starting with "/" is never sent to the model
     if (usable && rows[selected] && rows[selected].run) rows[selected].run();

@@ -140,7 +140,7 @@ button:focus-visible, #settings input:focus-visible, #mail input:focus-visible, 
 .banner { padding: 14px 20px; font-size: 13px; color: #ffe0b0; line-height: 1.45; display: flex; gap: 12px; align-items: center; }
 .banner button { margin-left: auto; flex: none; }
 
-#settings, #mail { display: grid; gap: 11px; padding: 18px 20px 20px; }
+#settings, #mail { display: grid; gap: 11px; padding: 18px 20px 20px; overflow-y: auto; }
 #settings label, #mail label { display: grid; gap: 6px; font-size: 13px; color: var(--dim); }
 #settings label.row, #mail label.row { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--text); }
 #settings select option, #mail select option { background: #1c1c20; color: #fff; }
@@ -148,7 +148,8 @@ button:focus-visible, #settings input:focus-visible, #mail input:focus-visible, 
   height: 38px; padding: 0 13px; border-radius: 12px; border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; font-size: 14px; user-select: text;
 }
-#settings input[type='checkbox'], #mail input[type='checkbox'] { width: 16px; height: 16px; accent-color: #fff; }
+/* flex: none, or a label long enough to wrap squeezes its box */
+#settings input[type='checkbox'], #mail input[type='checkbox'] { flex: none; width: 16px; height: 16px; accent-color: #fff; }
 .help { margin: -4px 0 0; font-size: 12.5px; color: var(--faint); line-height: 1.45; }
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .actions .help { margin: 0 auto 0 0; }
@@ -306,6 +307,8 @@ body[data-voice] #clear { display: none; }
 .mail-status.bad { color: var(--warn); }
 .mail-error { font-size: 12.5px; color: var(--dim); line-height: 1.4; }
 .mail-row .btn { height: 30px; padding: 0 14px; font-size: 13px; flex: none; }
+#mail .mail-row label.mail-cal { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-size: 12.5px; color: var(--faint); }
+#mail .mail-row label.mail-cal select { width: auto; height: 28px; padding: 0 26px 0 10px; font-size: 12.5px; border-radius: 9px; }
 .mail-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 11px; }
 /* One column that may shrink: a long option text or a field's own width must not push the panel past its right padding. */
 #mail { grid-template-columns: minmax(0, 1fr); }

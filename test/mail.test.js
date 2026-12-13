@@ -66,7 +66,7 @@ test('an inbox is watched read-only: old mail gets no card, new mail does, and t
   server.add(rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Figures by Friday', text: 'Please send the totals.' }));
   server.add(rawMail({ from: 'News <newsletter@shop.example>', subject: 'Deals', headers: ['List-Unsubscribe: <mailto:x@shop.example>'] }));
   await until(() => got.length === 1);
-  assert.deepStrictEqual({ ...got[0], when: '' }, { id: 'mail:a1:77:2', source: 'Mail', account: 'me@example.org', from: 'Ann Lee', title: 'Figures by Friday', text: 'Please send the totals.', when: '' });
+  assert.deepStrictEqual({ ...got[0], when: '' }, { id: 'mail:a1:77:2', source: 'Mail', account: 'me@example.org', from: 'Ann Lee', to: 'me@example.org', cc: '', title: 'Figures by Friday', text: 'Please send the totals.', when: '' });
   await until(() => JSON.parse(fs.readFileSync(file, 'utf8')).a1.last === 3); // the newsletter was passed over, not forgotten
   // the connection breaks: it comes back by itself and picks up what arrived meanwhile
   server.drop();
@@ -102,4 +102,30 @@ test('a wrong password is said plainly and not tried again', async () => {
   assert.strictEqual(server.commands.filter((c) => c === 'AUTHENTICATE' || c === 'LOGIN').length, tries);
   watch.stop();
   await server.close();
+});
+
+test('the unread mail of an inbox is listed for the model, newest first, without marking anything', async () => {
+  const server = await fakeImap({ user: 'me@example.org', pass: 'pw', messages: [
+    { raw: rawMail({ from: 'Old Friend <old@example.org>', subject: 'Read long ago' }), flags: ['\\Seen'] },
+    { raw: rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Figures by Friday', text: 'Please send the totals.' }) },
+  ] });
+  const account = { id: 'a1', address: 'me@example.org', host: '127.0.0.1', port: server.port, secure: false };
+  const watch = new MailWatch({ accounts: () => [account], password: () => 'pw', stateFile: stateFile(), onMail: () => {}, retryMs: 50, noopMs: 60000 });
+  try {
+    assert.deepStrictEqual(await watch.unread(), []); // nothing is watched yet
+    watch.refresh();
+    assert.match((await watch.unread())[0].error || 'not connected', /connect/); // said plainly while the connection is not up
+    await until(() => watch.status()[0].status === 'connected');
+    server.add(rawMail({ from: 'Tom Baker <tom@example.org>', subject: 'Lunch', text: 'Wednesday at 12:30?' }));
+    await new Promise((r) => setTimeout(r, 150));
+    const [box] = await watch.unread();
+    assert.strictEqual(box.account, 'me@example.org');
+    assert.deepStrictEqual(box.mails.map((x) => `${x.from}: ${x.subject}`), ['Tom Baker: Lunch', 'Ann Lee: Figures by Friday']);
+    assert.match(box.mails[1].text, /Please send the totals/);
+    assert.strictEqual((await watch.unread(1))[0].more, 1); // one more than was asked for
+    assert.deepStrictEqual(server.writes, []); // nothing was marked, moved or deleted
+  } finally {
+    watch.stop();
+    await server.close();
+  }
 });

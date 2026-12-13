@@ -34,6 +34,16 @@ function drawMail(info) {
     const text = el('div', 'mail-who');
     text.append(el('span', 'mail-address', a.address), el('span', `mail-status ${a.status === 'connected' ? 'ok' : a.status === 'connecting' ? '' : 'bad'}`, `${STATUS[a.status] || a.status} · ${a.host}`));
     if (a.error) text.append(el('span', 'mail-error', a.error));
+    if (a.calendar) { // a Microsoft account: which of its calendar entries get a card before they start
+      const label = el('label', 'mail-cal', 'Calendar cards');
+      const pick = el('select');
+      for (const [value, name] of [['meetings', 'Meetings only'], ['all', 'Every entry'], ['off', 'None']]) { const o = el('option', '', name); o.value = value; pick.append(o); }
+      pick.value = a.calendar;
+      pick.title = 'Meetings: entries with other people in them, or online';
+      pick.addEventListener('change', async () => { drawMail(await api.mail('calendar', { id: a.id, mode: pick.value })); });
+      label.append(pick);
+      text.append(label);
+    }
     const remove = el('button', 'btn', 'Remove');
     remove.addEventListener('click', async () => { drawMail(await api.mail('remove', { id: a.id })); });
     row.append(text, remove);
@@ -106,4 +116,4 @@ for (const id of ['mail-address', 'mail-pass', 'mail-server']) {
   });
 }
 // keep the list's status fresh while the panel is open
-setInterval(async () => { if (!$('mail').hidden && !$('mail-add').disabled && !$('mail-ms').disabled) drawMail(await api.mail('list')); }, 3000);
+setInterval(async () => { if (!$('mail').hidden && !$('mail-add').disabled && !$('mail-ms').disabled && !(document.activeElement && document.activeElement.closest('#mail-list select'))) drawMail(await api.mail('list')); }, 3000);

@@ -70,7 +70,7 @@ module.exports = {
   // Date words for the instant answers. Entries are regular-expression text, so "days?" covers day and days.
   dates: {
     today: ['today', 'now'],
-    tomorrow: ['tomorrow'],
+    tomorrow: ['tomorrow', 'tmrw', 'tmr'],
     yesterday: ['yesterday'],
     holidays: [['christmas|xmas', 11, 25], ["new year'?s? eve", 11, 31], ["new year'?s?( day)?", 0, 1]], // [words, month 0-11, day]
     weekAsk: ['week', 'week number', 'which week'],

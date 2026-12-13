@@ -8,6 +8,7 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
   const codes = new Map(); // code -> challenge
   const refreshTokens = new Set();
   const inbox = [];
+  const calendar = [];
   const calls = [];
   let n = 0;
   const state = { deny, revoked: false };
@@ -50,7 +51,17 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
       if (url.pathname === '/graph/me/mailFolders/inbox/messages') {
         const since = (url.searchParams.get('$filter') || '').match(/receivedDateTime ge (\S+)/);
         const from = since ? since[1] : '';
-        return json(res, 200, { value: inbox.filter((m) => m.receivedDateTime >= from).sort((a, b) => a.receivedDateTime.localeCompare(b.receivedDateTime)).slice(0, Number(url.searchParams.get('$top')) || 10) });
+        const unreadOnly = /isRead eq false/.test(url.searchParams.get('$filter') || '');
+        const down = /desc/.test(url.searchParams.get('$orderby') || '');
+        const list = inbox.filter((m) => m.receivedDateTime >= from && (!unreadOnly || !m.isRead)).sort((a, b) => a.receivedDateTime.localeCompare(b.receivedDateTime));
+        return json(res, 200, { value: (down ? list.reverse() : list).slice(0, Number(url.searchParams.get('$top')) || 10) });
+      }
+      if (url.pathname === '/graph/me/calendarView') {
+        if (state.noCalendar) return json(res, 403, { error: { message: 'Access is denied.' } });
+        const from = Date.parse(url.searchParams.get('startDateTime'));
+        const to = Date.parse(url.searchParams.get('endDateTime'));
+        const at = (e, side) => Date.parse(`${e[side].dateTime}Z`);
+        return json(res, 200, { value: calendar.filter((e) => at(e, 'end') > from && at(e, 'start') < to) });
       }
       return json(res, 404, { error: { message: 'not here' } });
     });
@@ -66,6 +77,18 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
         /** A mail arrives. */
         add: ({ from = 'Tom Baker', address: sender = 'tom@example.org', subject = 'Hello', text = 'Hi', headers = [], isRead = false, at = new Date().toISOString() }) => {
           inbox.push({ id: `msg-${++n}`, subject, from: { emailAddress: { name: from, address: sender } }, receivedDateTime: at, isRead, hasAttachments: false, body: { contentType: 'text', content: text }, internetMessageHeaders: headers });
+        },
+        /** A calendar entry. start and end are Dates (or anything Date takes); with: [{ name, address }]. */
+        addEvent: ({ subject = 'Meeting', start, end, organizer = { name: 'Tom Baker', address: 'tom@example.org' }, with: others = [], online = false, place = '', text = '', allDay = false, cancelled = false, showAs = 'busy', response = 'accepted', reminder = null }) => {
+          const stamp = (d) => ({ dateTime: new Date(d).toISOString().replace('Z', '0000'), timeZone: 'UTC' });
+          const event = {
+            id: `event-${++n}`, subject, start: stamp(start), end: stamp(end || new Date(start).getTime() + 3600000), isAllDay: allDay, isCancelled: cancelled, showAs,
+            organizer: { emailAddress: organizer }, attendees: [{ emailAddress: { name, address } }, ...others.map((o) => ({ emailAddress: o }))],
+            isOnlineMeeting: online, onlineMeeting: online ? { joinUrl: 'https://meet.example.org/abc' } : null, location: { displayName: place }, bodyPreview: text,
+            isReminderOn: reminder !== null, reminderMinutesBeforeStart: reminder === null ? 15 : reminder, responseStatus: { response },
+          };
+          calendar.push(event);
+          return event.id;
         },
         close: () => new Promise((done) => { server.closeAllConnections(); server.close(() => done()); }),
       });
@@ -88,7 +111,11 @@ if (require.main === module) {
       try { lines = fs.readFileSync(feedFile, 'utf8').split(/\r?\n/).filter(Boolean); } catch { return; }
       for (const line of lines.slice(taken)) {
         const [from, subject, text, ...headers] = line.split('|');
-        if (from && subject) ms.add({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers: headers.map((h) => ({ name: h.split(':')[0].trim(), value: h.split(':').slice(1).join(':').trim() })) });
+        if (from === 'EVENT') { // EVENT|Subject|minutes from now|length in minutes|Organizer|notes
+          const [, title, inMinutes, length, who, notes] = line.split('|');
+          const start = Date.now() + Number(inMinutes || 10) * 60000;
+          ms.addEvent({ subject: title, start, end: start + Number(length || 30) * 60000, organizer: { name: who || 'Tom Baker', address: 'tom@example.org' }, online: true, text: (notes || '').replace(/\\n/g, '\n') });
+        } else if (from && subject) ms.add({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers: headers.map((h) => ({ name: h.split(':')[0].trim(), value: h.split(':').slice(1).join(':').trim() })) });
       }
       taken = lines.length;
     }, 500);

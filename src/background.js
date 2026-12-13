@@ -30,7 +30,7 @@ const FOLLOW_PROMPT = [
 /** The message as the model sees it. */
 function material(item, maxChars = 8000) {
   const text = String(item.text || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
-  const head = [item.source && `Kind: ${item.source}`, item.account && `Received at: ${item.account}`, item.from && `From: ${item.from}`, item.title && `Subject: ${item.title}`, item.when && `When: ${item.when}`].filter(Boolean).join('\n');
+  const head = [item.source && `Kind: ${item.source}`, item.account && `Received at: ${item.account}`, item.from && `From: ${item.from}`, item.to && `To: ${item.to}`, item.cc && `Cc: ${item.cc}`, item.title && `Subject: ${item.title}`, item.when && `When: ${item.when}`].filter(Boolean).join('\n');
   return `${head}\n\n${text.length > maxChars ? `${text.slice(0, maxChars)}\n… (cut here; ${text.length.toLocaleString()} characters in all)` : text}`;
 }
 
@@ -41,7 +41,7 @@ function material(item, maxChars = 8000) {
  * @param {{maxTokens?: number, onText?: (text: string) => void, signal?: AbortSignal}} [o]
  * @returns {Promise<string>}
  */
-async function plainChat(server, messages, { maxTokens = 400, onText, signal } = {}) {
+async function plainChat(server, messages, { maxTokens = 400, onText, signal, format, think = false } = {}) {
   await server.ensureModel();
   const { baseUrl, model, idleSeconds, builtIn } = server.settings(); // after the model is ready: the built-in engine has its address only once it runs
   let res;
@@ -53,7 +53,7 @@ async function plainChat(server, messages, { maxTokens = 400, onText, signal } =
       // A card's text needs no long private reasoning first. The built-in engine takes the switch with the request: off for models
       // that can switch it off (Qwen), low for those that cannot (gpt-oss ignores the first and reads the second). Whatever reasons
       // anyway gets room for it: the allowance is only a ceiling, so a model that does not reason is not slowed by it.
-      body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: maxTokens + 1500, stream: true, ...(builtIn ? { chat_template_kwargs: { enable_thinking: false, reasoning_effort: 'low' } } : {}), ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}) }),
+      body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: maxTokens + 1500, stream: true, ...(format ? { response_format: format } : {}), ...(builtIn ? { chat_template_kwargs: { enable_thinking: !!think, reasoning_effort: 'low' } } : {}), ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}) }),
     });
   } catch (err) {
     throw explainNetwork(err);
