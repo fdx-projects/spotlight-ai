@@ -8,6 +8,7 @@ const tl = require(P + 'tasks.js');
 require(P + 'lang').use(['en', 'hr']);
 const server = { ensureModel: async () => {}, settings: () => ({ baseUrl: process.env.SPOTLIGHT_AI_TRY_URL || 'http://127.0.0.1:18240/v1', model: 'x', idleSeconds: 0, builtIn: true }), headers: () => ({ 'content-type': 'application/json' }) };
 const ME = 'sam@example.org';
+const FAMILY = process.argv.includes('--general') ? 'general' : process.argv.includes('--qwen') ? 'qwen' : ''; // which family's rules; without it, taken from the model's name
 const THINK = process.env.SPOTLIGHT_AI_TRY_THINK === '1'; // let the model reason first, to compare
 const NOW = new Date(2026, 11, 13, 12, 0); // Sunday 13 December 2026
 
@@ -234,7 +235,11 @@ Laura` },
 
 (async () => {
   const tries = Number(process.argv[2]) || 2;
-  const only = process.argv.slice(3);
+  const only = process.argv.slice(3).filter((a) => !a.startsWith('--'));
+  let loaded = '';
+  try { loaded = (await (await fetch(server.settings().baseUrl + '/models')).json()).data[0].id; } catch { /* the server may not list its model */ }
+  const family = FAMILY || require(P + 'profiles.js').profileFor(loaded).id;
+  console.log(`model: ${loaded || '(unknown)'}, rules: ${family}\n`);
   let bad = 0, runs = 0, seconds = 0, slowest = 0;
   for (const [name, mail] of Object.entries(mails)) {
     if (only.length && !only.includes(name)) continue;
@@ -245,7 +250,7 @@ Laura` },
       let answer = '';
       const item = { source: 'Mail', account: ME, to: 'Sam Carter <sam@example.org>', ...mail, id: name + i };
       const skip = tl.whyNoTasks(item);
-      if (!skip) try { answer = await bg.plainChat(server, tl.taskMessages(item), { maxTokens: THINK ? 2500 : 500, format: tl.TASKS_FORMAT, think: THINK }); } catch (e) { answer = 'ERROR ' + e.message; }
+      if (!skip) try { answer = await bg.plainChat(server, tl.taskMessages(item, family), { maxTokens: THINK ? 2500 : 500, format: tl.taskFormat(family), think: THINK }); } catch (e) { answer = 'ERROR ' + e.message; }
       seconds += (Date.now() - t0) / 1000; runs++; slowest = Math.max(slowest, (Date.now() - t0) / 1000);
       const out = [];
       const found = tl.parseTasks(answer, item, (why, entry) => out.push(`      x left out (${why}): ${entry.task}`));

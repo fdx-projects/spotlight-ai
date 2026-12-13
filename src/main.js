@@ -34,6 +34,7 @@ const mailLib = require('./mail');
 const msgraph = require('./msgraph');
 const calendarLib = require('./calendar');
 const tasksLib = require('./tasks');
+const profiles = require('./profiles');
 const quickLib = require('./quick');
 const engineLib = require('./engine');
 const modelStore = require('./modelstore');
@@ -92,7 +93,8 @@ const DEFAULTS = {
   calendarCards: 'meetings', // a card shortly before a calendar entry starts (Microsoft accounts): 'meetings' (with other people, or online), 'all' or 'off'
   calendarLeadMinutes: 10, // how long before the start, for entries without a reminder of their own
   taskCheckIns: true, // ask how the tasks are going with a card (the day before a deadline, or after two days); the answer updates the list
-  mailTasks: true, // list what each mail that gets a card asks of the user (/tasks)
+  mailTasks: true,
+  modelProfile: 'auto', // which family's wording the model gets: auto (from its name), qwen or general (src/profiles.js) // list what each mail that gets a card asks of the user (/tasks)
   mailCards: 'people', // which new mail gets a card: 'people' (no newsletters or automatic senders), 'all' or 'off'
   clipboardHistory: true, // keep the last pieces of copied text in memory (never on disk) for /clipboard and "what I copied earlier"
   ejectForGames: true, // when a game starts, unload the model and the speech model so the game has the whole graphics card
@@ -1144,23 +1146,29 @@ async function addTaskTool(args) {
   return { isError: false, detail: task.text, text: `Added task ${task.id}: "${task.text}"${due ? ` (${due})` : ''}.${check}` };
 }
 
+/** A request without tools (cards, tasks), with what the model's family needs: whether it may reason first (src/profiles.js). */
+function modelRequest(server, messages, o = {}) {
+  return backgroundLib.plainChat(server, messages, { think: profiles.profileFor(config.model, config.modelProfile).think, ...o });
+}
+
 /** What a mail asks of the user goes on the task list. @returns how many were added; item.taskIds gets their numbers */
 async function tasksFrom(item, server) {
   if (config.mailTasks === false || !tasks || String(item.source) !== 'Mail') return 0;
   const why = tasksLib.whyNoTasks(item);
   if (why) { logLine(`TASKS from "${String(item.title || '').slice(0, 60)}": not read, ${why}`); return 0; }
-  const messages = tasksLib.taskMessages(item);
+  const family = profiles.profileFor(config.model, config.modelProfile).id; // the rules are worded per model family
+  const messages = tasksLib.taskMessages(item, family);
   let answer = '';
   try {
-    answer = await backgroundLib.plainChat(server, messages, { maxTokens: 500, format: tasksLib.TASKS_FORMAT });
+    answer = await modelRequest(server, messages, { maxTokens: 500, format: tasksLib.taskFormat(family) });
   } catch (err) {
     if (!/\b(400|422)\b|response_format|schema|grammar/i.test(err.message)) throw err;
-    answer = await backgroundLib.plainChat(server, messages, { maxTokens: 500 }); // a server that does not know the fixed shape
+    answer = await modelRequest(server, messages, { maxTokens: 500 }); // a server that does not know the fixed shape
   }
   const left = [];
   const found = tasksLib.parseTasks(answer, item, (why, entry) => left.push(`\n  left out (${why}): ${String(entry.task || '').slice(0, 80)}`));
   const added = found.map((t) => tasks.add({ text: t.task, due: t.due, from: item.from, subject: item.title, source: String(item.id), received: item.date ? new Date(item.date) : new Date() })).filter(Boolean);
-  logLine(`TASKS from "${String(item.title || '').slice(0, 60)}": ${found.length} found, ${added.length} added${left.join('')}${added.map((t) => `\n  ${t.id}. ${t.text}${t.due ? ` [${t.due}${t.date ? ` = ${t.date}` : ''}]` : ''}`).join('')}`);
+  logLine(`TASKS from "${String(item.title || '').slice(0, 60)}": ${found.length} found, ${added.length} added (${family} rules)${left.join('')}${added.map((t) => `\n  ${t.id}. ${t.text}${t.due ? ` [${t.due}${t.date ? ` = ${t.date}` : ''}]` : ''}`).join('')}`);
   item.taskIds = added.map((t) => t.id); // the mail's card can then tick them off or move their check-in from what the user types into it
   return added.length;
 }
@@ -2567,10 +2575,10 @@ app.whenReady().then(() => {
         const messages = tasksLib.checkInMessages(about, item.kind === 'checkin' ? thread : [], question, now);
         let raw = '';
         try {
-          raw = await backgroundLib.plainChat(plainServer, messages, { maxTokens: 500, signal, format: tasksLib.CHECKIN_FORMAT });
+          raw = await modelRequest(plainServer, messages, { maxTokens: 500, signal, format: tasksLib.CHECKIN_FORMAT });
         } catch (err) {
           if (!/\b(400|422)\b|response_format|schema|grammar/i.test(err.message)) throw err;
-          raw = await backgroundLib.plainChat(plainServer, messages, { maxTokens: 500, signal });
+          raw = await modelRequest(plainServer, messages, { maxTokens: 500, signal });
         }
         const parsed = tasksLib.parseCheckIn(raw, item.taskIds);
         if (item.kind === 'checkin' || parsed.says) {
@@ -2579,7 +2587,7 @@ app.whenReady().then(() => {
           return [parsed.reply, changes.map((c) => `- ${c}`).join('\n')].filter(Boolean).join('\n\n') || 'Noted.';
         }
       }
-      const text = await backgroundLib.plainChat(plainServer, backgroundLib.followMessages(item, thread, question), { maxTokens: 700, onText, signal });
+      const text = await modelRequest(plainServer, backgroundLib.followMessages(item, thread, question), { maxTokens: 700, onText, signal });
       logLine(`CARD follow-up on "${String(item.title || '').slice(0, 60)}": ${question}\n  -> ${text.slice(0, 300)}`);
       return text;
     },
@@ -2588,7 +2596,7 @@ app.whenReady().then(() => {
     log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
     canRun: () => !!config.model && !agent.busy && (config.ejectForGames === false || (gameWatch.looked && !gameWatch.playing)),
     summarize: async (item) => {
-      const summary = await backgroundLib.plainChat(plainServer, backgroundLib.summaryMessages(item), { maxTokens: 400 });
+      const summary = await modelRequest(plainServer, backgroundLib.summaryMessages(item), { maxTokens: 400 });
       try {
         const added = await tasksFrom(item, plainServer);
         if (added) item.extra = `${added} task${added === 1 ? '' : 's'} added to your list · /tasks`;

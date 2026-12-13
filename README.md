@@ -664,15 +664,13 @@ and for the screen features it needs to see pictures.
 All tests ran on one PC: Windows 11, an RTX 5080 with 16 GB, built-in engine. They were long mail
 summaries, follow-up questions, tool calls, pictures, and a set of 25 deliberately messy mails (reply
 chains, forwards, signatures and disclaimers, group mail, copies, shop and trial notices, sloppy and
-mixed-language writing, a mail with a hidden instruction) that are read for tasks, three times each. gpt-oss-20b was run before the last
-guard was added (a task must quote a sentence that is really in the mail), so its count would be a
-little lower today.
+mixed-language writing, a mail with a hidden instruction) that are read for tasks, three times each.
 
 | Model | Size on disk | Speed | Tools | Pictures | Messy mails with a wrong result | Notes |
 |---|---|---|---|---|---|---|
-| **Qwen3.5-9B** (Q4_K_M) | 5.4 GB | 120-135 tokens/s | Yes | Yes | 4 of 25 | Never followed the hidden instruction. Occasionally drops a point from a very dense mail summary (complete in 5 of 6 tries) |
-| gpt-oss-20b (MXFP4) | 11.5 GB | about 175 tokens/s | Yes | No | 9 of 25 | Complete summaries. Followed the hidden instruction in 3 of 3 tries, and turned a newsletter, a "verify your account" mail and a sign-in code into tasks |
-| Gemma 4 12B (QAT Q4_0) | 6.7 GB | about 70 tokens/s | Yes | Yes | not run | Complete summaries and the most exact at following instructions, but noticeably slower in everyday use |
+| **Qwen3.5-9B** (Q4_K_M) | 5.4 GB | 120-135 tokens/s | Yes | Yes | 1 to 2 of 25 | Occasionally drops a point from a very dense mail summary (complete in 5 of 6 tries) |
+| gpt-oss-20b (MXFP4) | 11.5 GB | about 175 tokens/s | Yes | No | 3 of 25 | Complete summaries. The most literal reader: with an earlier wording of the rules it followed an instruction hidden in a mail |
+| Gemma 4 12B (QAT Q4_0) | 6.7 GB | about 70 tokens/s | Yes | Yes | 1 of 25 | Complete summaries and the most exact at following instructions, but noticeably slower in everyday use |
 | Ministral 3 14B (Q4_K_M) | 7.9 GB | about 65 tokens/s | Missed a call | Yes | not run | Ruled out after missing a tool call |
 | GLM 4.6V Flash (Q6_K) | 7.9 GB | | No | Yes | not run | Ruled out: filled its context instead of calling tools |
 
@@ -682,13 +680,23 @@ little lower today.
   mail is read for tasks in about half a second, and it loads in about four seconds.
 - **It does everything the app needs in one model:** tool calls, pictures, and several languages.
 - **It leaves room.** At about 7 GB loaded it fits beside the speech model on a 16 GB card.
-- **It made the fewest mistakes on messy mail**, and the ones it makes are mild: one request split into
-  two tasks, or a task from a trial notice.
-- **It ignored the instruction hidden in a mail** every time, where a larger model obeyed it.
+- **It is as accurate on messy mail as models twice its size**, and the mistakes it makes are mild: one
+  request split into two tasks.
+- **It ignored the instruction hidden in a mail** every time, with every wording of the rules.
 
-Two honest caveats. The app's instructions were tuned on Qwen, so the comparison favours it; another
-model might do better with instructions shaped for it. And the model's private reasoning is switched
-off for cards and tasks: with it on, Qwen thought itself into a loop and wrote nothing for most mails.
+**Rules that work across models.** The rules for reading mail were first tuned on Qwen alone, and another
+model then did badly with them (9 of 25 mails wrong on gpt-oss-20b). They were rewritten to lean on the
+shape of the answer and on checks in the app's own code instead of on one model's habits: the model first
+says who wrote the mail, a person or a system, and the app drops whatever an automatic mail "asks"; a task
+must quote a sentence that is really in the mail. With that, all three models above are within one to
+three mails of each other, and Qwen itself got better. Where a model family does need something of its
+own, it has a place: `src/profiles.js` recognises a family by the model's name (the `modelProfile`
+setting overrides it), and a family can be given its own wording. Today the only difference is that
+private reasoning stays off for short requests: with it on, Qwen thought itself into a loop and wrote
+nothing for most mails.
+
+One honest caveat: everyday use and most testing happened on Qwen, so a model not listed here may
+behave differently. The 25 mails below make that quick to find out.
 
 The 25 mails are in [`scripts/try-mail-tasks.js`](scripts/try-mail-tasks.js), so the numbers can be
 reproduced, and a new model can be scored in under a minute.
@@ -803,6 +811,7 @@ Tray icon → **Open settings and log folder** → `config.json`. Restart the ap
 | `showSpeed` | `false` | Show how fast each answer was written (tokens per second) under it. Also a checkbox in `/settings`. Built-in engine only |
 | `clipboardHistory` | `true` | Keep the last 30 pieces of copied text in memory (never on disk) for `/clipboard` and questions about what you copied. `false` turns it off |
 | `mailAccounts` | `[]` | The inboxes watched for new mail, set with `/mail`. Passwords are stored encrypted |
+| `modelProfile` | `auto` | Which model family's settings a model gets: `auto` goes by the model's name, or name a family from `src/profiles.js` (`qwen`, `general`) |
 | `mailTasks` | `true` | List what each mail that gets a card asks of you (`/tasks`) |
 | `taskCheckIns` | `true` | Ask how the tasks are going with a card; the answer updates the list |
 | `calendarCards` | `meetings` | What a newly added Microsoft account starts with for cards before calendar entries: `meetings` (with other people, or online), `all`, or `off`. Each account's own choice is in `/mail` |
