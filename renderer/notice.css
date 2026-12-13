@@ -1,13 +1,13 @@
-/* Corner cards: the same dark glass as the bar (style.css), without the live blur. */
+/* Corner cards: the same glass as the panel under the bar (.glass and .backdrop in style.css), live blur included. */
 body.notice { overflow: hidden; }
 #cards { padding: 14px 16px 30px 28px; display: grid; gap: 10px; }
 #cards:empty { padding: 0; }
 
 .card {
-  border-radius: 20px; padding: 13px 16px 14px; border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(14, 14, 17, 0.97) 0%, rgba(30, 30, 35, 0.96) 60%, rgba(46, 46, 52, 0.95) 100%);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4), 0 3px 8px rgba(0, 0, 0, 0.26);
+  border-radius: 20px; padding: 13px 16px 14px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4), 0 3px 8px rgba(0, 0, 0, 0.26); /* smaller than the bar's: the window's margin is */
 }
+.card .backdrop::after { background: linear-gradient(180deg, rgba(8, 8, 10, 0.9), rgba(16, 16, 19, 0.86)); } /* the tint of #below */
 /* A card appears and leaves the way the bar does (pop-in and pop-out in style.css): one small overshoot in, a quick shrink out.
    It waits unseen (.pre) until the window is in place and on screen, or the first part of the animation plays where nobody sees it. */
 .card.pre { opacity: 0; transform: scale(0.86); }

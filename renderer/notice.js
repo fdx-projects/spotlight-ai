@@ -1,5 +1,5 @@
 'use strict';
-/* global nt, markdown */
+/* global nt, markdown, startBackdrop, stopBackdrop */
 // The corner cards' page: draws what main sends, keyed by card so a typed question survives the next update.
 const box = document.getElementById('cards');
 const SHOWN = 3; // the newest three; the rest wait behind "+N more"
@@ -7,7 +7,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const made = new Map(); // id -> { root, src, title, summary, extra, thread, ask }
 
 function make(card) {
-  const root = el('article', 'card pre'); // unseen until the window has room for it (see 'nt-sized')
+  const root = el('article', 'card glass pre'); // unseen until the window has room for it (see 'nt-sized')
   const head = el('header');
   const src = el('span', 'src');
   const close = el('button', 'x');
@@ -30,7 +30,10 @@ function make(card) {
     if (e.key === 'Enter' && ask.value.trim()) { nt.ask(card.id, ask.value); ask.value = ''; }
     else if (e.key === 'Escape') { e.preventDefault(); nt.dismiss(card.id); }
   });
-  root.append(head, title, summary, extra, thread, ask);
+  const blur = el('div', 'backdrop'); // the blurred screen behind the card, painted by backdrop.js
+  blur.setAttribute('aria-hidden', 'true');
+  blur.append(el('canvas'));
+  root.append(blur, head, title, summary, extra, thread, ask);
   return { root, src, title, summary, extra, thread, ask };
 }
 
@@ -102,6 +105,9 @@ nt.on('nt-sized', () => {
     for (const root of box.querySelectorAll('.card.pre')) { root.classList.remove('pre'); root.classList.add('in'); }
   }));
 });
+
+// The window was shown (what to watch for the blur) or hidden (nothing: stop watching the screen).
+nt.on('nt-backdrop', (info) => { if (info) startBackdrop(info, () => nt.backdropFrozen()); else stopBackdrop(); });
 
 nt.on('nt-text', ({ id, text }) => {
   const parts = made.get(id);

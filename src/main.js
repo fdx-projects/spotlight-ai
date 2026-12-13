@@ -2415,7 +2415,7 @@ function wireIpc() {
     if (!screenshotMode || !w || w.isDestroyed()) return;
     w.setContentProtection(false);
     w.once('hide', () => w.setContentProtection(true));
-    logLine(`[${new Date().toISOString()}] screenshot mode: ${w === win ? 'the bar' : 'the toolbar'} can be photographed until it closes`);
+    logLine(`[${new Date().toISOString()}] screenshot mode: ${w === win ? 'the bar' : /notice\.html/.test(e.sender.getURL()) ? 'the cards' : 'the toolbar'} can be photographed until it closes`);
   });
   ipcMain.handle('mail', (_e, action, data) => mailAction(String(action), data && typeof data === 'object' ? data : {}));
   ipcMain.handle('save-settings', async (_e, s) => {
@@ -2563,7 +2563,7 @@ app.whenReady().then(() => {
     headers: () => agent.headers(),
   };
   notices = createNotices({
-    visibleToCapture: () => screenshotMode,
+    backdrop: (display) => backdropInfo(null, display),
     log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
     answer: async (item, thread, question, onText, signal) => {
       // A card about tasks (a check-in, or a mail that put tasks on the list): what the user types is first read for what it says

@@ -14,9 +14,9 @@ const MAX_CARDS = 12;
 /**
  * @param {object} o
  * @param {(item: object, thread: object[], question: string, onText: (t: string) => void, signal: AbortSignal) => Promise<string>} o.answer
- * @param {() => boolean} o.visibleToCapture  true in screenshot mode
+ * @param {(display: object) => object|null} o.backdrop  what the page watches for its blur (backdropInfo in main.js)
  */
-function createNotices({ answer, log = () => {}, visibleToCapture = () => false, stayMs = STAY_MS }) {
+function createNotices({ answer, log = () => {}, backdrop = () => null, stayMs = STAY_MS }) {
   let win = null;
   let ready = false;
   let cards = []; // newest first: { id, item, summary, thread: [{q, a}], busy, until }
@@ -54,6 +54,9 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
       backgroundColor: '#00000000',
       webPreferences: { preload: path.join(__dirname, 'notice-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
     });
+    // Left out of screen shares and recordings: what a mail says stays private, and the blur never photographs the cards
+    // themselves. In screenshot mode main.js lets the window in once the page's blur has frozen ('backdrop-frozen').
+    win.setContentProtection(true);
     win.setAlwaysOnTop(true, 'pop-up-menu');
     win.setMenu(null);
     win.loadFile(path.join(__dirname, '..', 'renderer', 'notice.html'));
@@ -71,7 +74,7 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
       clearTimeout(hiding);
       hiding = setTimeout(() => {
         hiding = null;
-        if (!cards.length && win && !win.isDestroyed() && win.isVisible()) { win.blur(); win.hide(); } // blur first: a hidden focused window stays Windows' active window
+        if (!cards.length && win && !win.isDestroyed() && win.isVisible()) { send('nt-backdrop', null); win.blur(); win.hide(); } // blur first: a hidden focused window stays Windows' active window
       }, LEAVE_MS);
       clearInterval(ticker);
       ticker = null;
@@ -80,7 +83,6 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
     clearTimeout(hiding);
     hiding = null;
     ensureWindow();
-    win.setContentProtection(!visibleToCapture()); // what a mail says stays out of screen shares and recordings
     send('nt-cards', publicCards());
     if (!ticker) { ticker = setInterval(expire, 1000); if (ticker.unref) ticker.unref(); }
   }
@@ -142,7 +144,10 @@ function createNotices({ answer, log = () => {}, visibleToCapture = () => false,
     if (!win || win.isDestroyed() || !cards.length || !next) return;
     height = next;
     place();
-    if (!win.isVisible()) win.showInactive(); // never takes the keyboard from what the user is doing
+    if (!win.isVisible()) {
+      win.showInactive(); // never takes the keyboard from what the user is doing
+      send('nt-backdrop', backdrop(screen.getPrimaryDisplay()));
+    }
     send('nt-sized'); // the cards that waited for room may appear now
   });
 
