@@ -6,6 +6,7 @@ const EVENTS = ['nt-cards', 'nt-text', 'nt-sized', 'nt-backdrop'];
 contextBridge.exposeInMainWorld('nt', {
   dismiss: (id) => ipcRenderer.send('nt-dismiss', id),
   ask: (id, question) => ipcRenderer.send('nt-ask', id, question),
+  copy: (id) => ipcRenderer.send('nt-copy', id),
   hover: (on) => ipcRenderer.send('nt-hover', on),
   resize: (height) => ipcRenderer.send('nt-resize', height),
   backdropFrozen: () => ipcRenderer.send('backdrop-frozen'),

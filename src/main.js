@@ -30,6 +30,7 @@ const memory = require('./memory');
 const remindersLib = require('./reminders');
 const { ClipHistory } = require('./cliphistory');
 const backgroundLib = require('./background');
+const codesLib = require('./codes');
 const { createViewer } = require('./viewer');
 const settingsLib = require('./settings');
 const ical = require('./ical');
@@ -109,6 +110,7 @@ const DEFAULTS = {
   mailTasks: true,
   modelProfile: 'auto', // which family's wording the model gets: auto (from its name), qwen or general (src/profiles.js) // list what each mail that gets a card asks of the user (/tasks)
   mailCards: 'people', // which new mail gets a card: 'people' (no newsletters or automatic senders), 'all' or 'off'
+  codeCards: true, // a mail with a one-time sign-in code gets a card with the code and a Copy button, at once and without the model
   clipboardHistory: true, // keep the last pieces of copied text in memory (never on disk) for /clipboard and "what I copied earlier"
   ejectForGames: true, // when a game starts, unload the model and the speech model so the game has the whole graphics card
   showSpeed: false, // under each answer: how fast the model wrote it (tokens a second; built-in engine only)
@@ -1712,6 +1714,12 @@ async function checkBriefing() {
 
 /** Something arrived by itself (a mail, later a calendar entry or a chat message): summarize it when the model is free, then show its card. */
 function arrived(item) {
+  if (item.code) { // a one-time code: shown at once, no model, no tasks, and not kept on the list of past cards (the code is a secret)
+    if (!notices) return;
+    logLine(`CARD Code ${item.source || 'item'}${item.from ? ` from ${item.from}` : ''}: ${String(item.title || '').slice(0, 80)} (${item.code.length} characters)`); // never the code itself
+    notices.push(codesLib.card(item));
+    return;
+  }
   if (!background || !background.add(item)) return;
   // look for a game now rather than at the watch's next turn, so the card is not held up for nothing
   if (gameWatch) gameWatch.tick().catch(() => {}).then(() => background.kick().catch(() => {}));
@@ -3408,6 +3416,7 @@ app.whenReady().then(() => {
     headers: () => agent.headers(),
   };
   notices = createNotices({
+    copy: (text) => copyText(text),
     backdrop: (display) => backdropInfo(null, display),
     log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
     answer: async (item, thread, question, onText, signal) => {
@@ -3479,6 +3488,7 @@ app.whenReady().then(() => {
     password: (account) => decryptText(account.passEnc),
     stateFile: path.join(app.getPath('userData'), 'mail-state.json'),
     mode: () => config.mailCards || 'people',
+    codes: () => config.codeCards !== false,
     onMail: (item) => arrived(item),
     log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
   });
@@ -3505,6 +3515,7 @@ app.whenReady().then(() => {
     stateFile: path.join(app.getPath('userData'), 'graph-state.json'),
     mode: () => config.mailCards || 'people',
     whyNoCard: mailLib.whyNoCard,
+    codes: () => config.codeCards !== false,
     onMail: (item) => arrived(item),
     log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
   });
@@ -3527,7 +3538,9 @@ app.whenReady().then(() => {
   calendarWatch.start();
   if (process.env.SPOTLIGHT_AI_INBOX) { // a stand-in for a mail source, for test copies: .json files put into this folder arrive as messages
     sourcesOn = true;
-    backgroundLib.folderSource(process.env.SPOTLIGHT_AI_INBOX, (item) => arrived(item));
+    // the stand-in's mail counts as automatic and fresh, so a code in it gets a code card like a real sign-in mail
+    const codeIn = (item) => codesLib.codeOf({ subject: item.title, text: item.text }, {}, { on: config.codeCards !== false, mode: config.mailCards || 'people', automatic: true });
+    backgroundLib.folderSource(process.env.SPOTLIGHT_AI_INBOX, (item) => arrived({ ...item, ...(codeIn(item) ? { code: codeIn(item) } : {}) }));
   }
   wireIpc();
   createWindow();

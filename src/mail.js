@@ -9,6 +9,7 @@ const fs = require('fs');
 const dns = require('dns');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
+const codes = require('./codes');
 
 const SOURCE_BYTES = 300000; // how much of one message is fetched: enough for its text, not for its attachments
 const CATCH_UP_HOURS = 12; // after a restart: unread mail newer than this still gets a card…
@@ -107,9 +108,10 @@ class MailWatch {
    * @param {string} o.stateFile              where the last message seen per account is kept
    * @param {(item: object) => void} o.onMail
    * @param {() => string} [o.mode]           'people' | 'all' | 'off'
+   * @param {() => boolean} [o.codes]         a mail with a one-time code gets a code card (src/codes.js)
    */
-  constructor({ accounts, password, stateFile, onMail, mode = () => 'people', log = () => {}, retryMs = 30000, noopMs = 120000 }) {
-    Object.assign(this, { accounts, password, stateFile, onMail, mode, log, retryMs, noopMs });
+  constructor({ accounts, password, stateFile, onMail, mode = () => 'people', codes: codeCards = () => true, log = () => {}, retryMs = 30000, noopMs = 120000 }) {
+    Object.assign(this, { accounts, password, stateFile, onMail, mode, codeCards, log, retryMs, noopMs });
     this.running = new Map(); // account id -> { stop(), status, error, client }
     this.state = {};
     try { this.state = JSON.parse(fs.readFileSync(stateFile, 'utf8')) || {}; } catch { /* first run */ }
@@ -325,7 +327,8 @@ class MailWatch {
     for (const m of fresh) {
       let message;
       try { message = await readMessage(m.source); } catch (err) { this.log(`mail: ${account.address}: a message could not be read: ${err.message}`); continue; }
-      const why = whyNoCard(message, account, mode);
+      const code = codes.codeOf(message, account, { on: this.codeCards(), mode, automatic: !!whyNoCard(message, account, 'people') });
+      const why = code ? '' : whyNoCard(message, account, mode);
       if (why) { this.log(`mail: ${account.address}: no card for "${message.subject.slice(0, 60)}" from ${message.from} (${why})`); continue; }
       const more = message.attachments.length ? `\n\n(Attached: ${message.attachments.slice(0, 8).join(', ')})` : '';
       this.onMail({
@@ -338,6 +341,7 @@ class MailWatch {
         title: message.subject || '(no subject)',
         text: `${message.text}${more}`,
         when: message.date ? message.date.toISOString().slice(0, 16).replace('T', ' ') : '',
+        ...(code ? { code } : {}),
       });
     }
   }

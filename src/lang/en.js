@@ -122,5 +122,8 @@ module.exports = {
 
   // how an address list marks a range of only even or only odd house numbers ("4-10 even"); watchers check a number against it
   numbers: { even: ['even', 'even numbers'], odd: ['odd', 'odd numbers'] },
+  // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
+  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
+  codes: { word: ['code'], phrases: ['verification code', 'security code', 'sign in code', 'login code', 'log in code', 'one time code', 'one time password', 'one time passcode', 'confirmation code', 'authentication code', 'access code', 'passcode', 'otp', '2fa', 'verify code', 'your code', 'code is'], not: ['promo', 'promo code', 'discount', 'coupon', 'voucher', 'gift card', 'referral', 'tracking', 'postal', 'zip'] },
   silence: ['you', 'thank you', 'thanks', 'thanks for watching', 'bye'],
 };

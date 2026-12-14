@@ -10,6 +10,7 @@
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
+const codes = require('./codes');
 
 const LOGIN = () => process.env.SPOTLIGHT_AI_MS_LOGIN_URL || 'https://login.microsoftonline.com/common/oauth2/v2.0';
 const GRAPH = () => process.env.SPOTLIGHT_AI_GRAPH_URL || 'https://graph.microsoft.com/v1.0';
@@ -187,9 +188,9 @@ class GraphWatch {
    * @param {(message: object, account: object, mode: string) => string} o.whyNoCard
    * @param {(account: object) => Promise<string>} [o.access]   a shared tokenSource, when the calendar reads the same accounts
    */
-  constructor({ clientId, accounts, token, saveToken, access, stateFile, onMail, whyNoCard, mode = () => 'people', log = () => {}, everyMs = 60000 }) {
+  constructor({ clientId, accounts, token, saveToken, access, stateFile, onMail, whyNoCard, mode = () => 'people', codes: codeCards = () => true, log = () => {}, everyMs = 60000 }) {
     this.access = access || tokenSource({ clientId, token, saveToken });
-    Object.assign(this, { clientId, accounts, token, saveToken, stateFile, onMail, whyNoCard, mode, log, everyMs });
+    Object.assign(this, { clientId, accounts, token, saveToken, stateFile, onMail, whyNoCard, mode, codeCards, log, everyMs });
     this.running = new Map();
     this.state = {};
     try { this.state = JSON.parse(fs.readFileSync(stateFile, 'utf8')) || {}; } catch { /* first run */ }
@@ -324,7 +325,8 @@ class GraphWatch {
     const mode = this.mode();
     for (const m of fresh) {
       const message = readGraphMessage(m);
-      const why = this.whyNoCard(message, account, mode);
+      const code = codes.codeOf(message, account, { on: this.codeCards(), mode, automatic: !!this.whyNoCard(message, account, 'people') });
+      const why = code ? '' : this.whyNoCard(message, account, mode);
       if (why) { this.log(`mail: ${account.address}: no card for "${message.subject.slice(0, 60)}" from ${message.from} (${why})`); continue; }
       this.onMail({
         id: `mail:${account.id}:${m.id}`,
@@ -336,6 +338,7 @@ class GraphWatch {
         title: message.subject || '(no subject)',
         text: `${message.text}${message.hasAttachments ? '\n\n(The mail has attachments.)' : ''}`,
         when: message.date ? message.date.toISOString().slice(0, 16).replace('T', ' ') : '',
+        ...(code ? { code } : {}),
       });
     }
   }

@@ -137,7 +137,7 @@ if (require.main === module) {
       try { lines = fs.readFileSync(feedFile, 'utf8').split(/\r?\n/).filter(Boolean); } catch { return; }
       for (const line of lines.slice(taken)) {
         const [from, subject, text, ...headers] = line.split('|');
-        if (from && subject) server.add(rawMail({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers }));
+        if (from && subject) server.add(rawMail({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers, date: new Date().toUTCString() })); // dated now: a code card needs a fresh mail
       }
       taken = lines.length;
     }, 500);

@@ -16,7 +16,7 @@ const MAX_CARDS = 12;
  * @param {(item: object, thread: object[], question: string, onText: (t: string) => void, signal: AbortSignal) => Promise<string>} o.answer
  * @param {(display: object) => object|null} o.backdrop  what the page watches for its blur (backdropInfo in main.js)
  */
-function createNotices({ answer, log = () => {}, backdrop = () => null, stayMs = STAY_MS }) {
+function createNotices({ answer, copy = async () => {}, log = () => {}, backdrop = () => null, stayMs = STAY_MS }) {
   let win = null;
   let ready = false;
   let cards = []; // newest first: { id, item, summary, thread: [{q, a}], busy, until }
@@ -27,7 +27,7 @@ function createNotices({ answer, log = () => {}, backdrop = () => null, stayMs =
   const LEAVE_MS = 240; // the page's card-out animation (0.18 s) and a little more
   const aborts = new Map();
 
-  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', extra: c.item.extra || '', placeholder: c.item.placeholder || '', thread: c.thread, busy: c.busy }));
+  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', extra: c.item.extra || '', placeholder: c.item.placeholder || '', copy: c.item.copy || '', noAsk: !!c.item.noAsk, thread: c.thread, busy: c.busy }));
   const send = (channel, data) => { if (win && !win.isDestroyed() && ready) win.webContents.send(channel, data); };
 
   function place() {
@@ -138,6 +138,13 @@ function createNotices({ answer, log = () => {}, backdrop = () => null, stayMs =
 
   ipcMain.on('nt-dismiss', (_e, id) => dismiss(String(id)));
   ipcMain.on('nt-ask', (_e, id, question) => { ask(String(id), question); });
+  // the page names the card; the text comes from main's own copy of it, never from the page
+  ipcMain.on('nt-copy', (_e, id) => {
+    const card = cards.find((c) => c.id === String(id));
+    if (!card || !card.item.copy) return;
+    card.until = Math.max(card.until, Date.now() + 8000);
+    Promise.resolve(copy(String(card.item.copy))).catch((err) => log(`card: copy failed: ${err.message}`));
+  });
   ipcMain.on('nt-hover', (_e, on) => { hovered = !!on; });
   ipcMain.on('nt-resize', (_e, h) => {
     const next = Math.max(0, Math.round(Number(h) || 0));

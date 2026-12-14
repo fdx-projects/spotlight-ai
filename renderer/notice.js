@@ -4,7 +4,7 @@
 const box = document.getElementById('cards');
 const SHOWN = 3; // the newest three; the rest wait behind "+N more"
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const made = new Map(); // id -> { root, src, title, summary, extra, thread, ask }
+const made = new Map(); // id -> { root, src, title, summary, code, extra, thread, ask }
 
 function make(card) {
   const root = el('article', 'card glass pre'); // unseen until the window has room for it (see 'nt-sized')
@@ -18,6 +18,19 @@ function make(card) {
   head.append(src, close);
   const title = el('h2');
   const summary = el('div', 'summary');
+  // a one-time code: the code large, and a button that copies it (main copies its own copy of the code, the page sends only the id)
+  const code = el('div', 'code');
+  const value = el('span', 'value');
+  const copy = el('button', 'copy', 'Copy');
+  copy.addEventListener('click', () => {
+    nt.copy(card.id);
+    copy.textContent = 'Copied';
+    copy.classList.add('done');
+    clearTimeout(copy.timer);
+    copy.timer = setTimeout(() => { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 2000);
+  });
+  code.append(value, copy);
+  code.hidden = true;
   const extra = el('div', 'extra');
   const thread = el('div', 'thread');
   const ask = el('input', 'ask');
@@ -33,8 +46,8 @@ function make(card) {
   const blur = el('div', 'backdrop'); // the blurred screen behind the card, painted by backdrop.js
   blur.setAttribute('aria-hidden', 'true');
   blur.append(el('canvas'));
-  root.append(blur, head, title, summary, extra, thread, ask);
-  return { root, src, title, summary, extra, thread, ask };
+  root.append(blur, head, title, summary, code, extra, thread, ask);
+  return { root, src, title, summary, code, value, extra, thread, ask };
 }
 
 function fill(parts, card) {
@@ -46,6 +59,10 @@ function fill(parts, card) {
   parts.title.hidden = !card.title;
   parts.summary.textContent = card.summary || card.note;
   parts.summary.classList.toggle('none', !card.summary);
+  parts.summary.hidden = !!card.copy;
+  parts.code.hidden = !card.copy;
+  parts.value.textContent = card.copy || '';
+  parts.ask.hidden = !!card.noAsk;
   parts.extra.textContent = card.extra || '';
   parts.extra.hidden = !card.extra;
   parts.thread.textContent = '';

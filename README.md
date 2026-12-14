@@ -306,6 +306,13 @@ Type into its box to ask about the mail:
   mail with those words in its sender, subject or text. The mail service does the searching, so nothing is
   downloaded or kept beyond the few mails it finds. Only the inbox is searched, not other folders.
 
+- **Sign-in codes:** a mail with a one-time code ("Your verification code is 482913") gets a card with the code in
+  large type and a **Copy** button, at once and without the model, also during a game. The code is found by the
+  app itself, so it is never retyped wrongly. Only mail from the last 15 minutes counts (an older code has most
+  likely run out); discount, voucher and tracking codes are left alone, and so is a person's "the code review moved
+  to 1430". Code cards are not kept on the `/cards` list, and the code is not written to the log. Switch them off
+  in `/settings` (`codeCards`); with mail cards off in `/mail` there are none either.
+
 - **A card you missed:** `/cards` lists the cards of the last week (mail, meetings, task check-ins, the day's
   card). Enter on one puts it back at the top right. Until you quit the app a card that is shown again can
   still answer questions about its mail; after a restart only what the card itself said is left, because a
@@ -974,6 +981,7 @@ encrypted for your Windows user and would not work elsewhere, so on another PC y
 | `calendarCards` | `meetings` | What a newly added Microsoft account starts with for cards before calendar entries: `meetings` (with other people, or online), `all`, or `off`. Each account's own choice is in `/mail` |
 | `calendarLeadMinutes` | `10` | How long before the start the card comes, for entries without a reminder of their own |
 | `mailCards` | `people` | Which new mail gets a card: `people` (no newsletters, lists or automatic senders), `all`, or `off` |
+| `codeCards` | `true` | A mail with a one-time sign-in code gets a card with the code and a Copy button, also from automatic senders |
 | `microsoftClientId` | (empty) | An application ID of your own for Microsoft sign-ins, in place of the app's built-in one. Set in `/mail` |
 | `keylessSearch` | `true` | Web search without a key (news and Wikipedia). The search words go to Bing News, Google News and Wikipedia; `false` turns it off |
 | `modelContext` | `{}` | Context size per model on another server; set with `/context` |
