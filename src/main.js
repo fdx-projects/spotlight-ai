@@ -987,6 +987,7 @@ function showWindow() {
   const idle = agent && !agent.busy && pendingConfirms.size === 0;
   if (idle && hiddenAt && Date.now() - hiddenAt > config.keepConversationSeconds * 1000) {
     agent.reset();
+    shownPictures.length = 0;
     send('clear', {});
   }
   hiddenAt = 0;
@@ -2346,6 +2347,7 @@ function newsDate(ms) {
   return `${new Date(ms).toISOString().slice(0, 10)} (${ago})`;
 }
 
+const shownPictures = []; // fingerprints of the pictures shown in this conversation, so "more" brings other ones
 const pictureSets = new Map(); // id -> the pictures of one search, so a click in the bar can open one at full size
 let pictureSetCount = 0;
 let viewer = null;
@@ -2355,21 +2357,35 @@ async function showPictures(query, signal) {
   if (!query) return { text: 'ERROR: give the search words.', isError: true };
   try {
     const { images, from } = await web.searchImages(query, { key: getSearchKey(), service: config.searchService }, signal);
-    const fetched = await Promise.all(images.slice(0, 14).map(async (p) => ({ ...p, thumb: await web.fetchPicture(p.thumb, 600000, signal), address: p.thumb })));
+    const fetched = await Promise.all(images.slice(0, 20).map(async (p) => ({ ...p, thumb: await web.fetchPicture(p.thumb, 600000, signal), address: p.thumb })));
     if (signal && signal.aborted) throw new Error('stopped');
-    const got = fetched.filter((p) => p.thumb).slice(0, 9);
-    logLine(`SEARCH (pictures, ${from}) "${query}": ${images.length} found, ${got.length} shown`);
+    // Search services return the same poster or press photo from many sites: look-alikes are left out by the pictures
+    // themselves, and so are pictures already shown in this conversation, as long as enough new ones are left.
+    const loaded = fetched.filter((p) => p.thumb).map((p) => ({ ...p, hash: pictureFingerprint(p.thumb) }));
+    const { items: got, repeated } = web.distinctPictures(loaded, { max: 9, shown: shownPictures });
+    for (const p of got) if (p.hash != null) shownPictures.push(p.hash);
+    shownPictures.splice(0, Math.max(0, shownPictures.length - 200));
+    logLine(`SEARCH (pictures, ${from}) "${query}": ${images.length} found, ${loaded.length} loaded, ${got.length} shown${repeated ? `, ${repeated} shown before` : ''}`);
     if (!got.length) return { detail: `no pictures for "${query}"`, isError: false, text: `No pictures were found for "${query}"${getSearchKey() ? '' : ' (no search key is set, so only Wikimedia Commons, a collection of freely licensed pictures, was searched)'}. Try fewer or different words, or tell the user none were found.` };
     const id = `p${++pictureSetCount}`;
     pictureSets.set(id, got);
     for (const old of [...pictureSets.keys()].slice(0, -6)) pictureSets.delete(old);
     send('pictures', { id, query, from, items: got.map((p) => ({ thumb: p.thumb, title: p.title, host: p.host })) });
-    return { detail: `${got.length} pictures of "${query}"`, isError: false, text: `${got.length} pictures of "${query}" from ${from} are now shown to the user in the bar; a click on one shows it large. You cannot see them. Answer with one short sentence and do not describe or list the pictures.` };
+    return { detail: `${got.length} pictures of "${query}"`, isError: false, text: `${got.length} pictures of "${query}" from ${from} are now shown to the user in the bar${repeated ? ' (no other pictures were found, so some are the same as before)' : ''}; a click on one shows it large. You cannot see them. Answer with one short sentence and do not describe or list the pictures.` };
   } catch (err) {
     if (signal && signal.aborted) throw err;
     logLine(`SEARCH (pictures) "${query}" failed: ${err.message}`);
     return { text: `ERROR: ${err.message}`, isError: true };
   }
+}
+
+/** A fetched picture's fingerprint (web.pictureHash), or null when it cannot be read. */
+function pictureFingerprint(dataUrl) {
+  try {
+    const img = nativeImage.createFromDataURL(dataUrl);
+    if (img.isEmpty()) return null;
+    return web.pictureHash(img.resize({ width: 9, height: 8, quality: 'best' }).toBitmap());
+  } catch { return null; }
 }
 
 /** A picture in the bar was clicked: show that search's pictures in the viewer, starting with this one. */
@@ -3072,7 +3088,7 @@ function wireIpc() {
     thumbnail: async (file) => (await nativeImage.createThumbnailFromPath(file, { width: 360, height: 360 })).toDataURL(),
   }));
   ipcMain.on('stop', () => agent.stop());
-  ipcMain.on('new-chat', () => { if (!agent.busy) agent.reset(); });
+  ipcMain.on('new-chat', () => { if (!agent.busy) { agent.reset(); shownPictures.length = 0; } });
   ipcMain.on('picture-open', (_e, { id, index } = {}) => openPicture(id, Number(index) || 0));
   ipcMain.on('hide', hideWindow);
   ipcMain.on('confirm-reply', (_e, { id, ok }) => {

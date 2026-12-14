@@ -412,6 +412,9 @@ Left and Right step through them, Esc closes, and "Open page" opens the page it 
   good for places, animals, cars and well-known things, thin for products and people.
 - **What leaves the PC:** the search words, as for any web search, and the requests for the pictures
   themselves. The app fetches them, checks that each really is a picture, and only then shows it.
+- **No look-alikes:** search services often return the same poster or press photo from many sites. The app
+  compares the small pictures themselves and shows each only once. Ask for more in the same conversation and
+  the pictures you have already seen are left out, as long as enough new ones are found.
 - The model does not see the pictures; it is only told how many were shown.
 
 ### Add to your calendar, change it, delete from it

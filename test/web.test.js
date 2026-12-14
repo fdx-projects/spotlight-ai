@@ -173,3 +173,32 @@ test('pictures: found through the search service or Wikimedia Commons, and only 
   for (const no of ['http://example.org/a.jpg', 'https://localhost/a.jpg', 'https://127.0.0.1/a.jpg', 'https://192.168.1.10/a.jpg', 'https://[::1]/a.jpg', 'https://nas.local/a.jpg', 'https://printer/a.jpg', 'file:///C:/a.jpg', 'data:image/png;base64,AAAA', 'javascript:alert(1)', '']) assert.strictEqual(web.publicAddress(no), false, no);
   assert.strictEqual(await web.fetchPicture(`${base}/a.png`), ''); // the stand-in is gone: an address on this PC is not fetched
 });
+
+// ---- look-alike pictures (picture search returns the same poster from many sites)
+const { pictureHash, hashDistance, distinctPictures } = require('../src/web');
+/** A 9x8 bitmap drawn by f(x, y) -> brightness 0..255, as Electron's toBitmap gives it (blue, green, red, alpha). */
+const drawn = (f) => Buffer.from(Array.from({ length: 72 }, (_, i) => { const v = Math.max(0, Math.min(255, Math.round(f(i % 9, Math.floor(i / 9))))); return [v, v, v, 255]; }).flat());
+const poster = (x, y) => 128 + 90 * Math.sin(x * 1.3 + y * 0.7) + 20 * Math.cos(y * 2.1);
+const posterSmaller = (x, y) => poster(x, y) * 0.9 + 12 + ((x * 7 + y * 3) % 5) - 2; // darker copy with compression noise
+const scene = (x, y) => 40 + 25 * x + 10 * ((y * 5) % 3);
+const crowd = (x, y) => ((x * 31 + y * 17) % 11) * 22;
+
+test('the same picture at another size or quality has nearly the same fingerprint; other pictures do not', () => {
+  assert.ok(hashDistance(pictureHash(drawn(poster)), pictureHash(drawn(posterSmaller))) <= 10);
+  assert.ok(hashDistance(pictureHash(drawn(poster)), pictureHash(drawn(scene))) > 10);
+  assert.ok(hashDistance(pictureHash(drawn(poster)), pictureHash(drawn(crowd))) > 10);
+});
+
+test('look-alikes are left out, and pictures already shown come last', () => {
+  const p = (id, f) => ({ id, hash: f ? pictureHash(drawn(f)) : null });
+  const list = [p('poster', poster), p('poster again', posterSmaller), p('scene', scene), p('unreadable'), p('crowd', crowd)];
+  assert.deepStrictEqual(distinctPictures(list).items.map((x) => x.id), ['poster', 'scene', 'unreadable', 'crowd']);
+  // "more pictures": the poster and the scene were shown before
+  const shown = [pictureHash(drawn(poster)), pictureHash(drawn(scene))];
+  const more = [p('poster from another site', posterSmaller), p('scene', scene), p('crowd', crowd), p('unreadable'), p('fourth', (x, y) => 255 - scene(x, y))];
+  assert.deepStrictEqual(distinctPictures(more, { shown }), { items: [more[2], more[3], more[4]], repeated: 0 });
+  // too few new ones: the old ones fill the grid, after the new
+  const r = distinctPictures([p('poster', posterSmaller), p('crowd', crowd)], { shown });
+  assert.deepStrictEqual(r.items.map((x) => x.id), ['crowd', 'poster']);
+  assert.strictEqual(r.repeated, 1);
+});

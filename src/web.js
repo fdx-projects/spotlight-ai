@@ -307,6 +307,41 @@ async function searchImages(query, { key, service } = {}, signal) {
 }
 
 /**
+ * A picture's fingerprint (difference hash): the picture shrunk to 9x8 grey dots, one bit per dot for "brighter than the
+ * dot to its right". The same poster at another size, quality or site gives the same or a nearly same fingerprint.
+ * @param {Buffer} bitmap 9x8 dots, 4 bytes each, blue-green-red-alpha (Electron's toBitmap)
+ * @returns {bigint}
+ */
+function pictureHash(bitmap) {
+  const grey = (i) => bitmap[i * 4] * 0.114 + bitmap[i * 4 + 1] * 0.587 + bitmap[i * 4 + 2] * 0.299;
+  let hash = 0n;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) hash = (hash << 1n) | (grey(y * 9 + x) > grey(y * 9 + x + 1) ? 1n : 0n);
+  return hash;
+}
+/** How many of the 64 bits differ. */
+function hashDistance(a, b) {
+  let d = 0;
+  for (let v = a ^ b; v; v >>= 1n) d += Number(v & 1n);
+  return d;
+}
+const NEAR = 10; // at most this many bits apart is the same picture
+
+/**
+ * Pictures that do not look alike, in their order, at most max. Pictures without a fingerprint are kept. Those like one
+ * in `shown` (fingerprints of pictures already shown in this conversation) come only when too few new ones are left.
+ * @returns {{items: object[], repeated: number}}
+ */
+function distinctPictures(list, { max = 9, shown = [] } = {}) {
+  const near = (p, set) => p.hash != null && set.some((h) => hashDistance(h, p.hash) <= NEAR);
+  const kept = [];
+  for (const p of list) if (!near(p, kept.map((k) => k.hash).filter((h) => h != null))) kept.push(p);
+  const fresh = kept.filter((p) => !near(p, shown));
+  if (fresh.length >= Math.min(3, kept.length)) return { items: fresh.slice(0, max), repeated: 0 };
+  const items = [...fresh, ...kept.filter((p) => !fresh.includes(p))].slice(0, max);
+  return { items, repeated: items.length - fresh.length };
+}
+
+/**
  * Fetch one picture and hand it back as a data address, or '' when it is not a picture, too large, or not from the
  * open web (also after a redirect). Nothing but pictures of the listed kinds gets through: no SVG, no page.
  */
@@ -338,4 +373,4 @@ async function search(query, { key, kind, language, service } = {}, signal) {
   return { results: [...articles, ...(news.status === 'fulfilled' ? news.value.slice(0, 6) : [])], covered: 'reference' };
 }
 
-module.exports = { searchImages, searchCommons, fetchPicture, publicAddress, search, searchWeb, serviceFor, SERVICES, isRobotCheck, readPage, planSearches, searchNews, searchWikipedia, parseFeed, fromBing, fromGoogle, mergeNews };
+module.exports = { pictureHash, hashDistance, distinctPictures, searchImages, searchCommons, fetchPicture, publicAddress, search, searchWeb, serviceFor, SERVICES, isRobotCheck, readPage, planSearches, searchNews, searchWikipedia, parseFeed, fromBing, fromGoogle, mergeNews };
