@@ -24,6 +24,8 @@ const SPECS = [
   },
 ];
 
+// Short names people use for apps, and Start-menu entries that are rarely what is meant. One list for the model's open_app and
+// the instant rows in the bar (instant.js); they were two lists and had drifted apart.
 const ALIASES = {
   'vs code': 'visual studio code', vscode: 'visual studio code', code: 'visual studio code',
   chrome: 'google chrome', edge: 'microsoft edge', explorer: 'file explorer', 'file manager': 'file explorer',
@@ -39,14 +41,28 @@ function powershell(script, timeout = 20000) {
   });
 }
 
+// The Start menu's app list, kept in memory: one copy for open_app and the instant rows, so a reload by either reaches both.
+const STALE_MS = 10 * 60 * 1000; // an app installed since then shows up the next time the bar opens
 let cache = null;
+let loadedAt = 0;
+let loading = null;
 async function startApps(refresh) {
-  if (!cache || refresh) {
-    const out = await powershell('[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress');
-    cache = [].concat(JSON.parse(out.trim() || '[]')).filter((a) => a && a.Name && a.AppID);
+  if (cache && !refresh) return cache;
+  if (!loading) { // two callers at once share one PowerShell run
+    loading = powershell('[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress')
+      .then((out) => { cache = [].concat(JSON.parse(out.trim() || '[]')).filter((a) => a && a.Name && a.AppID); loadedAt = Date.now(); return cache; })
+      .finally(() => { loading = null; });
   }
-  return cache;
+  return loading;
 }
+/** The list as it is now, without waiting: empty before the first load. */
+const cachedApps = () => cache || [];
+/** Is the list missing, or older than ten minutes? */
+const appsStale = (now = Date.now()) => !cache || now - loadedAt > STALE_MS;
+/** For tests: put a list in place of the Start menu's. */
+function useApps(list, at = Date.now()) { cache = list; loadedAt = at; }
+/** What a typed or spoken name stands for: "vs code" is Visual Studio Code. */
+const appAlias = (query) => ALIASES[query] || query;
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9+#]+/g, ' ').trim();
 
@@ -67,7 +83,7 @@ function score(query, name) {
 /** Best Start-menu match for a spoken app name, or null. */
 function findApp(apps, name) {
   let query = norm(name).replace(/^(the|open|launch|start) /, '').replace(/ (app|application|program)$/, '');
-  query = ALIASES[query] || query;
+  query = appAlias(query);
   const ranked = apps.map((a) => ({ app: a, s: score(query, a.Name) })).sort((a, b) => b.s - a.s);
   return { best: ranked[0] && ranked[0].s >= 50 ? ranked[0].app : null, near: ranked.filter((r) => r.s > 0).slice(0, 5).map((r) => r.app.Name) };
 }
@@ -109,4 +125,9 @@ module.exports = {
   call: (name, args, signal) => HANDLERS[name](args || {}, signal),
   findApp,
   startApps,
+  cachedApps,
+  appsStale,
+  useApps,
+  appAlias,
+  NOISE,
 };

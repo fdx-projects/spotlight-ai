@@ -14,15 +14,13 @@
  */
 const path = require('path');
 const { execFile } = require('child_process');
-const { startApps } = require('./localtools');
+const { startApps, cachedApps, appsStale, appAlias, NOISE } = require('./localtools');
 const fileIndex = require('./fileindex');
 const quick = require('./quick');
 const controls = require('./controls');
 const { spanText } = require('./reminders');
 const previewer = require('./preview');
 
-const APP_ALIASES = { 'vs code': 'visual studio code', vscode: 'visual studio code', code: 'visual studio code', chrome: 'google chrome', edge: 'microsoft edge', explorer: 'file explorer', calc: 'calculator', cmd: 'command prompt' };
-const NOISE = /\b(uninstall|readme|help|website|documentation|release notes|license|manual)\b/;
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}+#.]+/gu, ' ').trim();
 
@@ -95,17 +93,16 @@ function searchFiles(query, limit) {
 
 // ---------------------------------------------------------------- apps
 
-let apps = [];
 async function loadApps(refresh) {
-  try { apps = await startApps(refresh); } catch { /* keep what we had */ }
+  try { await startApps(refresh); } catch { /* keep what we had */ }
 }
 
 function searchApps(query, limit) {
   let q = norm(query);
   if (q.length < 2) return [];
-  q = APP_ALIASES[q] || q;
+  q = appAlias(q);
   const hits = [];
-  for (const app of apps) {
+  for (const app of cachedApps()) {
     const n = norm(app.Name);
     let score = 0;
     if (n === q) score = 100;
@@ -245,10 +242,10 @@ async function preview(id, tools) {
   return previewer.describe(row.target, tools);
 }
 
-/** Load the app list and file index in the background. Safe to call often. */
+/** Load the app list and file index in the background. Safe to call often: each is read again only when it is stale. */
 function warm() {
-  if (!apps.length) loadApps(false);
+  if (appsStale()) loadApps(true);
   fileIndex.refresh();
 }
 
-module.exports = { query, queryWithText, run, preview, warm, calculate, formatNumber, searchFiles, searchApps, loadApps, stats: () => ({ apps: apps.length, files: fileIndex.status().total }) };
+module.exports = { query, queryWithText, run, preview, warm, calculate, formatNumber, searchFiles, searchApps, loadApps, stats: () => ({ apps: cachedApps().length, files: fileIndex.status().total }) };
