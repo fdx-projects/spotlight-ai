@@ -221,6 +221,44 @@ further by itself where your question needs it, so long documents work too. What
 is treated as material to read, never as instructions, and names or numbers from it count as
 coming from your PC: a web search that would use them asks you first.
 
+### The answer window
+
+When you send a first request, the bar shrinks to a small pill that says what is going on ("Thinking",
+or the step that is running), and the pill then opens into the answer. The window has a round × at the
+top left that closes the chat and brings the empty bar back, a round button at the top right for your
+past chats, and at the bottom the field for a follow-up between a + (attach pictures or documents) and
+a microphone (speak instead of typing). Answers with headings are set like a page: a title, small
+section labels, lists and tables.
+
+While you type in the bar, a line under your words says "— Ask Spotlight AI" when Enter will ask the
+model, and the name of an app or file appears beside your words when Enter will open that instead.
+While you are typing a sentence, matches wait behind a small "Show results" pill (Down arrow shows them).
+
+The glass lets the screen behind show through, and darkens by itself over a bright screen so the
+text stays readable.
+
+### The settings window
+
+`/settings`, `/mail` and `/watchers` open one settings window (also Ctrl+, the tray menu, or the
+sliders button at the top right of the answer window). Its pages are listed on the left: General,
+Shortcuts, Languages, Voice, Model, Search and files, Past chats, Mail, calendar and tasks, then Accounts
+and calendars, and Watchers. Click a page to see it. Save keeps what you changed on all the settings pages at once; × or Esc closes the window and brings back the bar, or the chat you were in.
+
+### Past chats
+
+The clock button at the left of the bar, or the round button at the top right of the answer window (or Ctrl+H), widens the window and lists your earlier chats beside
+it, newest first: today, yesterday, this week, earlier. Click one to see it, then just keep typing to
+carry on where you left off. The search field above the list finds chats by any words in them. The
+pencil button starts a new chat, and × beside a chat removes it.
+
+Only your requests and the answers are kept, encrypted for your Windows account. What the model read
+on the way (files, mail, web pages, the screen) is not kept, and neither are pictures or attached
+documents. If that reading is needed again, the model reads it again. A chat is kept for 30 days after
+you last used it, and at most 100 chats are kept (`chatDays`; `chatHistory` turns it off and deletes them).
+
+A chat that had read your files, mail or the web keeps that mark when you reopen it. Taking notes or
+adding tasks from it asks you first, just as it would have in the original chat.
+
 ### Notes, reminders and what you copied
 
 **It remembers what you tell it to.** Say what should be kept and it goes into a notes file that the
@@ -779,6 +817,8 @@ with the network cable unplugged.
   you first.
 - **Hidden from screen sharing.** The bar, the toolbar and the cards are left out of screenshots,
   recordings and screen shares.
+- **Past chats** keep only your requests and the answers, encrypted by Windows for your user account,
+  for 30 days. Turning them off in /settings deletes them.
 - **Clipboard history** is kept in memory only, is gone when the app closes, and skips copies that
   password managers mark as private.
 - **When the model is not on this PC** (you chose another server), the app is stricter: it asks before
@@ -977,8 +1017,9 @@ By default the app starts with Windows (hidden, in the tray). Turn that off in t
 | Enter | Open the highlighted instant result, or send to the model |
 | Ctrl+Enter | Always send to the model |
 | → / ← | Show or close a preview of the highlighted file or folder |
-| Esc | Stop a running task, or close the bar |
+| Esc | Stop a running task, close the past chats, or close the bar |
 | Ctrl+N | New conversation |
+| Ctrl+H | Show or hide past chats beside the bar |
 | Up / Down | Recall earlier requests |
 | Alt+S | Toolbar for the selected text |
 | Alt+A | Select an area of the screen to ask about |
@@ -1046,6 +1087,8 @@ encrypted for your Windows user and would not work elsewhere, so on another PC y
 | `preloadModel` | `false` | Load the model when the app starts |
 | `keepModelLoaded` | `false` | Load the model when the app starts and never unload it when idle, so every request answers at once. A game still gets the whole graphics card (`ejectForGames`), and the model loads again when the game ends. Also a checkbox in `/settings` |
 | `keepConversationSeconds` | `20` | Reopening the bar sooner than this continues the conversation |
+| `chatHistory` | `true` | Keep past chats (requests and answers only, encrypted) beside the bar. `false` deletes them |
+| `chatDays` | `30` | How many days a past chat is kept after it was last used (at most 100 chats) |
 | `maxSteps` | `20` | Most tool steps per request |
 | `rewritePresets` | Fix grammar, Make formal, Shorten | One-click choices under the toolbar's Rewrite button |
 | `translateLanguages` | none | Languages you typed under a translation in the toolbar, newest first, offered there as one-click choices (the last four) |

@@ -1,5 +1,5 @@
 'use strict';
-/* global nt, markdown, startBackdrop, stopBackdrop */
+/* global nt, markdown, startBackdrop, stopBackdrop, riseIn, stillOnly */
 // The corner cards' page: draws what main sends, keyed by card so a typed question survives the next update.
 const box = document.getElementById('cards');
 const SHOWN = 3; // the newest three; the rest wait behind "+N more"
@@ -78,6 +78,32 @@ function make(card) {
   return { root, src, title, summary, code, value, actions, go, terms, learn, learnQ, learnIn, learned, extra, thread, ask };
 }
 
+const CARD_WAIT = 140; // a new card's text starts when the card itself is nearly there (card-in in notice.css)
+
+/** The summary rises in row by row; when it stands, it is plain text again. */
+function riseSummary(parts, wait) {
+  if (stillOnly() || parts.summary.hidden || !parts.sumText) return;
+  parts.summary.textContent = parts.sumText;
+  const left = riseIn(parts.summary, [], wait);
+  clearTimeout(parts.sumTimer);
+  const text = parts.sumText;
+  parts.sumTimer = setTimeout(() => { if (parts.sumText === text) parts.summary.textContent = text; }, Math.max(0, left) + 80);
+}
+
+/** A follow-up's answer, drawn again with every piece that arrives: what is new rises, the rest carries on. */
+function riseAnswer(parts, a, text, done) {
+  a.innerHTML = markdown(text);
+  const live = parts.live;
+  if (!live || stillOnly()) return;
+  clearTimeout(live.timer);
+  const left = riseIn(a, live.born, 0, done);
+  if (!done && live.born.waiting) live.timer = setTimeout(() => { if (parts.live === live && a.isConnected) riseAnswer(parts, a, text, false); }, 300);
+  if (done) live.timer = setTimeout(() => { if (parts.live === live) parts.live = null; if (a.isConnected) a.innerHTML = markdown(text); }, Math.max(0, left) + 80);
+}
+
+// The working ring of the bar (drawn by style.css), shown while a follow-up's answer is on its way.
+const RING = '<svg class="ring" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><g class="open"><g class="turn-it"><g transform="rotate(0 10 10)"><ellipse class="dot d1" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(60 10 10)"><ellipse class="dot d2" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(120 10 10)"><ellipse class="dot d3" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(180 10 10)"><ellipse class="dot d4" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(240 10 10)"><ellipse class="dot d5" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(300 10 10)"><ellipse class="dot d6" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g></g></g></svg>';
+
 function fill(parts, card) {
   parts.src.textContent = '';
   if (card.source) parts.src.append(card.source, card.from ? ' · ' : '');
@@ -85,9 +111,16 @@ function fill(parts, card) {
   parts.ask.placeholder = card.placeholder || 'Ask a follow-up';
   parts.title.textContent = card.title;
   parts.title.hidden = !card.title;
-  parts.summary.textContent = card.summary || card.note;
+  const sumText = card.summary || card.note || '';
   parts.summary.classList.toggle('none', !card.summary);
   parts.summary.hidden = !!card.copy;
+  if (sumText !== parts.sumText) { // only a new text is drawn: drawing the same one again would cut its way in short
+    parts.sumText = sumText;
+    clearTimeout(parts.sumTimer);
+    parts.summary.textContent = sumText;
+    if (parts.root.classList.contains('pre')) parts.sumWaits = true; // it rises when the card shows ('nt-sized')
+    else riseSummary(parts, 0);
+  }
   parts.code.hidden = !card.copy;
   parts.value.textContent = card.copy || '';
   parts.ask.hidden = !!card.noAsk;
@@ -102,16 +135,37 @@ function fill(parts, card) {
   parts.terms.hidden = !card.terms.length;
   parts.extra.textContent = card.extra || '';
   parts.extra.hidden = !card.extra;
-  parts.thread.textContent = '';
+  // The thread is drawn again with every update: it keeps its place, and it does not follow an answer as it is written.
+  const thread = parts.thread;
+  const was = thread.scrollTop;
+  const full = thread.scrollHeight > thread.clientHeight + 1;
+  const first = parts.turns === undefined;
+  const grew = !first && card.thread.length > parts.turns;
+  if (grew && full) parts.pinned = card.thread.length - 1; // a new question in a thread that already scrolls goes to the top
+  parts.turns = card.thread.length;
+  let lastQ = null;
+  thread.textContent = '';
   card.thread.forEach((turn, i) => {
-    parts.thread.append(el('div', 'q', turn.q));
+    lastQ = el('div', 'q', turn.q);
+    parts.thread.append(lastQ);
     const a = el('div', `a${turn.error ? ' error' : ''}`);
     const last = i === card.thread.length - 1;
-    if (turn.a) a.innerHTML = markdown(turn.a);
-    else if (last && card.busy) { a.classList.add('wait'); a.textContent = 'Thinking…'; }
+    if (turn.a && last && parts.live && parts.live.i === i) riseAnswer(parts, a, turn.a, !card.busy);
+    else if (turn.a) a.innerHTML = markdown(turn.a);
+    else if (last && card.busy) {
+      a.classList.add('wait', 'status');
+      // the same node over the thread's redraws, so the ring keeps turning and does not open again
+      if (!parts.waitRing) { parts.waitRing = el('span', 'ring-box'); parts.waitRing.innerHTML = RING; }
+      a.append(parts.waitRing, el('span', 'label', 'Thinking'));
+      if (!parts.live || parts.live.i !== i) parts.live = { i, born: [] }; // this answer is on its way: it will rise
+    }
     parts.thread.append(a);
+    // room under a question that went to the top, so it can stand there before its answer is long
+    if (last && parts.pinned === i) a.style.minHeight = `${Math.max(0, thread.clientHeight - lastQ.offsetHeight - 8)}px`;
   });
-  parts.thread.scrollTop = parts.thread.scrollHeight;
+  if (first) thread.scrollTop = thread.scrollHeight; // a card shown again: the end of what was said
+  else if (grew && lastQ) thread.scrollTop = parts.pinned === card.thread.length - 1 ? thread.scrollTop + lastQ.getBoundingClientRect().top - thread.getBoundingClientRect().top : thread.scrollHeight;
+  else thread.scrollTop = was;
   parts.ask.disabled = card.busy;
 }
 
@@ -157,6 +211,7 @@ nt.on('nt-sized', () => {
   // two frames on, so a window that was hidden a moment ago has drawn itself once before anything moves
   requestAnimationFrame(() => requestAnimationFrame(() => {
     for (const root of box.querySelectorAll('.card.pre')) { root.classList.remove('pre'); root.classList.add('in'); }
+    for (const parts of made.values()) if (parts.sumWaits) { parts.sumWaits = false; riseSummary(parts, CARD_WAIT); }
   }));
 });
 
@@ -167,9 +222,8 @@ nt.on('nt-text', ({ id, text }) => {
   const parts = made.get(id);
   const a = parts && parts.thread.querySelector('.a:last-child');
   if (!a) return;
-  a.classList.remove('wait');
-  a.innerHTML = markdown(text);
-  parts.thread.scrollTop = parts.thread.scrollHeight;
+  a.classList.remove('wait', 'status'); // 'status' lays its children side by side: the answer's paragraphs stood in columns
+  riseAnswer(parts, a, text, false);
   report();
 });
 

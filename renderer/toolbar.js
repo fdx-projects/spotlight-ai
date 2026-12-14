@@ -1,10 +1,11 @@
 'use strict';
-/* global tb, markdown, startBackdrop, stopBackdrop */
+/* global tb, markdown, startBackdrop, stopBackdrop, riseIn, stillOnly */
 const $ = (id) => document.getElementById(id);
 const root = $('root');
 const thread = $('thread');
 const LABELS = { summarize: 'Summarizing', translate: 'Translating', ask: 'Thinking', replace: 'Rewriting' };
 let answerNode = null; // the answer currently being written
+let pinTo = null; // the follow-up question whose answer is on its way: it goes to the top of the thread and stays
 let rewriting = false; // the thread shows a Rewrite: the box underneath changes the pasted text again
 
 function el(tag, className, text) {
@@ -27,6 +28,7 @@ function reset() {
   $('instruction').value = '';
   thread.replaceChildren();
   answerNode = null;
+  pinTo = null;
   $('ask').value = '';
   $('copy').textContent = 'Copy';
   rewriting = false;
@@ -56,6 +58,21 @@ function fillLanguages(names, current) {
 
 function scrollDown() {
   thread.scrollTop = thread.scrollHeight;
+}
+
+/**
+ * Draw the answer being written. The thread does not follow it: a follow-up's question went to the top of the view
+ * when it was asked (with room under it once the thread scrolls), and the text grows below. Rows come in as in the
+ * bar's chat window (rise.js).
+ */
+function drawAnswer(node, text, done) {
+  node.innerHTML = markdown(text);
+  clearTimeout(node.timer);
+  if (stillOnly()) return;
+  const born = node.born || (node.born = []);
+  const left = riseIn(node, born, 0, done);
+  if (done) node.timer = setTimeout(() => { if (node.isConnected) node.innerHTML = markdown(text); }, Math.max(0, left) + 80);
+  else if (born.waiting) node.timer = setTimeout(() => { if (node.isConnected && node === answerNode) drawAnswer(node, text, false); }, 300);
 }
 
 function sendQuestion() {
@@ -121,8 +138,10 @@ tb.on('tb-hide', () => {
   }, 200);
 });
 tb.on('tb-start', ({ kind, question, follow, before, label, languages, language }) => {
+  pinTo = null;
   if (kind === 'ask' || (kind === 'replace' && follow)) {
-    thread.append(el('div', 'q', question)); // a follow-up continues the thread
+    pinTo = el('div', 'q', question);
+    thread.append(pinTo); // a follow-up continues the thread
   } else {
     reset(); // Summarize / Translate / Rewrite start over
     setPressed(kind);
@@ -140,17 +159,26 @@ tb.on('tb-start', ({ kind, question, follow, before, label, languages, language 
   $('output').hidden = false;
   $('foot').hidden = true;
   $('status').hidden = false;
-  $('status').lastChild.textContent = `${label || LABELS[kind] || 'Working'}…`;
+  const words = $('status').lastChild;
+  words.textContent = label || LABELS[kind] || 'Working';
+  words.classList.remove('swap');
+  void words.offsetWidth; // so the word comes in again
+  words.classList.add('swap');
   scrollDown();
 });
 tb.on('tb-text', ({ text, done, note }) => {
-  $('status').hidden = true;
   if (!answerNode) {
     answerNode = el('div', 'a');
     thread.append(answerNode);
+    if (pinTo && thread.scrollHeight > thread.clientHeight + 1) {
+      // the thread already scrolls: the question goes to the top, with room under it for the answer
+      answerNode.style.minHeight = `${Math.max(0, thread.clientHeight - pinTo.offsetHeight - 10)}px`;
+      thread.scrollTop += pinTo.getBoundingClientRect().top - thread.getBoundingClientRect().top;
+    }
+    pinTo = null;
   }
-  answerNode.innerHTML = markdown(text);
-  scrollDown();
+  drawAnswer(answerNode, text, !!done);
+  if (done || stillOnly() || answerNode.born.length) $('status').hidden = true; // the ring stays until the first row is there
   if (done) {
     answerNode = null;
     $('note').textContent = note || '';

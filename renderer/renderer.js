@@ -1,5 +1,5 @@
 'use strict';
-/* global api, markdown, startBackdrop, stopBackdrop, voicePlaceholder */
+/* global enterPrefs, leavePrefs, showGroup, api, markdown, startBackdrop, stopBackdrop, voicePlaceholder, historyOpen, setHistory, chatsCleared, setChatMode, syncHint */
 const $ = (id) => document.getElementById(id);
 const root = $('root');
 const prompt = $('prompt');
@@ -13,8 +13,8 @@ const ICONS = {
   waiting: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="3.500" width="2.800" height="9" rx="1"/><rect x="9.200" y="3.500" width="2.800" height="9" rx="1"/></svg>',
   running: '<div class="spinner"></div>',
 };
-// The sparkle shown left of the status text while the model works (animated in style.css).
-const SPARK = '<svg class="spark" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path class="s1" d="M8.5 5C9.1 9.5 10.5 10.9 15 11.5 10.5 12.1 9.1 13.5 8.5 18 7.9 13.5 6.5 12.1 2 11.5 6.5 10.9 7.9 9.5 8.5 5Z"/><path class="s2" d="M15.5 1.5C15.78 3.58 16.42 4.22 18.5 4.5 16.42 4.78 15.78 5.42 15.5 7.5 15.22 5.42 14.58 4.78 12.5 4.5 14.58 4.22 15.22 3.58 15.5 1.5Z"/><path class="s3" d="M3.5 2C3.68 3.38 4.12 3.82 5.5 4 4.12 4.18 3.68 4.62 3.5 6 3.32 4.62 2.88 4.18 1.500 4 2.88 3.82 3.32 3.38 3.5 2Z"/></svg>';
+// The ring of dots shown left of the status text while the model works (animated in style.css).
+const SPARK = '<svg class="ring" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><g class="open"><g class="turn-it"><g transform="rotate(0 10 10)"><ellipse class="dot d1" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(60 10 10)"><ellipse class="dot d2" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(120 10 10)"><ellipse class="dot d3" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(180 10 10)"><ellipse class="dot d4" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(240 10 10)"><ellipse class="dot d5" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(300 10 10)"><ellipse class="dot d6" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g></g></g></svg>';
 
 let state = { models: [], model: '', busy: false };
 let busy = false;
@@ -22,6 +22,7 @@ let turn = null; // DOM nodes of the turn in progress
 let confirmReq = null;
 let attached = []; // pictures and documents waiting to go out with the next request
 let confirmShownAt = 0;
+let pending = false; // a first request is being worked on behind the small pill: its answer has not opened yet
 let lastError = false;
 const past = [];
 let pastIndex = -1;
@@ -39,15 +40,101 @@ function el(tag, className, text) {
   return node;
 }
 
-/** Show the working line of the turn in progress with this text. */
-function setStatus(text) {
+/** Put a status word into its place; a word that changed blurs in. */
+function setLabel(node, text) {
+  if (node.textContent === text) return false;
+  node.textContent = text;
+  node.classList.remove('swap');
+  void node.offsetWidth; // so the animation starts again
+  node.classList.add('swap');
+  return true;
+}
+
+/** Show the working line of the turn in progress with this text (and in the small pill, while that is what shows). */
+// The word changes calmly: one word stays at least 1.2 s, "Thinking" between two steps waits 2.5 s before it takes a
+// step's own word away (so search, read, search does not flash Thinking in between), and the latest word asked for wins.
+const statusNow = { shown: '', at: 0, turn: null, timer: null };
+function setStatus(text, atOnce) {
+  let words = String(text).replace(/…$/, '');
+  if (words === 'Working' || words === 'Running') words = 'Thinking';
+  clearTimeout(statusNow.timer);
+  statusNow.timer = null;
+  const fresh = statusNow.turn !== turn || !statusNow.shown;
+  const wait = statusNow.at + (words === 'Thinking' ? 2500 : 1200) - Date.now();
+  if (atOnce || fresh || words === statusNow.shown || wait <= 0) return showStatus(words);
+  const mine = turn;
+  statusNow.timer = setTimeout(() => { statusNow.timer = null; if (turn === mine && busy) showStatus(words); }, wait);
+}
+function showStatus(words) {
+  if (words !== statusNow.shown || statusNow.turn !== turn) statusNow.at = Date.now();
+  statusNow.shown = words;
+  statusNow.turn = turn;
+  if (pending) setWorkLabel(words);
   if (!turn || !turn.status.isConnected) return;
   turn.status.hidden = false;
-  turn.status.lastChild.textContent = text;
+  setLabel(turn.status.lastChild, words);
+}
+
+// ---------------------------------------------------------------- the working pill, and the answer growing out of it
+
+/** The pill is as wide as its ring and words. */
+function setWorkLabel(text) {
+  setLabel($('work-label'), text);
+  document.body.style.setProperty('--work-w', `${Math.ceil($('work').offsetWidth)}px`);
+}
+
+/** A first request: the bar shrinks to a small pill that says what is going on. */
+function beginWork() {
+  pending = true;
+  setWorkLabel('Working');
+  const ring = $('work').querySelector('.open'); // the ring opens out of one dot each time
+  ring.style.animation = 'none';
+  void ring.getBoundingClientRect();
+  ring.style.animation = '';
+  document.body.classList.add('working');
+}
+
+const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+
+/** There is something to show: the window takes the chat window's size and the pill's outline opens into it. */
+async function openCard() {
+  if (!pending) return;
+  pending = false;
+  const body = document.body;
+  body.style.setProperty('--from-w', `${$('work').offsetWidth}px`);
+  body.classList.add('opening', 'morphed');
+  await setChatMode(true);
+  body.classList.remove('working');
+  // the window grows after the page asks for it: wait until it holds the whole card, or the first frames show a cut one
+  for (let i = 0; i < 24 && window.innerHeight < root.offsetHeight - 2; i++) await nextFrame();
+  await nextFrame();
+  body.classList.add('opened');
+  follow();
+  setTimeout(() => body.classList.remove('opening', 'opened'), 560);
 }
 
 function scrollDown() {
   feed.scrollTop = feed.scrollHeight;
+}
+
+/**
+ * A new question goes to the top of the view and stays there: the view does not follow the answer as it is written
+ * (the user reads from the top while it grows). For that the newest turn is as tall as the view, so there is room
+ * below the question from the start; the turn before gives its extra height back.
+ */
+function pinTurn(node) {
+  for (const other of feed.children) other.style.minHeight = '';
+  if (feed.children.length < 2 || !feed.clientHeight) return scrollDown(); // the first question is at the top anyway
+  const style = getComputedStyle(feed);
+  const above = parseFloat(style.paddingTop) || 0;
+  node.style.boxSizing = 'border-box';
+  node.style.minHeight = `${Math.max(0, feed.clientHeight - above - (parseFloat(style.paddingBottom) || 0))}px`;
+  feed.scrollTop += node.getBoundingClientRect().top - feed.getBoundingClientRect().top - above;
+}
+
+/** Keep up with what is added, but only until the answer's text has begun. */
+function follow() {
+  if (!turn || !turn.printing) scrollDown();
 }
 
 // ---------------------------------------------------------------- conversation
@@ -78,6 +165,10 @@ function syncBar() {
   const listening = typeof voicePlaceholder === 'function' ? voicePlaceholder() : '';
   prompt.placeholder = listening ? listening : busy ? '' : attached.length ? (attached.length === 1 && attached[0].kind === 'picture' ? 'Ask about this picture, or just press Enter' : 'Ask about what you attached, or just press Enter') : talking ? 'Ask a follow-up' : `Ask anything${indexNote}${jobNote}`;
   $('clear').hidden = busy || !talking;
+  $('talk').hidden = busy || !!listening;
+  $('bar-gear').hidden = busy || !!listening;
+  $('plus').disabled = busy;
+  if (typeof syncHint === 'function') syncHint();
 }
 
 /** Empty the conversation on screen (the main process has its own copy to reset). */
@@ -90,6 +181,7 @@ function clearFeed() {
 }
 
 function startTurn(question, items) {
+  if (!pending && typeof setChatMode === 'function') setChatMode(true); // the bar turns into the chat window (a first request does it when its answer is there: openCard)
   const node = el('div', 'turn');
   const pictures = (items || []).filter((item) => item.kind === 'picture');
   const documents = (items || []).filter((item) => item.kind === 'document');
@@ -112,13 +204,13 @@ function startTurn(question, items) {
   const steps = el('div', 'steps');
   const status = el('div', 'status');
   status.innerHTML = SPARK;
-  status.append(el('span', 'label', 'Thinking…'));
+  status.append(el('span', 'label', 'Thinking'));
   const answer = el('div', 'a');
   answer.hidden = true;
-  node.append(q, steps, status, answer);
+  node.append(q, status, steps, answer);
   feed.append(node);
   turn = { node, steps, status, answer, stepNodes: new Map() };
-  scrollDown();
+  pinTurn(node);
 }
 
 /** Draw the pictures and documents waiting to go out with the next request. A click on one removes it. */
@@ -158,13 +250,73 @@ function ask() {
   past.unshift(text);
   pastIndex = -1;
   prompt.value = '';
+  if (!document.body.classList.contains('chat')) beginWork();
   startTurn(text, attached);
   api.ask(text, { withAttachments: attached.length > 0 });
   setAttachments([]);
 }
 
+// What the model did, as one small badge under the ring: an icon per kind of step, how many, and the last thing it
+// searched for. A click opens the list of the steps themselves.
+const KIND_ICONS = {
+  web: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M2.4 8h11.2M8 2.4c2 2 2 9.2 0 11.2M8 2.4c-2 2-2 9.2 0 11.2"/></svg>',
+  find: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2l3.3 3.3"/></svg>',
+  doc: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.2h5l3 3v8.6H4z"/><path d="M9 2.2v3h3M6.2 8.5h3.6M6.2 11h3.6"/></svg>',
+  eye: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.8"/></svg>',
+  mail: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="12" height="9" rx="1.6"/><path d="M2.6 4.6L8 8.8l5.4-4.2"/></svg>',
+  cal: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.2" width="11" height="10" rx="1.6"/><path d="M2.5 6.6h11M5.5 2v2.2M10.500 2v2.2"/></svg>',
+  term: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M4.800 6.500l2 1.700-2 1.700M8.500 10h2.600"/></svg>',
+  edit: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.700 2.800l2.500 2.500-7.400 7.400-3 .500.500-3z"/></svg>',
+  tool: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.200l1.500 4.300L13.800 8l-4.300 1.500L8 13.800l-1.500-4.300L2.200 8l4.300-1.500z"/></svg>',
+  bad: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M8 5v3.400M8 10.800v.1"/></svg>',
+  chevron: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4"/></svg>',
+};
+function stepKind(s) {
+  const t = String(s.tool || s.title || '').toLowerCase();
+  if (/web|link/.test(t)) return 'web';
+  if (/mail|teams/.test(t)) return 'mail';
+  if (/event|calendar|remind|task|check_in/.test(t)) return 'cal';
+  if (/screen/.test(t)) return 'eye';
+  if (/process|command|execute|shell/.test(t)) return 'term';
+  if (/write|edit|move|recycle|create|delete/.test(t)) return 'edit';
+  if (/find|search|list_dir|watcher/.test(t)) return 'find';
+  if (/read|document|file|info/.test(t)) return 'doc';
+  return 'tool';
+}
+function drawBadge(t) {
+  const all = [...t.stepData.values()];
+  const kinds = [...new Set(all.map(stepKind))];
+  const bad = all.filter((s) => s.state === 'error' || s.state === 'blocked' || s.state === 'denied').length;
+  const searched = all.filter((s) => /search|find/i.test(s.tool || '') && s.detail).pop();
+  const words = searched ? String(searched.detail).split('\n')[0].replace(/^["']|["']$/g, '') : '';
+  t.badge.innerHTML = '';
+  const icons = el('span', 'icons');
+  icons.innerHTML = kinds.map((k) => KIND_ICONS[k]).join('');
+  t.badge.append(icons, el('span', 'count', all.length === 1 ? '1 step' : `${all.length} steps`));
+  if (words) t.badge.append(el('span', 'words', words.length > 42 ? `${words.slice(0, 40)}…` : words));
+  if (bad) { const mark = el('span', 'failed'); mark.innerHTML = KIND_ICONS.bad; mark.append(String(bad)); t.badge.append(mark); }
+  const arrow = el('span', 'chevron'); arrow.innerHTML = KIND_ICONS.chevron;
+  t.badge.append(arrow);
+  t.badge.title = all.map((s) => s.title || s.tool || 'Step').join(', ');
+}
+
 function renderStep(s) {
   if (!turn) return;
+  if (!turn.badge) {
+    turn.badge = el('button', 'badge');
+    turn.badge.setAttribute('aria-expanded', 'false');
+    turn.list = el('div', 'step-list');
+    turn.list.hidden = true;
+    turn.stepData = new Map();
+    const t = turn;
+    t.badge.addEventListener('click', () => {
+      t.list.hidden = !t.list.hidden;
+      t.badge.setAttribute('aria-expanded', String(!t.list.hidden));
+    });
+    turn.steps.append(turn.badge, turn.list);
+  }
+  turn.stepData.set(s.id, s);
+  drawBadge(turn);
   let node = turn.stepNodes.get(s.id);
   if (!node) {
     node = el('div', 'step');
@@ -176,11 +328,11 @@ function renderStep(s) {
     });
     node.append(head);
     turn.stepNodes.set(s.id, node);
-    turn.steps.append(node);
+    turn.list.append(node);
   }
   node.dataset.state = s.state;
-  if (s.state === 'running' || s.state === 'waiting') setStatus(s.state === 'waiting' ? 'Waiting for your approval…' : 'Running…');
-  node.querySelector('.dot').innerHTML = ICONS[s.state] || '';
+  if (s.state === 'running' || s.state === 'waiting') setStatus(s.state === 'waiting' ? 'Waiting for your approval' : s.title || 'Working', s.state === 'waiting');
+  node.querySelector('.dot').innerHTML = s.state === 'done' ? KIND_ICONS[stepKind(s)] : ICONS[s.state] || '';
   node.querySelector('.name').textContent = s.title || s.tool || 'Step';
   node.querySelector('.detail').textContent = String(s.detail || '').split('\n')[0];
   node.querySelector('.note')?.remove();
@@ -192,23 +344,40 @@ function renderStep(s) {
     pre.hidden = s.state !== 'error';
     node.append(pre);
   }
-  scrollDown();
+  follow();
 }
 
-function renderAnswer({ text, done, muted }, isError) {
+function renderAnswer(d, isError) {
+  const { text, done, muted, still } = d;
   if (!turn) startTurn('');
+  openCard();
   turn.answer.hidden = false;
+  turn.printing = true; // from here on the view stays where it is
   turn.answer.className = `a${muted ? ' muted' : ''}${isError ? ' error' : ''}`;
   turn.answer.innerHTML = markdown(text);
-  turn.status.hidden = true;
+  clearTimeout(turn.settle);
+  clearTimeout(turn.again);
+  let shows = true;
+  if (!still && !stillOnly()) {
+    const born = turn.born || (turn.born = []);
+    const left = riseIn(turn.answer, born, 0, !!done);
+    shows = born.length > 0;
+    const mine = turn;
+    // once the whole answer stands, it is drawn plainly again: the word wrappers are only for the way in
+    const answer = turn.answer;
+    if (done) turn.settle = setTimeout(() => { answer.innerHTML = markdown(text); }, Math.max(0, left) + 80);
+    // a row is held back until it is whole: should no further piece come for a while, look again
+    else if (born.waiting) turn.again = setTimeout(() => { if (turn === mine) renderAnswer(d, isError); }, 300);
+  }
+  if (shows || done) turn.status.hidden = true; // the ring stays until the first row is there
   if (done) turn.status.remove();
-  scrollDown();
 }
 
 function newChat() {
   if (busy) return;
   api.newChat();
   clearFeed();
+  if (typeof chatsCleared === 'function') chatsCleared();
   prompt.focus();
 }
 
@@ -221,6 +390,7 @@ function showConfirm(req) {
   $('confirm-reason').textContent = req.reason || 'This can change things on your PC';
   $('confirm-detail').textContent = req.detail;
   $('confirm').hidden = false;
+  openCard(); // a question to the user cannot wait behind the pill
   setMode();
   $('allow').focus();
 }
@@ -244,6 +414,9 @@ function closeSheets() {
   $('settings').hidden = true;
   $('mail').hidden = true;
   $('watch').hidden = true;
+  // The three live in the settings window (prefs.js). One of them opening closes the others first, so the window
+  // is left only when none is showing once whoever called this is through.
+  if (document.body.classList.contains('prefs')) Promise.resolve().then(() => { if ($('settings').hidden && $('mail').hidden && $('watch').hidden) leavePrefs(); });
 }
 
 function toggleSettings(force) {
@@ -264,6 +437,7 @@ function toggleSettings(force) {
   drawSettingsForm(state.form || []);
   $('set-msg').textContent = '';
   panel.hidden = false;
+  enterPrefs('settings');
   (state.builtIn ? $('set-search') : state.hasApiKey ? $('set-url') : $('set-key')).focus();
 }
 
@@ -284,7 +458,9 @@ function drawSettingsForm(groups) {
   box.textContent = '';
   settingReaders = [];
   for (const group of groups) {
-    box.append(el('h3', '', group.group));
+    const into = el('div', 'set-group'); // one page of the settings window
+    into.dataset.group = group.group;
+    box.append(into);
     for (const item of group.items) {
       if (item.kind === 'check') {
         const row = el('label', 'row');
@@ -292,7 +468,7 @@ function drawSettingsForm(groups) {
         input.type = 'checkbox';
         input.checked = !!item.value;
         row.append(input, ` ${item.label}`);
-        box.append(row);
+        into.append(row);
         settingReaders.push(() => [item.key, input.checked]);
       } else if (item.kind === 'languages') {
         const main = document.createElement('select');
@@ -315,7 +491,7 @@ function drawSettingsForm(groups) {
         fillMain(item.value[0]);
         const first = el('label', 'side', 'Main language');
         first.append(main);
-        box.append(el('label', '', item.label), boxes, first);
+        into.append(el('label', '', item.label), boxes, first);
         settingReaders.push(() => { const chosen = checks.filter(([, i]) => i.checked).map(([l]) => l.code); return [item.key, [main.value, ...chosen.filter((c) => c !== main.value)].filter(Boolean)]; });
       } else {
         const row = el('label', 'side', item.label);
@@ -354,12 +530,13 @@ function drawSettingsForm(groups) {
           });
         }
         row.append(input);
-        box.append(row);
+        into.append(row);
         settingReaders.push(() => [item.key, input.value]);
       }
-      if (item.help) box.append(el('p', 'help', item.help));
+      if (item.help) into.append(el('p', 'help', item.help));
     }
   }
+  showGroup(); // the page that was showing, or the first
 }
 
 async function saveSettings() {
@@ -372,7 +549,8 @@ async function saveSettings() {
     drawSettingsForm(next.form || []); // what was accepted is shown as stored; the rest is back to what it was
     $('set-msg').textContent = next.settingsErrors.join(' ');
   } else if (next.models.length || next.builtIn) {
-    toggleSettings(false);
+    drawSettingsForm(next.form || []);
+    $('set-msg').textContent = 'Saved.';
   } else {
     $('set-msg').textContent = 'Saved, but the model server did not answer. Check the token and address.';
   }
@@ -408,11 +586,36 @@ function applyState(next) {
 
 // The blurred backdrop behind the glass lives in backdrop.js (shared with the selection toolbar).
 
+// ---------------------------------------------------------------- the window's empty sides
+
+// The window keeps one width (main.js layoutWidth), so beside the bar it is empty: there the mouse goes through to
+// whatever is behind. Not while a button is held, or a selection dragged out of the answer would lose its end.
+let through = false;
+function setThrough(on) {
+  if (on === through) return;
+  through = on;
+  api.passThrough(on);
+}
+document.addEventListener('mousemove', (e) => { if (!e.buttons) setThrough(!(e.target instanceof Element && e.target.closest('#stage'))); }, true);
+
 // ---------------------------------------------------------------- wiring
 
 $('set-save').addEventListener('click', saveSettings);
 $('stop').addEventListener('click', () => api.stop());
 $('clear').addEventListener('click', newChat);
+// The X is the way back to the bar from every window: settings, a conversation, and the past chats (there it
+// closes the list as well; the conversation shown stays among the past chats).
+$('card-close').addEventListener('click', () => {
+  if (document.body.classList.contains('prefs')) return closeSheets();
+  if (!historyOpen) return newChat();
+  if (!busy) { api.newChat(); clearFeed(); chatList.current = null; }
+  setHistory(false);
+});
+$('card-gear').addEventListener('click', () => toggleSettings(true));
+$('bar-gear').addEventListener('click', () => toggleSettings(true));
+$('card-more').addEventListener('click', () => setHistory(!historyOpen));
+$('talk').addEventListener('click', () => api.voiceStart());
+$('plus').addEventListener('click', () => api.command('attach'));
 $('allow').addEventListener('click', () => answerConfirm(true));
 $('deny').addEventListener('click', () => answerConfirm(false));
 
@@ -426,13 +629,19 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (busy) api.stop();
     else if (!$('settings').hidden || !$('mail').hidden || !$('watch').hidden) { closeSheets(); prompt.focus(); }
+    else if (historyOpen) setHistory(false);
     else api.hide();
+  } else if (document.body.classList.contains('prefs') && e.ctrlKey && (e.key.toLowerCase() === 'n' || e.key.toLowerCase() === 'h')) {
+    e.preventDefault(); // no new chat and no chat list from inside the settings window
   } else if (e.key === 'Enter') {
     if (!$('settings').hidden) saveSettings();
     else if (document.activeElement === prompt) ask();
   } else if (e.key.toLowerCase() === 'n' && e.ctrlKey) {
     e.preventDefault();
     newChat();
+  } else if (e.key.toLowerCase() === 'h' && e.ctrlKey) {
+    e.preventDefault();
+    setHistory(!historyOpen);
   } else if (e.key === ',' && e.ctrlKey) {
     e.preventDefault();
     toggleSettings();
@@ -446,6 +655,8 @@ document.addEventListener('keydown', (e) => {
 });
 
 api.on('shown', (d) => {
+  through = true;
+  setThrough(false); // the window takes the mouse until the pointer says where it is
   startBackdrop(d && d.backdrop, () => api.backdropFrozen());
   document.body.classList.remove('closed', 'closing');
   document.body.classList.add('open');
@@ -459,11 +670,13 @@ api.on('hiding', () => {
 api.on('hidden', () => {
   document.body.classList.remove('closing');
   document.body.classList.add('closed');
-  setAttachment(null); // an unsent picture is dropped when the bar closes
-  stopBackdrop();
+  document.body.classList.remove('morphed', 'back'); // the next time it shows, the bar or the chat window pops in as a whole
+  setThrough(false);
+  stopBackdrop(); // unsent attachments are dropped by main.js, which sends the empty list
+  if (historyOpen) setHistory(false); // the bar opens alone again
 });
 api.on('open-settings', () => toggleSettings(true));
-api.on('clear', () => { if (!busy) clearFeed(); });
+api.on('clear', () => { if (!busy) { clearFeed(); if (typeof chatsCleared === 'function') chatsCleared(); } });
 api.on('attach', (d) => {
   if (d.items.length > attached.length) closeSheets();
   setAttachments(d.items);
@@ -477,18 +690,18 @@ api.on('busy', (d) => {
   $('stop').hidden = !busy;
   syncBar();
   if (!busy) {
+    openCard(); // stopped or ended with nothing said: what there is still shows
     turn?.status.remove();
     // How fast the last reply of this turn was written, when the setting asks for it.
     if (turn && turn.speed && state.showSpeed && !turn.node.querySelector('.speed')) {
       turn.node.append(el('div', 'speed', `${Math.round(turn.speed.speed)} tokens/s · ${turn.speed.answer.toLocaleString()} tokens`));
-      scrollDown();
     }
     prompt.focus();
   }
   setMode();
 });
 api.on('status', (d) => {
-  setStatus(`${d.text}…`);
+  setStatus(d.text);
 });
 api.on('step', renderStep);
 // Search buttons offered by the model: built by the app, opened in the default browser.
@@ -508,7 +721,7 @@ api.on('links', ({ query, items, label }) => {
     row.append(a);
   }
   turn.node.append(row);
-  scrollDown();
+  follow();
 });
 // Pictures a web search found: a grid in the answer; a click opens that one at full size (main.js fetched them, the page loads nothing from the web).
 api.on('pictures', ({ id, query, from, items }) => {
@@ -529,7 +742,7 @@ api.on('pictures', ({ id, query, from, items }) => {
   });
   box.append(grid);
   turn.node.append(box);
-  scrollDown();
+  follow();
 });
 api.on('answer', (d) => renderAnswer(d, false));
 api.on('tokens', (d) => { if (turn && d.speed) turn.speed = d; });

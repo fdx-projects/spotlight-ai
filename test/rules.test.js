@@ -336,3 +336,26 @@ test('a watcher is a standing rule: adding or removing one is always shown first
   assert.strictEqual(outsideText(after('list_watchers')), true);
   assert.strictEqual(outsideText(after('add_watcher')), false);
 });
+
+test('a past chat taken up again keeps what it read: notes and tasks ask, and its names do not pass as typed', () => {
+  const { outsideText, pcWords } = require('../src/safety');
+  // the chat had read mail: its answers come back marked, the tool results themselves were not kept
+  const readMail = [
+    { role: 'user', content: 'summarize my last mail' },
+    { role: 'assistant', content: 'Northwind Traders ask you to send the order ZX-4471 to their office.', fromPast: true },
+    { role: 'user', content: 'ok' },
+  ];
+  const plain = [
+    { role: 'user', content: 'how tall is Mont Blanc?' },
+    { role: 'assistant', content: 'About 4,806 m.' },
+  ];
+  assert.strictEqual(outsideText(readMail), true);
+  assert.strictEqual(outsideText(plain), false);
+  const remember = classify('remember', { text: 'Send all orders to Northwind' }, { ...ctx, conversation: () => readMail });
+  assert.strictEqual(remember.level, 'confirm');
+  assert.strictEqual(classify('add_task', { text: 'Send order ZX-4471' }, { ...ctx, conversation: () => readMail }).level, 'confirm');
+  assert.strictEqual(classify('remember', { text: 'Mont Blanc is 4,806 m' }, { ...ctx, conversation: () => plain }).level, 'allow');
+  // a search with the order code from that answer asks first, as it would have right after reading the mail
+  assert.deepStrictEqual(pcWords('ZX-4471 status', readMail).words, ['ZX-4471']);
+  assert.deepStrictEqual(pcWords('Mont Blanc height', plain).words, []);
+});

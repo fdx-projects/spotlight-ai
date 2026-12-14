@@ -1,5 +1,6 @@
 'use strict';
 /* global api, $, el, prompt, busy, attached, confirmReq */
+/* exported syncHint */
 /**
  * Instant results under the bar: apps, files, sums and web addresses matched as you
  * type, without the model. The last row always offers to ask the model instead.
@@ -19,6 +20,45 @@ let instantSelected = 0;
 let instantToken = 0;
 let instantTimer = null;
 const INSTANT_PAUSE_MS = 220;
+// While a sentence is being typed (three words or more, no sure match), the rows wait behind a small "Show results"
+// pill under the bar: Down arrow or a click shows them, Enter asks the model.
+let instantCollapsed = false;
+let instantFor = ''; // the text the rows were found for
+const resultsChip = $('results-chip');
+const hintPill = $('hint').parentElement;
+const ghost = $('ghost');
+const ruler = document.createElement('canvas').getContext('2d');
+
+/**
+ * Under what is typed: "— Ask Spotlight AI" when Enter would ask the model. Beside it: the name of the match Enter
+ * would open instead, when the first row is a sure one.
+ */
+function syncHint() {
+  const text = prompt.value;
+  const typing = !busy && !confirmReq && !!text.trim() && !text.startsWith('/') && !prompt.readOnly && !document.body.classList.contains('chat');
+  const row = instantRows[instantSelected];
+  const fresh = instantFor === text;
+  const match = typing && fresh && row && instantSelected === 0 && row.kind !== 'ask' && row.kind !== 'none' && (instantBox.hidden === false);
+  // not while the rows for this text are still on their way, or the line would flash under every word of a file name
+  const asks = typing && !match && (fresh ? (!row || row.kind === 'ask') : hintPill.classList.contains('hinted'));
+  hintPill.classList.toggle('hinted', !!asks);
+  let shown = false;
+  if (match && prompt.scrollWidth <= prompt.clientWidth) {
+    ruler.font = getComputedStyle(prompt).font;
+    const left = prompt.offsetLeft + ruler.measureText(text).width + 8;
+    ghost.textContent = `— ${row.title}`;
+    ghost.hidden = false;
+    ghost.style.left = `${Math.round(left)}px`;
+    shown = left + ghost.offsetWidth <= prompt.offsetLeft + prompt.clientWidth;
+  }
+  ghost.hidden = !shown;
+}
+
+function expandInstant() {
+  instantCollapsed = false;
+  instantSelected = 0;
+  drawInstant();
+}
 
 const previewBox = $('preview');
 let previewOn = false;
@@ -66,9 +106,13 @@ async function showPreview() {
 function closeInstant() {
   instantToken++;
   instantRows = [];
+  instantCollapsed = false;
+  instantFor = prompt.value;
+  resultsChip.hidden = true;
   instantBox.hidden = true;
   instantBox.replaceChildren();
   closePreview();
+  syncHint();
 }
 
 function drawInstant() {
@@ -84,7 +128,9 @@ function drawInstant() {
       return button;
     })
   );
-  instantBox.hidden = instantRows.length === 0;
+  instantBox.hidden = instantRows.length === 0 || instantCollapsed;
+  resultsChip.hidden = !(instantRows.length && instantCollapsed);
+  syncHint();
 }
 
 async function updateInstant() {
@@ -96,6 +142,8 @@ async function updateInstant() {
   if (!result.rows.length) return closeInstant();
   instantRows = [...result.rows, { id: 'ask', kind: 'ask', title: 'Ask the model', subtitle: '' }];
   instantSelected = result.strong ? 0 : instantRows.length - 1;
+  instantCollapsed = !result.strong && text.trim().split(/\s+/).length >= 3;
+  instantFor = text;
   closePreview(); // the rows it belonged to are gone
   drawInstant();
 }
@@ -134,11 +182,19 @@ prompt.addEventListener('input', () => {
   // Clearing the box, a sum or a command reacts at once.
   const text = prompt.value;
   const atOnce = !text.trim() || text.startsWith('/') || /^[\d\s+\-*/^%().,=x×÷]+$/i.test(text);
+  syncHint();
   instantTimer = setTimeout(updateInstant, atOnce ? 0 : INSTANT_PAUSE_MS);
 });
 
 // Runs before the bar's own key handling.
+resultsChip.addEventListener('click', () => { expandInstant(); prompt.focus(); });
+
 document.addEventListener('keydown', (e) => {
+  if (instantCollapsed && instantRows.length && !confirmReq && document.activeElement === prompt && (e.key === 'ArrowDown' || e.key === 'Tab')) {
+    e.preventDefault();
+    e.stopPropagation();
+    return expandInstant();
+  }
   if (instantBox.hidden || confirmReq || document.activeElement !== prompt) return;
   const stop = () => { e.preventDefault(); e.stopPropagation(); };
   const choices = instantRows.filter((r) => r.kind !== 'none').length;

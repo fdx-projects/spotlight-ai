@@ -112,3 +112,29 @@ test('messages go out in an order every chat template accepts', () => {
   const plain = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }, { role: 'user', content: 'bye' }];
   assert.deepStrictEqual(alternate(plain), plain);
 });
+
+test('past chats: the newest request and its answer, and a chat taken up again', () => {
+  const agent = new Agent({});
+  agent.history = [
+    ...turn('first question', 0, 0, 'first answer'),
+    { role: 'user', fromFiles: true, content: 'This is the document I attached to my next message.\n\nsome text' },
+    ...turn('what does it say?\n\n(Attached: a document, whose text is in my previous message.)', 2, 50, '<think>hm</think>It says hello.'),
+  ];
+  assert.deepStrictEqual(agent.lastTurn(), { q: 'what does it say?\n\n(Attached: a document, whose text is in my previous message.)', a: 'It says hello.', picture: false });
+  // a screenshot look_at_screen took is not the user's request; the user's own picture is
+  agent.history.push({ role: 'user', fromUser: true, content: [{ type: 'text', text: 'what is this?' }, { type: 'image_url', image_url: { url: 'data:' } }] });
+  agent.history.push({ role: 'user', content: [{ type: 'text', text: 'This is the picture of the screen' }, { type: 'image_url', image_url: { url: 'data:' } }] });
+  agent.history.push({ role: 'assistant', content: 'A cat.' });
+  assert.deepStrictEqual(agent.lastTurn(), { q: 'what is this?', a: 'A cat.', picture: true });
+  agent.dropOldImages(false); // pictures gone: the request's own words still count
+  assert.deepStrictEqual(agent.lastTurn(), { q: 'what is this?', a: 'A cat.', picture: true });
+
+  agent.restore([{ q: 'summarize my mail', a: 'Ann asks for the report.' }, { q: 'thanks', a: '' }], { outside: true });
+  assert.deepStrictEqual(agent.history, [
+    { role: 'user', content: 'summarize my mail' },
+    { role: 'assistant', content: 'Ann asks for the report.', fromPast: true },
+    { role: 'user', content: 'thanks' },
+  ]);
+  agent.restore([{ q: 'hi', a: 'hello' }]);
+  assert.deepStrictEqual(agent.history[1], { role: 'assistant', content: 'hello' });
+});

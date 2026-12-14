@@ -21,7 +21,7 @@ window.addEventListener('paste', (e) => {
   if (paths.length) ipcRenderer.invoke('attach-files', paths);
 }, true);
 
-const EVENTS = ['shown', 'clear', 'attach', 'links', 'pictures', 'hiding', 'hidden', 'open-settings', 'state', 'engine-job', 'engine-done', 'busy', 'status', 'step', 'answer', 'tokens', 'error', 'confirm', 'confirm-closed', 'voice-start', 'voice-progress', 'text-index'];
+const EVENTS = ['shown', 'clear', 'attach', 'links', 'pictures', 'hiding', 'hidden', 'open-settings', 'state', 'engine-job', 'engine-done', 'busy', 'status', 'step', 'answer', 'tokens', 'error', 'confirm', 'confirm-closed', 'voice-start', 'voice-progress', 'text-index', 'chats-changed'];
 
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('get-state'),
@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
   command: (name, arg) => ipcRenderer.invoke('command', name, arg),
   mail: (action, data) => ipcRenderer.invoke('mail', action, data),
   watchers: (action, data) => ipcRenderer.invoke('watchers', action, data),
+  chats: (action, data) => ipcRenderer.invoke('chats', action, data),
   instant: (text) => ipcRenderer.invoke('instant', text),
   instantRun: (id) => ipcRenderer.invoke('instant-run', id),
   instantPreview: (id) => ipcRenderer.invoke('instant-preview', id),
@@ -42,6 +43,7 @@ contextBridge.exposeInMainWorld('api', {
   newChat: () => ipcRenderer.send('new-chat'),
   openPicture: (id, index) => ipcRenderer.send('picture-open', { id, index }),
   hide: () => ipcRenderer.send('hide'),
+  passThrough: (on) => ipcRenderer.send('pass-through', on === true),
   backdropFrozen: () => ipcRenderer.send('backdrop-frozen'),
   resize: (height) => ipcRenderer.send('resize', height),
   setModel: (model) => ipcRenderer.send('set-model', model),

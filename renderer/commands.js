@@ -504,7 +504,7 @@ async function useModel(id) {
 async function loadModel() {
   finish();
   startTurn('/load');
-  setStatus('Loading the model…');
+  setStatus('Loading the model…', true);
   const result = await api.command('load');
   renderAnswer({ text: result.text, done: true, muted: true }, false);
   syncBar();
@@ -513,7 +513,7 @@ async function loadModel() {
 async function eject() {
   finish();
   startTurn('/eject');
-  setStatus('Unloading…');
+  setStatus('Unloading…', true);
   const result = await api.command('eject');
   renderAnswer({ text: result.text, done: true, muted: true }, false);
   syncBar();

@@ -38,6 +38,7 @@ const settingsLib = require('./settings');
 const ical = require('./ical');
 const backupLib = require('./backup');
 const { CardHistory } = require('./cardhistory');
+const { ChatHistory } = require('./chathistory');
 const briefingLib = require('./briefing');
 const { createNotices } = require('./notice');
 const mailLib = require('./mail');
@@ -58,6 +59,9 @@ const dataMigration = app.commandLine.hasSwitch('user-data-dir') ? 'none' : migr
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const WIDTH = 568; // 416px bar + 76px on each side for its shadow
+const WIDE_WIDTH = 988; // with the past chats beside it: 260px list + 10px gap + 566px bar + the same 76px on each side
+const CHAT_WIDTH = 812; // the chat window a conversation turns into: 660px + the same 76px on each side
+const CHAT_WIDE_WIDTH = 1072; // the chat window with the past chats inside it (260px list)
 const START_HIDDEN = process.argv.includes('--hidden');
 const DEFAULTS = {
   engine: 'builtin', // where the model runs: 'builtin' is the app's own engine (llama.cpp), 'external' another program's server at baseUrl (LM Studio and the like)
@@ -120,6 +124,8 @@ const DEFAULTS = {
   keylessSearch: true, // news and Wikipedia search, which need no key; the search words go to Bing News, Google News and Wikipedia
   modelContext: {}, // context size in tokens per model, e.g. { "qwen/qwen3.5-9b": 32768 }; a model not listed uses LM Studio's saved setting (set with /context)
   keepConversationSeconds: 20, // reopening the bar sooner than this continues the conversation; later starts fresh
+  chatHistory: true, // keep the bar's conversations (requests and answers only, encrypted) for the past chats beside the bar
+  chatDays: 30, // how long a past chat is kept after it was last used (at most 100 chats)
 };
 
 let config = { ...DEFAULTS };
@@ -149,6 +155,10 @@ let mailWatch = null; // the inboxes being watched (mail.js)
 let calendarWatch = null; // the calendars of the Microsoft accounts (calendar.js)
 let microsoftAccess = null; // the one place that renews the Microsoft accounts' access (msgraph.tokenSource)
 let cardHistory = null; // the cards of the last week, for /cards (cardhistory.js)
+let chatHistory = null; // the bar's past chats (chathistory.js); null when the chatHistory setting is off
+let currentChat = null; // the id of the past chat the conversation in the bar belongs to, once its first turn is kept
+let turnFiles = []; // names of the documents attached to the request being answered, for the past chat
+let barLayout = { history: false, chat: false }; // what the page shows: the past chats beside it, and the chat window instead of the bar
 let tasks = null; // the task list (tasks.js)
 let watchState = null; // what each watcher last found and which entries it has asked about (watchers.js)
 let graphWatch = null; // the same for Microsoft accounts (msgraph.js)
@@ -1002,17 +1012,21 @@ function showWindow() {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const area = display.workArea;
   const [, height] = win.getSize();
+  // Like Spotlight, the bar opens empty. Only a quick reopen (or unfinished work) keeps the last conversation.
+  const idle = agent && !agent.busy && pendingConfirms.size === 0;
+  const fresh = idle && hiddenAt && Date.now() - hiddenAt > config.keepConversationSeconds * 1000;
+  if (fresh) barLayout = { history: false, chat: false };
+  const width = Math.min(layoutWidth(), area.width);
   const bounds = {
-    x: Math.round(area.x + (area.width - WIDTH) / 2),
+    x: Math.round(area.x + (area.width - width) / 2),
     y: Math.round(area.y + area.height * 0.18),
-    width: WIDTH,
+    width,
     height,
   };
   win.setBounds(bounds);
-  // Like Spotlight, the bar opens empty. Only a quick reopen (or unfinished work) keeps the last conversation.
-  const idle = agent && !agent.busy && pendingConfirms.size === 0;
-  if (idle && hiddenAt && Date.now() - hiddenAt > config.keepConversationSeconds * 1000) {
+  if (fresh) {
     agent.reset();
+    currentChat = null;
     shownPictures.length = 0;
     send('clear', {});
   }
@@ -3166,7 +3180,114 @@ function applySettings(changes) {
   if (changed('clipboardHistory')) startClipHistory();
   if (changed('contentSearch') && config.contentSearch !== false) syncText(); // switched off: searches stop now, the index is deleted at the next start
   if (changed('explorerMenu')) applyExplorerMenu();
+  if (changed('chatHistory') || changed('chatDays')) startChatHistory();
   logLine(`[${new Date().toISOString()}] settings changed: ${names.join(', ')}`);
+}
+
+// ------------------------------------------------------------------ past chats
+
+/**
+ * The bar's past chats. Only the requests and answers are kept, encrypted with Windows' own encryption; tool results,
+ * pictures and attached documents are not. Turned off, the file is deleted. Without encryption the list lives in memory only.
+ */
+function startChatHistory() {
+  const file = path.join(app.getPath('userData'), 'chats.dat');
+  if (config.chatHistory === false) {
+    if (chatHistory) chatHistory.clear();
+    else { try { fs.rmSync(file, { force: true }); } catch { /* none */ } }
+    chatHistory = null;
+    currentChat = null;
+    send('chats-changed', {});
+    return;
+  }
+  const keepMs = Math.max(1, Math.min(365, Number(config.chatDays) || 30)) * 86400000;
+  if (chatHistory) { chatHistory.keepMs = keepMs; send('chats-changed', {}); return; }
+  const canSeal = safeStorage.isEncryptionAvailable();
+  chatHistory = new ChatHistory({
+    file,
+    keepMs,
+    seal: canSeal ? (text) => safeStorage.encryptString(text) : null,
+    open: canSeal ? (data) => safeStorage.decryptString(data) : null,
+    log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
+  });
+  chatHistory.start();
+  if (!canSeal) logLine(`[${new Date().toISOString()}] chats: Windows cannot encrypt right now, so past chats are kept in memory only`);
+}
+
+/** A turn of the bar was answered: it joins the chat it belongs to, or starts one. */
+function keepTurn(turn) {
+  const files = turnFiles;
+  turnFiles = [];
+  if (!chatHistory || !turn) return;
+  currentChat = chatHistory.addTurn(currentChat, { ...turn, files }, { outside: safety.outsideText(agent.history) });
+  send('chats-changed', {});
+}
+
+function chatsAction(action, data) {
+  if (action === 'layout') return setBarLayout({ history: !!data.history, chat: !!data.chat });
+  if (action === 'layout-check') return checkBarLayout(Number(data.seen) || 0);
+  if (!chatHistory) return { off: true, items: [] };
+  if (action === 'list') return { items: chatHistory.list(String(data.query || '').slice(0, 200)), current: currentChat };
+  if (action === 'open') {
+    const chat = chatHistory.get(String(data.id || ''));
+    if (!chat) return { error: 'That chat is no longer kept.' };
+    if (agent.busy || pendingConfirms.size) return { error: 'Wait until the answer is finished, or stop it (Esc).' };
+    agent.restore(chat.turns, { outside: chat.outside });
+    shownPictures.length = 0;
+    currentChat = chat.id;
+    logLine(`[${new Date().toISOString()}] chats: took up a past chat of ${chat.turns.length} turn${chat.turns.length === 1 ? '' : 's'}`);
+    return { id: chat.id, title: chat.title, turns: chat.turns };
+  }
+  if (action === 'remove') {
+    const id = String(data.id || '');
+    chatHistory.remove(id);
+    const wasOpen = id === currentChat;
+    if (wasOpen && !agent.busy) { agent.reset(); currentChat = null; shownPictures.length = 0; }
+    return { removed: true, wasOpen };
+  }
+  if (action === 'clear') {
+    if (agent.busy) return { error: 'Wait until the answer is finished.' };
+    chatHistory.clear();
+    agent.reset();
+    currentChat = null;
+    return { removed: true, wasOpen: true };
+  }
+  return { error: 'unknown' };
+}
+
+/** How wide the window is for what the page shows. */
+function layoutWidth() {
+  // One width for everything the page can show (the widest: the chat window with a list beside it). A window that
+  // changed width had to move as well to stay centred, and for a frame the old picture sat in the moved window:
+  // content jumped sideways on every switch. The page centres what it shows; the empty sides let the mouse
+  // through ('pass-through' below).
+  return CHAT_WIDE_WIDTH;
+}
+
+/** The bar alone or the chat window, with or without the past chats; centred on its screen either way. */
+function setBarLayout(layout) {
+  barLayout = layout;
+  if (!win) return null;
+  const b = win.getBounds();
+  const area = screen.getDisplayMatching(b).workArea;
+  const width = Math.min(layoutWidth(), area.width);
+  const x = Math.round(area.x + (area.width - width) / 2);
+  if (b.width !== width || b.x !== x) win.setBounds({ ...b, x, width });
+  win.webContents.invalidate(); // a transparent window that changed size can keep showing parts of its old picture
+  const got = win.getBounds();
+  return { x: got.x, y: got.y, width: got.width };
+}
+
+/** The page saw a width that does not fit the window: say so in the log and set the size once more. */
+function checkBarLayout(seen) {
+  if (!win) return null;
+  const b = win.getBounds();
+  logLine(`[${new Date().toISOString()}] bar layout: the page is ${seen} px wide in a window of ${b.width} x ${b.height} (content ${win.getContentBounds().width}); setting the size again`);
+  const width = Math.min(layoutWidth(), screen.getDisplayMatching(b).workArea.width);
+  win.setBounds({ ...b, width: width + 1 });
+  win.setBounds({ ...b, width });
+  win.webContents.invalidate();
+  return { x: b.x, y: b.y, width };
 }
 
 function wireIpc() {
@@ -3186,6 +3307,7 @@ function wireIpc() {
     const toRead = [...documents, ...scans];
     rememberUrls(text);
     documentSearches = 0;
+    turnFiles = documents.map((d) => d.name);
     const withWhat = [pictures.length ? `${pictures.length} picture${pictures.length > 1 ? 's' : ''}` : '', documents.length ? `${documents.length} document${documents.length > 1 ? 's' : ''}: ${documents.map((d) => d.name).join(', ')}` : ''].filter(Boolean).join(' and ');
     logLine(`\n=== ${new Date().toISOString()}  [${config.model}]\nUSER: ${text.trim()}${withWhat ? `  (with ${withWhat})` : ''}`);
     agent.run(text.trim().slice(0, 8000), sent.length ? {
@@ -3247,9 +3369,17 @@ function wireIpc() {
     thumbnail: async (file) => (await nativeImage.createThumbnailFromPath(file, { width: 360, height: 360 })).toDataURL(),
   }));
   ipcMain.on('stop', () => agent.stop());
-  ipcMain.on('new-chat', () => { if (!agent.busy) { agent.reset(); shownPictures.length = 0; } });
+  ipcMain.on('new-chat', () => { if (!agent.busy) { agent.reset(); currentChat = null; shownPictures.length = 0; } });
+  // Past chats beside the bar: the list, taking one up again, removing one, and the wider window that shows them.
+  ipcMain.handle('chats', (_e, action, data = {}) => chatsAction(action, data));
   ipcMain.on('picture-open', (_e, { id, index } = {}) => openPicture(id, Number(index) || 0));
   ipcMain.on('hide', hideWindow);
+  // The window is wider than what it shows. Over its empty parts the page asks for the mouse to go through to
+  // whatever is behind (a click there then lands in that program, and the bar closes as on any click away);
+  // 'forward' keeps the pointer's moves coming, so the page can take the mouse back over the bar.
+  ipcMain.on('pass-through', (_e, on) => {
+    if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(on === true, { forward: true });
+  });
   ipcMain.on('confirm-reply', (_e, { id, ok }) => {
     const finish = pendingConfirms.get(id);
     if (finish) finish(ok === true);
@@ -3501,6 +3631,7 @@ app.whenReady().then(() => {
   reminders.start();
   cardHistory = new CardHistory({ file: path.join(app.getPath('userData'), 'cards.json'), log: (text) => logLine(`[${new Date().toISOString()}] ${text}`) });
   cardHistory.start();
+  startChatHistory();
   watchState = new watchersLib.WatchState(path.join(app.getPath('userData'), 'watchers.json'));
   watchState.tidy(watcherList().map((w) => w.id));
   watchState.save();
@@ -3556,6 +3687,7 @@ app.whenReady().then(() => {
     local: localTools,
     safetyCtx: { ...safety.buildContext({ elevated, extraProtected: [app.getAppPath(), ...(app.isPackaged ? [path.dirname(process.execPath)] : []), app.getPath('userData')] }), modelIsLocal, conversation: () => (agent ? agent.history : []), eventPlan: (args) => planEvent(args), prepare: (name, args) => prepareEvent(name, args), changePlan: (name, args) => eventPlans.get(planKey(name, args)) || null, isKnownUrl: (url) => knownUrls.has(url) },
     confirm: askUser,
+    onTurn: keepTurn,
     emit: (channel, data) => {
       logEvent(channel, data);
       send(channel, data);

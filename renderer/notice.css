@@ -5,9 +5,9 @@ body.notice { overflow: hidden; }
 
 .card {
   border-radius: 20px; padding: 13px 16px 14px;
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4), 0 3px 8px rgba(0, 0, 0, 0.26); /* smaller than the bar's: the window's margin is */
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34), 0 3px 8px rgba(0, 0, 0, 0.22); /* smaller than the bar's: the window's margin is */
+  --more: 0.1; /* a card is read: as dark as the panel under the bar */
 }
-.card .backdrop::after { background: linear-gradient(180deg, rgba(8, 8, 10, 0.9), rgba(16, 16, 19, 0.86)); } /* the tint of #below */
 /* A card appears and leaves the way the bar does (pop-in and pop-out in style.css): one small overshoot in, a quick shrink out.
    It waits unseen (.pre) until the window is in place and on screen, or the first part of the animation plays where nobody sees it. */
 .card.pre { opacity: 0; transform: scale(0.86); }
@@ -27,10 +27,11 @@ body.notice { overflow: hidden; }
 .card header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
 .card .src { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .src b { color: var(--text); font-weight: 600; }
-.card .x { width: 24px; height: 24px; margin: -3px -6px -3px 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; }
-.card .x:hover { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+.card .x { width: 24px; height: 24px; margin: -3px -6px -3px 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.75); cursor: pointer; }
+.card .x:hover { background: rgba(255, 255, 255, 0.2); color: var(--text); }
 .card h2 { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.card .summary { white-space: pre-line; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.86); user-select: text; }
+/* a long summary scrolls inside the card: the card once grew past the screen */
+.card .summary { max-height: 170px; overflow-y: auto; padding-right: 4px; white-space: pre-line; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.86); user-select: text; }
 .card .summary.none { color: var(--faint); }
 .card .code { display: flex; align-items: center; gap: 12px; margin-top: 2px; }
 .card .code[hidden] { display: none; }
@@ -44,22 +45,37 @@ body.notice { overflow: hidden; }
 .card .go { height: 30px; padding: 0 18px; border: 0; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 600; color: #111; background: rgba(255, 255, 255, 0.9); cursor: pointer; }
 .card .go:hover { background: #fff; }
 .card .extra { margin-top: 6px; font-size: 12px; color: var(--dim); }
-.card .thread { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; margin-top: 10px; padding-right: 4px; }
+.card .thread { display: grid; gap: 8px; max-height: 200px; overflow-y: auto; margin-top: 10px; padding-right: 4px; }
 .card .thread:empty { display: none; }
 .card .thread .q { font-size: 12.5px; color: var(--faint); padding-top: 9px; border-top: 1px solid var(--line); }
 .card .thread .a { font-size: 13.5px; line-height: 1.5; }
 .card .thread .a.error { color: #ffb9b9; }
-.card .thread .a.wait { color: var(--faint); }
+.card .thread .a.wait { display: flex; align-items: center; gap: 9px; font-size: 13px; padding: 6px 0 6px 6px; } /* room for the glow: the thread cuts off what leaves it */
+.card .ring-box { display: grid; flex: none; }
+.card .ring { width: 18px; height: 18px; filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.85)); }
 .card .thread .a p:first-child { margin-top: 0; }
 .card .thread .a p:last-child { margin-bottom: 0; }
+/* a summary and a follow-up answer arrive row by row, like an answer in the chat window (rise.js) */
+.card .w { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.card .rise { animation: rise-fade 0.5s cubic-bezier(0.4, 0, 0.6, 1) both, rise-move 0.5s cubic-bezier(0.22, 0.7, 0.25, 1) both; }
+.card .unborn { opacity: 0; }
+.card .thread .a li.unborn-dot::before { opacity: 0; }
+/* the fade is slow and even, so a row reads as one soft sweep and not as words popping in; the move settles early */
+@keyframes rise-fade { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes rise-move { 0% { transform: translateY(0.5em); } 100% { transform: none; } }
+.card .thread .a ul { padding-left: 18px; list-style: none; }
+.card .thread .a li { position: relative; }
+.card .thread .a li::before { content: ''; position: absolute; left: -13px; top: 0.66em; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.card .thread .a li.rise-dot::before { animation: rise-fade 0.5s cubic-bezier(0.4, 0, 0.6, 1) both, rise-move 0.5s cubic-bezier(0.22, 0.7, 0.25, 1) both; animation-delay: var(--d, 0ms); }
+@media (prefers-reduced-motion: reduce) { .card .rise, .card .thread .a li.rise-dot::before { animation: none !important; } }
 .card .ask {
-  display: block; width: 100%; height: 30px; margin-top: 11px; padding: 0 13px; border-radius: 15px; border: 0; outline: 0;
+  display: block; width: 100%; height: 30px; margin-top: 11px; padding: 0 13px 2px; border-radius: 15px; /* 2px under the text: this font sits low in a field */ border: 0; outline: 0;
   background: rgba(255, 255, 255, 0.08); color: var(--text); font: inherit; font-size: 13px; caret-color: #fff; user-select: text;
 }
 .card .ask::placeholder { color: rgba(255, 255, 255, 0.42); }
 .card .ask:focus { background: rgba(255, 255, 255, 0.14); }
 .card .ask:disabled { opacity: 0.5; }
-.more { justify-self: end; margin-right: 4px; padding: 5px 12px; border: 0; border-radius: 13px; font: inherit; font-size: 12px; color: var(--dim); background: rgba(20, 20, 24, 0.92); cursor: pointer; }
+.more { justify-self: end; margin-right: 4px; padding: 5px 12px; border: 0; border-radius: 13px; font: inherit; font-size: 12px; color: var(--dim); background: rgba(20, 20, 24, 0.82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); cursor: pointer; }
 .more:hover { color: var(--text); }
 /* a word the app does not know: one question, answered once for every later card */
 .card .learn { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); }

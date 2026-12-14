@@ -3,8 +3,23 @@
 
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** Tiny markdown: code blocks, inline code, bold, bullet lists, tables, paragraphs. Input is escaped first. */
+/** Tiny markdown: code blocks, inline code, bold, headings, bullet lists, tables, paragraphs. Input is escaped first. */
 function markdown(src) {
+  // An answer is drawn again with every piece that arrives. A last line that is so far only the sign of what is coming
+  // (the dash of the next bullet, "2.", the signs of a heading, the stars of bold text) is left out until its first
+  // word is there: with the bare dash, a list was no list for one drawing and showed as plain lines with dashes.
+  if ((src.match(/```/g) || []).length % 2 === 0) {
+    // the sign of what is coming, with nothing after it yet; a bare number only under a numbered line ("1. one\n2")
+    const sign = (s) => s.replace(/(^|\n)[ \t]*([-*•]|\*\*|\d+\.|#{1,6})[ \t]*$/, '').replace(/(\n[ \t]*\d+\.[ \t][^\n]*)\n[ \t]*\d+$/, '$1');
+    src = sign(src);
+    // Bold text still being written ("It costs **12 eu") is bold from its first word: its last line gets the closing
+    // stars it does not have yet. Stars that have only just arrived, with no word after them, are left out.
+    let line = src.slice(src.lastIndexOf('\n') + 1);
+    // one star at the very end is half of a pair: after a space, or while bold is open (a footnote star after a word stays)
+    if (/(\s\*|[^*\s]\*)$/.test(line) && (/\s\*$/.test(line) || (line.match(/\*\*/g) || []).length % 2)) { src = src.slice(0, -1); line = line.slice(0, -1); }
+    if ((line.match(/\*\*/g) || []).length % 2) src = /\*\*\s*$/.test(line) ? src.replace(/\s*\*\*\s*$/, '') : `${src.replace(/\s+$/, '')}**`; 
+    src = sign(src); // taking stars away can leave a bare dash ("- **"): once more
+  }
   // Links open in the default browser (the app's window handler allows http and https only).
   const link = (url, text) => `<a href="${url}" target="_blank" rel="noreferrer">${text}</a>`;
   const inline = (s) => escapeHtml(s)
@@ -24,12 +39,29 @@ function markdown(src) {
     };
     return `<div class="table"><table><thead>${row(lines[0], 'th')}</thead><tbody>${lines.slice(2).map((l) => row(l, 'td')).join('')}</tbody></table></div>`;
   };
+  // A heading as models write it: "# Title" (one or two signs: a title, more: a section label), or a line that is bold and nothing else.
+  const heading = (line) => {
+    const signs = /^\s*(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (signs) return `<${signs[1].length <= 2 ? 'h2' : 'h3'}>${inline(signs[2].replace(/^\*\*(.+)\*\*$/, '$1'))}</${signs[1].length <= 2 ? 'h2' : 'h3'}>`;
+    const bold = /^\s*\*\*([^*]{2,60})\*\*:?\s*$/.exec(line);
+    return bold ? `<h3>${inline(bold[1].replace(/:$/, ''))}</h3>` : '';
+  };
+  // Lines that stand together: headings, runs of list lines, runs of other lines. A list right under a line of text
+  // ("The cast:" and then the dashes, with no empty line between) is still a list.
+  const LIST = /^\s*([-*•]|\d+\.)\s+/;
   const plain = (lines) => {
-    if (!lines.length) return '';
-    if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
-      return `<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))}</li>`).join('')}</ul>`;
+    let html = '';
+    for (let i = 0; i < lines.length;) {
+      const head = heading(lines[i]);
+      if (head) { html += head; i++; continue; }
+      const list = LIST.test(lines[i]);
+      let j = i + 1;
+      while (j < lines.length && LIST.test(lines[j]) === list && !heading(lines[j])) j++;
+      const run = lines.slice(i, j);
+      html += list ? `<ul>${run.map((l) => `<li>${inline(l.replace(LIST, ''))}</li>`).join('')}</ul>` : `<p>${run.map((l) => inline(l.replace(/^#+\s*/, ''))).join('<br>')}</p>`;
+      i = j;
     }
-    return `<p>${lines.map((l) => inline(l.replace(/^#+\s*/, ''))).join('<br>')}</p>`;
+    return html;
   };
   const blockHtml = (lines) => {
     const at = lines.findIndex((l, i) => l.includes('|') && i + 1 < lines.length && DASHES.test(lines[i + 1]) && lines[i + 1].includes('-'));

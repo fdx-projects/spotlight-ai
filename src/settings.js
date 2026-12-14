@@ -38,6 +38,10 @@ const FORM = [
     { key: 'explorerMenu', kind: 'check', label: '"Ask Spotlight AI" in File Explorer\'s right-click menu' },
     { key: 'clipboardHistory', kind: 'check', label: 'Keep the last copied texts in memory (/clipboard)' },
   ] },
+  { group: 'Past chats', items: [
+    { key: 'chatHistory', kind: 'check', label: 'Keep past chats beside the bar (your requests and the answers, encrypted on this PC)', help: 'Turning this off deletes the past chats.' },
+    { key: 'chatDays', kind: 'number', label: 'Keep a chat for this many days after it was last used', min: 1, max: 365 },
+  ] },
   { group: 'Mail, calendar and tasks', items: [
     { key: 'termQuestions', kind: 'check', label: 'Let a card ask what an unknown code or name in the message is, and remember the answer' },
     { key: 'codeCards', kind: 'check', label: 'Show sign-in codes from mail on a card with a Copy button' },

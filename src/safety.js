@@ -745,6 +745,7 @@ function outsideText(history) {
     if (message.role === 'assistant') for (const call of message.tool_calls || []) if (call && call.id && ownWords(call)) own.add(call.id);
     if (message.role === 'tool' && !own.has(message.tool_call_id)) return true;
     if (message.role === 'user' && message.fromFiles === true) return true;
+    if (message.role === 'assistant' && message.fromPast === true) return true; // an answer of a past chat that had read such text
     if (message.role === 'user' && Array.isArray(message.content) && message.content.some((part) => part && part.type === 'image_url')) return true;
   }
   return false;
@@ -779,7 +780,8 @@ function pcWords(query, history) {
         else if (part && typeof part.text === 'string') for (const w of wordsOf(part.text)) typed.add(foldWord(w));
       }
     }
-    if (attachedText || (message.role === 'tool' && !WEB_TOOLS.has(toolNames.get(message.tool_call_id)))) {
+    const pastAnswer = message.role === 'assistant' && message.fromPast === true; // a past chat's answer, written from file or mail text that was not kept
+    if (attachedText || pastAnswer || (message.role === 'tool' && !WEB_TOOLS.has(toolNames.get(message.tool_call_id)))) {
       if (toolNames.get(message.tool_call_id) === 'look_at_screen') picture = true;
       const text = String(message.content || '');
       for (const m of text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}@._-]*[\p{L}\p{N}]|[\p{L}\p{N}]/gu)) {

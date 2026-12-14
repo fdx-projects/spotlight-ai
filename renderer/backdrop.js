@@ -10,7 +10,31 @@
 
 const BLEED = 40; // px the canvas extends past its surface, so the blur has no faded edge
 const FREEZE_AFTER = 4; // frames
-const backdrop = { info: null, stream: null, video: null, still: null, stillTimer: null, token: 0 };
+const backdrop = { info: null, stream: null, video: null, still: null, stillTimer: null, token: 0, draws: 0 };
+
+// How dark the tint over the blurred picture must be for white text to stay readable: little over a dark screen,
+// much over a white one. Measured from a 6 x 6 copy of the patch behind each surface, every few pictures.
+const PROBE = 6;
+const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+probe.canvas.width = PROBE;
+probe.canvas.height = PROBE;
+const TINT_DARK = 0.44;
+const TINT_BRIGHT = 0.84;
+
+function tintFor(video, sx, sy, sw, sh) {
+  probe.clearRect(0, 0, PROBE, PROBE);
+  probe.drawImage(video, sx, sy, sw, sh, 0, 0, PROBE, PROBE);
+  const px = probe.getImageData(0, 0, PROBE, PROBE).data;
+  let light = 0;
+  let seen = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (!px[i + 3]) continue; // past the edge of the screen
+    light += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+    seen++;
+  }
+  if (!seen) return null;
+  return TINT_DARK + (TINT_BRIGHT - TINT_DARK) * Math.min(1, (light / seen) * 1.15);
+}
 
 function drawBackdrops() {
   const { info } = backdrop;
@@ -20,6 +44,7 @@ function drawBackdrops() {
   const kx = videoWidth / info.display.width;
   const ky = (video.videoHeight || video.height) / info.display.height;
   const at = info.win || { x: window.screenX, y: window.screenY }; // no fixed position given: the window may move, so ask where it is now
+  const measure = backdrop.draws++ % 4 === 0;
   for (const canvas of document.querySelectorAll('.backdrop canvas')) {
     const surface = canvas.parentElement.parentElement;
     if (!surface.offsetWidth) continue;
@@ -42,6 +67,13 @@ function drawBackdrops() {
       (at.x - info.display.x + x - BLEED) * kx, (at.y - info.display.y + y - BLEED) * ky, w * kx, h * ky,
       0, 0, cw, ch
     );
+    if (measure || surface.dataset.tint === undefined) {
+      const tint = tintFor(video, (at.x - info.display.x + x) * kx, (at.y - info.display.y + y) * ky, surface.offsetWidth * kx, surface.offsetHeight * ky);
+      if (tint !== null && Math.abs(tint - Number(surface.dataset.tint || 0)) > 0.015) {
+        surface.dataset.tint = tint.toFixed(3);
+        surface.style.setProperty('--tint', tint.toFixed(3));
+      }
+    }
   }
   document.body.classList.add('has-shot');
 }

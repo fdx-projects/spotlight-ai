@@ -9,10 +9,58 @@
 <body class="closed" data-mode="idle">
   <div id="root">
     <div id="stage">
+      <div class="backdrop" aria-hidden="true"><canvas></canvas></div>
+      <aside id="side" class="glass" aria-label="Past chats">
+        <div class="backdrop" aria-hidden="true"><canvas></canvas></div>
+        <div class="side-head">
+          <span class="side-title">Chats</span>
+          <button id="side-new" class="stop" title="New chat (Ctrl+N)" aria-label="New chat">
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h8a1.5 1.5 0 0 0 1.5-1.5V8.5"/><path d="M11.8 2.2a1.2 1.2 0 0 1 1.7 1.7L8.2 9.2 6 9.8l.6-2.2z"/></svg>
+          </button>
+        </div>
+        <input id="side-search" type="text" placeholder="Search chats" autocomplete="off" spellcheck="false" aria-label="Search chats">
+        <div id="side-list" role="list"></div>
+      </aside>
+      <aside id="nav" aria-label="Settings">
+        <div class="side-title">Settings</div>
+        <div id="nav-list" role="list"></div>
+      </aside>
+      <div id="work" aria-hidden="true"><svg class="ring" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><g class="open"><g class="turn-it"><g transform="rotate(0 10 10)"><ellipse class="dot d1" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(60 10 10)"><ellipse class="dot d2" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(120 10 10)"><ellipse class="dot d3" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(180 10 10)"><ellipse class="dot d4" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(240 10 10)"><ellipse class="dot d5" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g><g transform="rotate(300 10 10)"><ellipse class="dot d6" cx="10" cy="3.5" rx="2.5" ry="2.15"/></g></g></g></svg><span id="work-label">Working</span></div>
+      <div id="col">
+      <div id="card-top">
+        <div class="card-side">
+        <button id="card-close" class="round" title="Close" aria-label="Close">
+          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+        <span id="prefs-title"></span>
+        </div>
+        <div id="card-right" class="card-side">
+        <button id="card-gear" class="round" title="Settings (Ctrl+,)" aria-label="Settings">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.500 4.500h6M11.500 4.500h2M2.500 11.500h2M7.500 11.500h6"/><circle cx="10" cy="4.500" r="1.500"/><circle cx="6" cy="11.500" r="1.500"/></svg>
+        </button>
+        <button id="card-more" class="round" title="Past chats (Ctrl+H)" aria-label="Past chats" aria-pressed="false">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3H13v3.500M13 3L9 7M6.500 13H3V9.500M3 13l4-4"/></svg>
+        </button>
+        </div>
+      </div>
       <header class="pill glass">
         <div class="backdrop" aria-hidden="true"><canvas></canvas></div>
         <div id="attachments" hidden></div>
+        <button id="plus" class="stop" title="Attach pictures or documents" aria-label="Attach">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+        </button>
+        <button id="chats-btn" class="stop" title="Past chats (Ctrl+H)" aria-label="Past chats" aria-pressed="false">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7"/><path d="M2.6 2.4v2.6h2.6"/><path d="M8 5.2V8l1.9 1.2"/></svg>
+        </button>
         <input id="prompt" type="text" placeholder="Ask anything" autocomplete="off" spellcheck="false" aria-label="Ask">
+        <span id="ghost" aria-hidden="true" hidden></span>
+        <div id="hint" aria-hidden="true">— Ask Spotlight AI</div>
+        <button id="bar-gear" class="stop" title="Settings (Ctrl+,)" aria-label="Settings">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.500 4.500h6M11.500 4.500h2M2.500 11.500h2M7.500 11.500h6"/><circle cx="10" cy="4.500" r="1.500"/><circle cx="6" cy="11.500" r="1.500"/></svg>
+        </button>
+        <button id="talk" class="stop" title="Speak your request" aria-label="Speak your request">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><rect x="7.500" y="2.500" width="5" height="9" rx="2.500"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/></svg>
+        </button>
         <button id="mic" class="stop" title="Listening. Click or press Enter when you are done, Esc to cancel" aria-label="Listening" hidden>
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><rect x="7.500" y="2.500" width="5" height="9" rx="2.500"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/></svg>
         </button>
@@ -22,6 +70,12 @@
         <button id="stop" class="stop" title="Stop" aria-label="Stop" hidden><svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="2.500"/></svg></button>
       </header>
 
+      <button id="results-chip" class="glass" title="Show what was found (Down arrow)" hidden>
+        <div class="backdrop" aria-hidden="true"><canvas></canvas></div>
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.200"/><path d="M10.200 10.200L13 13"/></svg>
+        <span>Show results</span>
+      </button>
+
       <main id="below" class="glass">
         <div class="backdrop" aria-hidden="true"><canvas></canvas></div>
         <section id="palette" hidden></section>
@@ -30,6 +84,7 @@
         <section id="banner" class="banner" hidden></section>
 
         <section id="settings" hidden>
+          <div id="set-general">
           <div id="set-server">
           <label>Server API token
             <input id="set-key" type="password" autocomplete="off" placeholder="Paste token">
@@ -52,6 +107,7 @@
           <label class="row"><input id="set-auto" type="checkbox"> Start with Windows</label>
           <label class="row"><input id="set-keep" type="checkbox"> Keep the model loaded (makes way for games)</label>
           <label class="row"><input id="set-speed" type="checkbox"> Show the speed under each answer (tokens per second)</label>
+          </div>
           <div id="set-more"></div>
           <div class="actions">
             <span id="set-msg" class="help"></span>
@@ -178,14 +234,18 @@
           </div>
         </section>
       </main>
+      </div>
     </div>
   </div>
   <script src="markdown.js"></script>
   <script src="backdrop.js"></script>
+  <script src="rise.js"></script>
   <script src="renderer.js"></script>
   <script src="commands.js"></script>
   <script src="mail.js"></script>
   <script src="watch.js"></script>
+  <script src="chats.js"></script>
+  <script src="prefs.js"></script>
   <script src="instant.js"></script>
   <script src="voice.js"></script>
 </body>

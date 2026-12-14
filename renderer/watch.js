@@ -1,5 +1,5 @@
 'use strict';
-/* global api, $, el, prompt, closeSheets */
+/* global api, $, el, prompt, closeSheets, enterPrefs */
 // The /watchers panel: web pages the app reads by itself, what each found last, and the form to add or change one.
 
 let watchEditing = ''; // the id of the watcher in the form, '' for a new one
@@ -106,6 +106,7 @@ async function toggleWatch(force) {
   watchSay('');
   watchForm(null);
   panel.hidden = false;
+  enterPrefs('watch');
   $('watch-name').focus();
   drawWatch(await api.watchers('list'));
 }

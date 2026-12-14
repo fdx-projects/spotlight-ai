@@ -1,5 +1,5 @@
 'use strict';
-/* global api, $, el, prompt, closeSheets */
+/* global api, $, el, prompt, closeSheets, enterPrefs */
 // The /mail panel: the accounts whose inbox is watched, adding one, and which mail gets a card.
 // A password typed here goes straight to the app's main process, which checks it against the server and stores it encrypted.
 
@@ -152,6 +152,7 @@ async function toggleMail(force) {
   $('mail-pass').value = '';
   showKind(mailKind);
   panel.hidden = false;
+  enterPrefs('mail');
   $('cal-address').value = '';
   (mailKind === 'microsoft' ? $('mail-ms') : mailKind === 'calendar' ? $('cal-name') : $('mail-address')).focus();
   drawMail(await api.mail('list'));

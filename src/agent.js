@@ -70,6 +70,34 @@ class Agent {
     this.maxHistoryChars = MAX_HISTORY_CHARS;
   }
 
+  /**
+   * Take up a past chat: its requests and answers become the conversation. `outside` marks the answers as possibly
+   * holding text from files, mail, the screen or the web (the tool results themselves were not kept), so the safety
+   * rules treat the conversation as they did before.
+   */
+  restore(turns, { outside = false } = {}) {
+    this.reset();
+    for (const turn of Array.isArray(turns) ? turns : []) {
+      if (turn.q) this.history.push({ role: 'user', content: turn.q });
+      if (turn.a) this.history.push({ role: 'assistant', content: turn.a, ...(outside ? { fromPast: true } : {}) });
+    }
+  }
+
+  /** The newest request in the conversation and the answer it got, for the list of past chats. */
+  lastTurn() {
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      const m = this.history[i];
+      if (m.role !== 'user' || m.fromFiles || m.content === NUDGE || (Array.isArray(m.content) && !m.fromUser)) continue; // not a picture look_at_screen took
+      // a picture removed to save space leaves a note, after the user's own words when it was theirs
+      const gone = typeof m.content === 'string' && [IMAGE_GONE, NO_VISION].find((note) => m.content.endsWith(note));
+      if (gone && !m.content.slice(0, -gone.length).trim()) continue;
+      const q = gone ? m.content.slice(0, -gone.length).trim() : typeof m.content === 'string' ? m.content : ((m.content.find((part) => part.type === 'text') || {}).text || '');
+      const answers = this.history.slice(i + 1).filter((x) => x.role === 'assistant' && typeof x.content === 'string' && x.content.trim() && !(x.tool_calls || []).length);
+      return { q, a: answers.length ? stripThinking(answers[answers.length - 1].content) : '', picture: !!gone || Array.isArray(m.content) };
+    }
+    return null;
+  }
+
   stop() {
     if (this.abort) this.abort.abort();
   }
@@ -158,7 +186,7 @@ class Agent {
         signal,
         body: JSON.stringify({
           model,
-          messages: [{ role: 'system', content: this.systemPrompt() }, ...alternate(this.history.map(({ fromUser, fromFiles, ...message }) => message))],
+          messages: [{ role: 'system', content: this.systemPrompt() }, ...alternate(this.history.map(({ fromUser, fromFiles, fromPast, ...message }) => message))],
           tools: [...this.local.specs, ...this.mcp.tools],
           temperature: Number.isFinite(temperature) ? temperature : 0.2, // per model in the built-in engine (/tune)
           presence_penalty: 0, // a penalty discourages repeating file names and numbers from tool output
@@ -292,6 +320,7 @@ class Agent {
     this.abort = new AbortController();
     const signal = this.abort.signal;
     const historyStart = this.history.length;
+    let failed = false;
     this.emit('busy', { busy: true });
     try {
       const { model, maxSteps } = this.settings();
@@ -417,6 +446,7 @@ class Agent {
       this.history.push({ role: 'assistant', content: 'Stopped: step limit reached.' });
       this.emit('answer', { text: `I stopped after ${maxSteps} steps without finishing. Ask me to continue if you want me to keep going.`, done: true });
     } catch (err) {
+      failed = true;
       if (signal.aborted) {
         // Leave the history consistent: forget the interrupted turn.
         this.history.length = historyStart;
@@ -428,6 +458,9 @@ class Agent {
     } finally {
       this.busy = false;
       this.abort = null;
+      if (!failed && this.onTurn) {
+        try { this.onTurn(this.lastTurn()); } catch { /* the list of past chats must never break a turn */ }
+      }
       this.emit('busy', { busy: false });
     }
   }
