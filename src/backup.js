@@ -15,11 +15,11 @@ const ACCOUNT_SECRETS = ['passEnc', 'tokenEnc', 'urlEnc'];
 const plainAccount = (a) => Object.fromEntries(Object.entries(a || {}).filter(([k]) => !ACCOUNT_SECRETS.includes(k)));
 
 /** Everything worth keeping, as the text of the backup file. */
-function pack({ config, notes = '', reminders = null, tasks = null, appVersion = '', now = new Date() }) {
+function pack({ config, notes = '', glossary = '', reminders = null, tasks = null, appVersion = '', now = new Date() }) {
   const settings = Object.fromEntries(Object.entries(config || {}).filter(([k]) => !NEVER.has(k)));
   settings.mailAccounts = (Array.isArray(settings.mailAccounts) ? settings.mailAccounts : []).map(plainAccount);
   settings.calendars = (Array.isArray(settings.calendars) ? settings.calendars : []).map(plainAccount);
-  return JSON.stringify({ kind: KIND, format: FORMAT, made: now.toISOString(), appVersion, settings, notes: String(notes || ''), reminders, tasks }, null, 1);
+  return JSON.stringify({ kind: KIND, format: FORMAT, made: now.toISOString(), appVersion, settings, notes: String(notes || ''), glossary: String(glossary || ''), reminders, tasks }, null, 1);
 }
 
 /** The backup file's text back as an object; throws with a plain sentence when it is not one. */
@@ -34,6 +34,7 @@ function unpack(text) {
     made: Number.isNaN(made.getTime()) ? null : made,
     settings: data.settings,
     notes: typeof data.notes === 'string' ? data.notes : '',
+    glossary: typeof data.glossary === 'string' ? data.glossary : '',
     reminders: data.reminders && typeof data.reminders === 'object' ? data.reminders : null,
     tasks: data.tasks && typeof data.tasks === 'object' ? data.tasks : null,
   };

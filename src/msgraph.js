@@ -19,6 +19,12 @@ const BUILT_IN_CLIENT_ID = 'd0cf473d-76d3-4f86-ba8f-d59afedd8ca1';
 const SCOPES = 'offline_access User.Read Mail.Read Calendars.Read'; // read-only; nothing here can send or change anything
 // Only for an account the user allowed it for in /mail: entries can then be added to its calendar. Mail stays read-only.
 const SCOPES_WRITE = 'offline_access User.Read Mail.Read Calendars.ReadWrite';
+/**
+ * What one account is allowed, as the scopes its sign-in and every renewal ask for. Each is its own choice in /mail:
+ * writing to the calendar, and reading Teams chats (Chat.Read: only chats the person is in, never sending). Asking a
+ * renewal for more than was granted fails, so this must match what the account's last sign-in allowed.
+ */
+const scopesFor = ({ write = false, teams = false } = {}) => `${write ? SCOPES_WRITE : SCOPES}${teams ? ' Chat.Read' : ''}`;
 const CATCH_UP_HOURS = 12;
 const CATCH_UP_MOST = 5;
 
@@ -43,7 +49,7 @@ async function tokenRequest(fields) {
   if (!res.ok || !json.access_token) {
     const fail = new Error(String(json.error_description || json.error || `Microsoft answered ${res.status}`).split(/\r?\n/)[0].slice(0, 240));
     fail.code = json.error || '';
-    fail.signInAgain = ['invalid_grant', 'interaction_required', 'consent_required', 'invalid_client', 'unauthorized_client'].includes(fail.code);
+    fail.signInAgain = ['invalid_grant', 'interaction_required', 'consent_required', 'invalid_client', 'unauthorized_client', 'invalid_scope'].includes(fail.code);
     throw fail;
   }
   return { accessToken: json.access_token, refreshToken: json.refresh_token || '', expiresAt: Date.now() + (Number(json.expires_in) || 3600) * 1000 };
@@ -59,6 +65,7 @@ async function graphGet(pathOrUrl, accessToken, headers = {}) {
     const body = await res.json().catch(() => ({}));
     const fail = new Error(String((body.error && body.error.message) || `Microsoft Graph answered ${res.status}`).slice(0, 240));
     fail.status = res.status;
+    fail.code = String((body.error && body.error.code) || '');
     throw fail;
   }
   return res.json();
@@ -90,7 +97,7 @@ const PAGE = (title, text) => `<!doctype html><meta charset="utf-8"><title>Spotl
  * @param {string} [o.hint]     the address the sign-in page should offer
  * @returns {Promise<{refreshToken: string, address: string, name: string}>}
  */
-function signIn({ clientId, openUrl, timeoutMs = 240000, scopes = SCOPES, hint = '' }) {
+function signIn({ clientId, openUrl, timeoutMs = 240000, scopes = SCOPES, hint = '', done = '' }) {
   return new Promise((resolve, reject) => {
     const { verifier, challenge } = pkce();
     const state = b64url(crypto.randomBytes(16));
@@ -118,7 +125,7 @@ function signIn({ clientId, openUrl, timeoutMs = 240000, scopes = SCOPES, hint =
         const tokens = await tokenRequest({ client_id: clientId, grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: redirect, code_verifier: verifier, scope: scopes });
         if (!tokens.refreshToken) throw new Error('Microsoft gave no lasting permission (no refresh token).');
         const me = await graphGet('/me?$select=displayName,mail,userPrincipalName', tokens.accessToken);
-        say('Signed in', scopes === SCOPES ? 'Spotlight AI can now read new mail for this account. You can close this tab.' : 'Spotlight AI can now add entries to this account\'s calendar. You can close this tab.');
+        say('Signed in', `${done || 'Spotlight AI can now read new mail for this account.'} You can close this tab.`);
         finish(null, { refreshToken: tokens.refreshToken, address: String(me.mail || me.userPrincipalName || '').toLowerCase(), name: String(me.displayName || '') });
       } catch (err) {
         say('Sign-in failed', 'Go back to Spotlight to see why. You can close this tab.');
@@ -239,6 +246,13 @@ class GraphWatch {
         again(this.everyMs);
       } catch (err) {
         if (run.stopped) return;
+        if (err.status === 404 || err.code === 'MailboxNotEnabledForRESTAPI') { // signed in, but no Microsoft mailbox (a Teams-only plan): nothing to watch
+          if (run.status !== 'no mailbox') this.log(`mail: ${account.address}: no Microsoft mailbox (${err.message}); its mail is not read`);
+          run.status = 'no mailbox';
+          run.error = '';
+          again(3600000); // a mailbox can come later
+          return;
+        }
         if (err.signInAgain || err.status === 401 || err.status === 403) { // permission is gone: asking again and again helps nobody
           run.status = 'sign-in failed';
           run.error = `Microsoft no longer accepts the saved sign-in (${err.message}). Remove the account and sign in again.`;
@@ -256,10 +270,15 @@ class GraphWatch {
   }
 
   /** The unread mail of every Microsoft inbox, newest first, for the model's check_mail tool. */
+  /** The accounts whose inbox can be read: not one known to have no mailbox. */
+  inboxes() {
+    return this.accounts().filter((a) => !(this.running.get(a.id) && this.running.get(a.id).status === 'no mailbox'));
+  }
+
   async unread(most = 8, { days = 0 } = {}) {
     const since = days > 0 ? new Date(Date.now() - days * 86400000).toISOString().replace(/\.\d+Z$/, 'Z') : '2000-01-01T00:00:00Z';
     const out = [];
-    for (const account of this.accounts()) {
+    for (const account of this.inboxes()) {
       try {
         const query = new URLSearchParams({
           // Graph wants the field that orders the list in the filter too, and first
@@ -269,7 +288,7 @@ class GraphWatch {
           $select: 'id,subject,from,receivedDateTime,isRead,body',
         });
         const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' });
-        const mails = (page.value || []).map((m) => ({ ...forModel(m), auto: this.whyNoCard ? this.whyNoCard(readGraphMessage(m), account, 'people') : '' }));
+        const mails = (page.value || []).map((m) => ({ ...forModel(m), auto: this.whyNoCard ? this.whyNoCard(readGraphMessage(m), account, 'automatic') : '' }));
         out.push({ account: account.address, more: page['@odata.nextLink'] ? 1 : 0, mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });
@@ -286,7 +305,7 @@ class GraphWatch {
     const clean = String(words || '').replace(/["\\:()]/g, ' ').replace(/\s+/g, ' ').trim(); // plain words only: none of the search's own signs
     const since = days > 0 ? Date.now() - days * 86400000 : 0;
     const out = [];
-    for (const account of this.accounts()) {
+    for (const account of this.inboxes()) {
       try {
         // A search takes neither a filter nor an order with it, so the days are cut and the list is ordered here
         const query = new URLSearchParams({ $search: `"${clean}"`, $top: '25', $select: 'id,subject,from,receivedDateTime,isRead,body' });
@@ -325,8 +344,9 @@ class GraphWatch {
     const mode = this.mode();
     for (const m of fresh) {
       const message = readGraphMessage(m);
-      const code = codes.codeOf(message, account, { on: this.codeCards(), mode, automatic: !!this.whyNoCard(message, account, 'people') });
-      const why = code ? '' : this.whyNoCard(message, account, mode);
+      const automatic = !!this.whyNoCard(message, account, 'automatic');
+      const code = codes.codeOf(message, account, { on: this.codeCards(), mode, automatic });
+      const why = code ? '' : (mode !== 'all' && automatic && codes.find(message, true) ? 'a sign-in code mail that is no longer fresh, or code cards are off' : this.whyNoCard(message, account, mode));
       if (why) { this.log(`mail: ${account.address}: no card for "${message.subject.slice(0, 60)}" from ${message.from} (${why})`); continue; }
       this.onMail({
         id: `mail:${account.id}:${m.id}`,
@@ -344,4 +364,4 @@ class GraphWatch {
   }
 }
 
-module.exports = { GraphWatch, tokenSource, signIn, refresh, graphGet, graphPost, graphSend, pkce, isClientId, readGraphMessage, SCOPES, SCOPES_WRITE, BUILT_IN_CLIENT_ID };
+module.exports = { GraphWatch, tokenSource, signIn, refresh, graphGet, graphPost, graphSend, pkce, isClientId, readGraphMessage, scopesFor, SCOPES, SCOPES_WRITE, BUILT_IN_CLIENT_ID };

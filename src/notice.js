@@ -16,7 +16,7 @@ const MAX_CARDS = 12;
  * @param {(item: object, thread: object[], question: string, onText: (t: string) => void, signal: AbortSignal) => Promise<string>} o.answer
  * @param {(display: object) => object|null} o.backdrop  what the page watches for its blur (backdropInfo in main.js)
  */
-function createNotices({ answer, copy = async () => {}, log = () => {}, backdrop = () => null, stayMs = STAY_MS }) {
+function createNotices({ answer, copy = async () => {}, open = async () => {}, learn = async () => ({ text: '' }), skipTerm = () => {}, log = () => {}, backdrop = () => null, stayMs = STAY_MS }) {
   let win = null;
   let ready = false;
   let cards = []; // newest first: { id, item, summary, thread: [{q, a}], busy, until }
@@ -27,7 +27,7 @@ function createNotices({ answer, copy = async () => {}, log = () => {}, backdrop
   const LEAVE_MS = 240; // the page's card-out animation (0.18 s) and a little more
   const aborts = new Map();
 
-  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', extra: c.item.extra || '', placeholder: c.item.placeholder || '', copy: c.item.copy || '', noAsk: !!c.item.noAsk, thread: c.thread, busy: c.busy }));
+  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', extra: c.item.extra || '', placeholder: c.item.placeholder || '', copy: c.item.copy || '', openLabel: c.item.open ? c.item.openLabel || 'Open' : '', noAsk: !!c.item.noAsk, question: c.item.question || '', learned: c.learned || '', terms: (c.item.terms || []).map((t) => ({ word: t.as || t.term, meaning: t.as ? `like ${t.term}: ${t.meaning}` : t.meaning })), thread: c.thread, busy: c.busy }));
   const send = (channel, data) => { if (win && !win.isDestroyed() && ready) win.webContents.send(channel, data); };
 
   function place() {
@@ -136,6 +136,38 @@ function createNotices({ answer, copy = async () => {}, log = () => {}, backdrop
     }
   }
 
+  /** The user explained the word the card asked about: saved, and the summary written again with it. */
+  async function teach(id, meaning) {
+    const card = cards.find((c) => c.id === id);
+    const text = String(meaning || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const term = card && card.item.question;
+    if (!term || !text || card.busy) return;
+    card.item.question = '';
+    card.learned = 'Saved. Writing the summary again…';
+    card.busy = true;
+    card.until = Math.max(card.until, Date.now() + 15000);
+    update();
+    try {
+      const res = await learn(card.item, term, text);
+      card.learned = res.text || '';
+      if (res.summary) { card.summary = res.summary; card.note = ''; }
+    } catch (err) {
+      card.learned = (err && err.message) || 'That did not work.';
+      log(`card: could not learn "${term}": ${card.learned}`);
+    } finally {
+      card.busy = false;
+      if (cards.includes(card)) update();
+    }
+  }
+
+  ipcMain.on('nt-term', (_e, id, meaning) => { teach(String(id), meaning); });
+  ipcMain.on('nt-term-skip', (_e, id) => {
+    const card = cards.find((c) => c.id === String(id));
+    if (!card || !card.item.question) return;
+    skipTerm(card.item.question);
+    card.item.question = '';
+    update();
+  });
   ipcMain.on('nt-dismiss', (_e, id) => dismiss(String(id)));
   ipcMain.on('nt-ask', (_e, id, question) => { ask(String(id), question); });
   // the page names the card; the text comes from main's own copy of it, never from the page
@@ -144,6 +176,12 @@ function createNotices({ answer, copy = async () => {}, log = () => {}, backdrop
     if (!card || !card.item.copy) return;
     card.until = Math.max(card.until, Date.now() + 8000);
     Promise.resolve(copy(String(card.item.copy))).catch((err) => log(`card: copy failed: ${err.message}`));
+  });
+  // the card's button (Join on an online meeting): the address is main's, the page never sees or sends it
+  ipcMain.on('nt-open', (_e, id) => {
+    const card = cards.find((c) => c.id === String(id));
+    if (!card || !card.item.open) return;
+    Promise.resolve(open(String(card.item.open))).catch((err) => log(`card: could not open: ${err.message}`));
   });
   ipcMain.on('nt-hover', (_e, on) => { hovered = !!on; });
   ipcMain.on('nt-resize', (_e, h) => {

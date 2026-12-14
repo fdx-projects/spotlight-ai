@@ -87,6 +87,20 @@ async function readMessage(source) {
  * left out. With 'all' everything except what the user sent themselves.
  * @returns {string} '' for yes, or why not
  */
+/**
+ * Why a mail gets no card, or ''. Modes: 'people' (the default) leaves out newsletters, mailing lists, bulk mail,
+ * out-of-office replies and bounces, but not the automatic mail that is about the user: a delivery notice, an order or a
+ * booking from a no-reply address with no list headers (the user missed a courier's notice, 2026-12-14). 'automatic' is
+ * the strict question "did a machine send this?" (no-reply addresses and auto-generated mail too), asked by the sign-in
+ * code finder and by the day's card, which lists only mail people wrote. 'all' and 'off' as they say.
+ */
+/**
+ * An automatic sign-in mail that did not get a code card (older than 15 minutes, or code cards off) gets no ordinary card
+ * either: its summary would carry the code onto the list of past cards. Automatic mail never had a card before
+ * automatic notices were let in, so this keeps code mail as it was.
+ */
+const stalecode = (message, automatic, mode) => (mode !== 'all' && automatic && codes.find(message, true) ? 'a sign-in code mail that is no longer fresh, or code cards are off' : '');
+
 function whyNoCard(message, account, mode = 'people') {
   if (mode === 'off') return 'cards are off';
   if (message.address && message.address === String(account.address || '').toLowerCase()) return 'sent by the account itself';
@@ -94,9 +108,12 @@ function whyNoCard(message, account, mode = 'people') {
   const h = message.headers;
   if (h.has('list-unsubscribe') || h.has('list-id')) return 'a newsletter or mailing list';
   if (/bulk|list|junk/i.test(h.get('precedence') || '')) return 'bulk mail';
+  if (/^auto-replied/i.test(h.get('auto-submitted') || '') || h.has('x-autoreply') || h.has('x-autorespond')) return 'an automatic reply';
+  if (/^(mailer-daemon|postmaster|bounces?)[^@]*@/i.test(message.address)) return 'a delivery failure notice';
+  if (/^(newsletters?|news|marketing|promo(tions?)?)[^@]*@/i.test(message.address)) return 'a newsletter sender';
+  if (mode !== 'automatic') return '';
   if (h.has('auto-submitted') && !/^no\b/i.test(h.get('auto-submitted'))) return 'an automatic message';
-  if (h.has('x-autoreply') || h.has('x-autorespond')) return 'an automatic reply';
-  if (/^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|postmaster|bounces?|notifications?|newsletter|news|marketing|promo)[^@]*@/i.test(message.address)) return 'an automatic sender';
+  if (/^(no[-_.]?reply|do[-_.]?not[-_.]?reply|notifications?)[^@]*@/i.test(message.address)) return 'an automatic sender';
   return '';
 }
 
@@ -212,7 +229,7 @@ class MailWatch {
       if (!one || !one.source) continue;
       const message = await readMessage(one.source);
       // `auto`: why this one would get no card of its own (a newsletter, an automatic sender), or ''
-      mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text, auto: whyNoCard(message, account, 'people') });
+      mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text, auto: whyNoCard(message, account, 'automatic') });
     }
     return mails;
   }
@@ -327,8 +344,9 @@ class MailWatch {
     for (const m of fresh) {
       let message;
       try { message = await readMessage(m.source); } catch (err) { this.log(`mail: ${account.address}: a message could not be read: ${err.message}`); continue; }
-      const code = codes.codeOf(message, account, { on: this.codeCards(), mode, automatic: !!whyNoCard(message, account, 'people') });
-      const why = code ? '' : whyNoCard(message, account, mode);
+      const automatic = !!whyNoCard(message, account, 'automatic');
+      const code = codes.codeOf(message, account, { on: this.codeCards(), mode, automatic });
+      const why = code ? '' : stalecode(message, automatic, mode) || whyNoCard(message, account, mode);
       if (why) { this.log(`mail: ${account.address}: no card for "${message.subject.slice(0, 60)}" from ${message.from} (${why})`); continue; }
       const more = message.attachments.length ? `\n\n(Attached: ${message.attachments.slice(0, 8).join(', ')})` : '';
       this.onMail({
@@ -359,4 +377,4 @@ function explain(err, account) {
   return `Could not connect to ${account.host}: ${text.slice(0, 160)}`;
 }
 
-module.exports = { MailWatch, guessServer, parseServer, readMessage, whyNoCard, domainOf };
+module.exports = { MailWatch, guessServer, parseServer, readMessage, whyNoCard, stalecode, domainOf };

@@ -18,6 +18,7 @@ const COMMANDS = [
   { name: 'voice', hint: 'Speak your request instead of typing it', run: () => { finish(); api.voiceStart(); } },
   { name: 'folders', hint: 'Which folders are searched for files', run: showFolders },
   { name: 'memory', hint: 'Open the notes Spotlight remembers about you', run: () => { finish(); api.command('memory').then((res) => { if (res && res.text) note('/memory', res.text); }); } },
+  { name: 'glossary', hint: 'Open the words you explained to Spotlight (codes, names, terms)', run: () => { finish(); api.command('glossary').then((res) => { if (res && res.text) note('/glossary', res.text); }); } },
   { name: 'reminders', hint: 'Reminders and timers that are waiting', run: () => showList('/reminders ') },
   { name: 'tasks', hint: 'What your mail asked you to do; Enter ticks one off', run: () => showList('/tasks ') },
   { name: 'clipboard', hint: 'Text you copied recently; Enter copies it again', run: () => showList('/clipboard ') },

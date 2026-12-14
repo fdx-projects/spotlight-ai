@@ -32,16 +32,25 @@ test('a server is the encrypted port, or a plain one on this PC only', () => {
   assert.strictEqual(parseServer(''), null);
 });
 
-test('mail a person wrote gets a card; newsletters, lists and automatic senders do not', async () => {
+test('mail a person wrote gets a card, and so does automatic mail about you; newsletters, lists, replies and bounces do not', async () => {
   const account = { address: 'me@example.org' };
   const why = async (o, mode) => whyNoCard(await readMessage(rawMail(o)), account, mode);
   assert.strictEqual(await why({}), '');
   assert.strictEqual(await why({ headers: ['List-Unsubscribe: <mailto:leave@example.org>'] }), 'a newsletter or mailing list');
   assert.strictEqual(await why({ headers: ['List-Id: <team.example.org>'] }), 'a newsletter or mailing list');
   assert.strictEqual(await why({ headers: ['Precedence: bulk'] }), 'bulk mail');
-  assert.strictEqual(await why({ headers: ['Auto-Submitted: auto-replied'] }), 'an automatic message');
+  assert.strictEqual(await why({ headers: ['Auto-Submitted: auto-replied'] }), 'an automatic reply');
+  assert.strictEqual(await why({ headers: ['X-Autoreply: yes'] }), 'an automatic reply');
   assert.strictEqual(await why({ headers: ['Auto-Submitted: no'] }), '');
-  assert.strictEqual(await why({ from: 'Shop <no-reply@shop.example>' }), 'an automatic sender');
+  // automatic mail about the user (a courier's notice, an order) gets a card; the strict question still calls it automatic
+  assert.strictEqual(await why({ from: 'Courier <no-reply@courier.example>' }), '');
+  assert.strictEqual(await why({ from: 'Shop <notifications@shop.example>', headers: ['Auto-Submitted: auto-generated'] }), '');
+  assert.strictEqual(await why({ from: 'Courier <no-reply@courier.example>' }, 'automatic'), 'an automatic sender');
+  assert.strictEqual(await why({ headers: ['Auto-Submitted: auto-generated'] }, 'automatic'), 'an automatic message');
+  assert.strictEqual(await why({ from: 'Courier <no-reply@courier.example>', headers: ['List-Unsubscribe: <mailto:x@courier.example>'] }), 'a newsletter or mailing list');
+  assert.strictEqual(await why({ from: 'Mail system <MAILER-DAEMON@example.org>' }), 'a delivery failure notice');
+  assert.strictEqual(await why({ from: 'Shop <newsletter@shop.example>' }), 'a newsletter sender');
+  assert.strictEqual(await why({}, 'automatic'), '');
   assert.strictEqual(await why({ from: 'Nora Reply <nora.reply@example.org>' }), ''); // a person whose name merely resembles one
   assert.strictEqual(await why({ from: 'Me <ME@example.org>' }), 'sent by the account itself');
   assert.strictEqual(await why({ from: 'Shop <no-reply@shop.example>' }, 'all'), '');

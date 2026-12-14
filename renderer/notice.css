@@ -39,6 +39,10 @@ body.notice { overflow: hidden; }
 .card .copy:hover { background: #fff; }
 .card .copy.done { color: var(--text); background: rgba(255, 255, 255, 0.16); }
 .card .ask[hidden] { display: none; }
+.card .actions { display: flex; margin-top: 10px; }
+.card .actions[hidden] { display: none; }
+.card .go { height: 30px; padding: 0 18px; border: 0; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 600; color: #111; background: rgba(255, 255, 255, 0.9); cursor: pointer; }
+.card .go:hover { background: #fff; }
 .card .extra { margin-top: 6px; font-size: 12px; color: var(--dim); }
 .card .thread { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; margin-top: 10px; padding-right: 4px; }
 .card .thread:empty { display: none; }
@@ -57,3 +61,14 @@ body.notice { overflow: hidden; }
 .card .ask:disabled { opacity: 0.5; }
 .more { justify-self: end; margin-right: 4px; padding: 5px 12px; border: 0; border-radius: 13px; font: inherit; font-size: 12px; color: var(--dim); background: rgba(20, 20, 24, 0.92); cursor: pointer; }
 .more:hover { color: var(--text); }
+/* a word the app does not know: one question, answered once for every later card */
+.card .learn { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); }
+.card .learn[hidden], .card .learned[hidden], .card .terms[hidden] { display: none; }
+.card .learn-q { font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, 0.85); margin-bottom: 6px; }
+.card .learn-row { display: flex; gap: 8px; }
+.card .learn-in { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; font: inherit; font-size: 12.5px; color: #fff; background: rgba(255, 255, 255, 0.1); outline: none; }
+.card .learn-in::placeholder { color: rgba(255, 255, 255, 0.42); }
+.card .learn-in:focus { background: rgba(255, 255, 255, 0.16); }
+.card .learn-skip { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; font: inherit; font-size: 12px; color: rgba(255, 255, 255, 0.7); background: transparent; cursor: pointer; }
+.card .learn-skip:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.card .learned, .card .terms { margin-top: 6px; font-size: 11.5px; color: rgba(255, 255, 255, 0.5); }

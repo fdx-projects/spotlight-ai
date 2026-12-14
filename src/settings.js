@@ -39,6 +39,7 @@ const FORM = [
     { key: 'clipboardHistory', kind: 'check', label: 'Keep the last copied texts in memory (/clipboard)' },
   ] },
   { group: 'Mail, calendar and tasks', items: [
+    { key: 'termQuestions', kind: 'check', label: 'Let a card ask what an unknown code or name in the message is, and remember the answer' },
     { key: 'codeCards', kind: 'check', label: 'Show sign-in codes from mail on a card with a Copy button' },
     { key: 'mailTasks', kind: 'check', label: 'List what each mail asks of me (/tasks)' },
     { key: 'taskCheckIns', kind: 'check', label: 'Ask how the tasks are going' },

@@ -2,12 +2,20 @@
 /*
  * Reminders and timers: a list in the data folder, a Windows notification when one is due.
  * One that came due while the app was closed is shown at the next start.
- * A repeating one (every day, every weekday, every week, every month, every year) moves on to its next time when shown.
+ * A repeating one (every hour, day, weekday, week, month or year, or every so many of them: "every 2 hours", "every second
+ * week") moves on to its next time when shown.
  */
 const fs = require('fs');
 
 const MAX = 50;
-const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
+const REPEATS = ['hourly', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
+const MOST_EVERY = { hourly: 24, daily: 31, weekly: 52, monthly: 24, yearly: 10 };
+
+/** How many units between two times: 1 unless the repeat takes a count (not weekdays) and a whole number of 2 or more is given. */
+function everyOf(repeat, every) {
+  const n = Number(every);
+  return MOST_EVERY[repeat] && Number.isInteger(n) && n >= 2 && n <= MOST_EVERY[repeat] ? n : 1;
+}
 const pad = (n) => String(n).padStart(2, '0');
 const daysIn = (year, month) => new Date(year, month + 1, 0).getDate();
 
@@ -20,33 +28,38 @@ function repeatOf(word) {
 
 /**
  * The next time of a repeating reminder after `now`, on the clock time it was set for. A monthly one set for the 31st
- * comes on the last day of a shorter month. @param {{at: number, repeat: string, dom?: number}} item
+ * comes on the last day of a shorter month. @param {{at: number, repeat: string, dom?: number, every?: number}} item
  */
 function nextTime(item, now = Date.now()) {
   const d = new Date(item.at);
   const dom = item.dom || d.getDate();
+  const n = everyOf(item.repeat, item.every);
   let steps = 0;
   do {
-    if (item.repeat === 'weekly') d.setDate(d.getDate() + 7);
+    if (item.repeat === 'hourly') d.setTime(d.getTime() + n * 3600000);
+    else if (item.repeat === 'weekly') d.setDate(d.getDate() + 7 * n);
     else if (item.repeat === 'weekdays') do { d.setDate(d.getDate() + 1); } while (d.getDay() % 6 === 0);
     else if (item.repeat === 'monthly' || item.repeat === 'yearly') {
-      const month = d.getMonth() + (item.repeat === 'monthly' ? 1 : 12);
+      const month = d.getMonth() + (item.repeat === 'monthly' ? 1 : 12) * n;
       d.setDate(1);
       d.setMonth(month);
       d.setDate(Math.min(dom, daysIn(d.getFullYear(), d.getMonth())));
-    } else d.setDate(d.getDate() + 1);
+    } else d.setDate(d.getDate() + n);
   } while (d.getTime() <= now && ++steps < 40000);
   return d.getTime();
 }
 
-/** "every Monday", "every month on day 14" */
+/** "every Monday", "every month on day 14", "every 2 hours", "every 2 weeks on Monday" */
 function repeatText(item) {
   const d = new Date(item.at);
-  if (item.repeat === 'daily') return 'every day';
+  const n = everyOf(item.repeat, item.every);
+  const every = (one, many) => (n === 1 ? `every ${one}` : `every ${n} ${many}`);
+  if (item.repeat === 'hourly') return every('hour', 'hours');
+  if (item.repeat === 'daily') return every('day', 'days');
   if (item.repeat === 'weekdays') return 'every weekday';
-  if (item.repeat === 'weekly') return `every ${d.toLocaleDateString('en-GB', { weekday: 'long' })}`;
-  if (item.repeat === 'monthly') return `every month on day ${item.dom || d.getDate()}`;
-  if (item.repeat === 'yearly') return `every year on ${item.dom || d.getDate()} ${d.toLocaleDateString('en-GB', { month: 'long' })}`;
+  if (item.repeat === 'weekly') return n === 1 ? `every ${d.toLocaleDateString('en-GB', { weekday: 'long' })}` : `every ${n} weeks on ${d.toLocaleDateString('en-GB', { weekday: 'long' })}`;
+  if (item.repeat === 'monthly') return `${every('month', 'months')} on day ${item.dom || d.getDate()}`;
+  if (item.repeat === 'yearly') return `${every('year', 'years')} on ${item.dom || d.getDate()} ${d.toLocaleDateString('en-GB', { month: 'long' })}`;
   return '';
 }
 
@@ -58,7 +71,7 @@ function repeatText(item) {
  */
 function resolveTime({ at, minutes, day, repeat }, now = new Date()) {
   const passed = (when) => (repeat ? new Date(nextTime({ at: when.getTime(), repeat }, now.getTime())) : `That time has passed (it is ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())} now).`);
-  if (repeat && !String(at || '').trim()) return 'A repeating reminder needs "at": the time of day as HH:MM.';
+  if (repeat && repeat !== 'hourly' && !String(at || '').trim()) return 'A repeating reminder needs "at": the time of day as HH:MM.';
   if (minutes !== undefined && minutes !== null && minutes !== '') {
     const n = Number(minutes);
     if (!Number.isFinite(n) || n <= 0 || n > 525600) return 'in_minutes must be a number of minutes from now, more than 0 and at most a year.';
@@ -116,7 +129,7 @@ class Reminders {
       const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       this.items = (Array.isArray(saved) ? saved : []).filter((r) => r && Number.isFinite(r.at) && typeof r.text === 'string').slice(0, MAX);
     } catch { this.items = []; }
-    for (const r of this.items) if (!REPEATS.includes(r.repeat)) delete r.repeat;
+    for (const r of this.items) { if (!REPEATS.includes(r.repeat)) delete r.repeat; if (r.every !== undefined && everyOf(r.repeat, r.every) === 1) delete r.every; }
     this.nextId = this.items.reduce((n, r) => Math.max(n, Number(r.id) || 0), 0) + 1;
     this.schedule();
   }
@@ -129,8 +142,8 @@ class Reminders {
     return [...this.items].sort((a, b) => a.at - b.at);
   }
 
-  /** @param {string} [repeat] daily | weekdays | weekly | monthly | yearly */
-  add(text, when, repeat = '') {
+  /** @param {string} [repeat] hourly | daily | weekdays | weekly | monthly | yearly  @param {number} [every] that many units apart */
+  add(text, when, repeat = '', every = 1) {
     if (this.items.length >= MAX) return null;
     const first = new Date(when.getTime());
     if (repeat === 'weekdays') while (first.getDay() % 6 === 0) first.setDate(first.getDate() + 1); // set on a weekend: Monday is the first
@@ -138,6 +151,7 @@ class Reminders {
     if (REPEATS.includes(repeat)) {
       item.repeat = repeat;
       if (repeat === 'monthly' || repeat === 'yearly') item.dom = first.getDate(); // kept, so the 31st stays the 31st after a short month
+      if (everyOf(repeat, every) > 1) item.every = everyOf(repeat, every);
     }
     this.items.push(item);
     this.save();
@@ -194,4 +208,4 @@ function dayStarts(repeat, dayText, isWeekday) {
   return !text.split(/[^\p{L}\d]+/u).filter(Boolean).some((word) => isWeekday(word) || isWeekday(word.replace(/s$/, '')));
 }
 
-module.exports = { Reminders, resolveTime, whenText, spanText, repeatOf, repeatText, nextTime, dayStarts, REPEATS };
+module.exports = { Reminders, resolveTime, whenText, spanText, repeatOf, repeatText, nextTime, dayStarts, everyOf, REPEATS };

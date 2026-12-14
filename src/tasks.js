@@ -13,6 +13,7 @@
  */
 const fs = require('fs');
 const quick = require('./quick');
+const lang = require('./lang');
 const { material } = require('./background');
 
 const MOST = 300; // tasks kept in all
@@ -264,6 +265,7 @@ function planCheck(task, now = new Date(), first = false) {
 
 /** The moment the user asked for: a day in their words, a clock time, or a number of hours. null when none is given. */
 function whenAgain({ again = '', time = '', hours = 0, minutes = 0 } = {}, now = new Date()) {
+  if (!(Number(minutes) > 0) && !(Number(hours) > 0)) ({ hours, minutes } = spanIn(`${again} ${time}`)); // "in 2 hours" written as words
   const min = Number(minutes);
   if (Number.isFinite(min) && min > 0) return new Date(now.getTime() + Math.min(min, 24 * 60) * 60000);
   const h = Number(hours);
@@ -279,6 +281,14 @@ function whenAgain({ again = '', time = '', hours = 0, minutes = 0 } = {}, now =
   if (!hour) return null;
   const today = at(now.getFullYear(), now.getMonth(), now.getDate(), hour[0], hour[1]);
   return today > now ? today : at(now.getFullYear(), now.getMonth(), now.getDate() + 1, hour[0], hour[1]);
+}
+
+/** "in 2 hours", "za 30 min": hours and minutes named in words, by the unit words of the user's languages. */
+function spanIn(text) {
+  const w = lang.controls();
+  const q = lang.fold(text);
+  const of = (words) => { const m = new RegExp(`(\\d+(?:[.,]\\d+)?) ?(?:${words.join('|')})(?![a-z])`).exec(q); return m ? parseFloat(m[1].replace(',', '.')) : 0; };
+  return { hours: 0, minutes: of(w.hours || []) * 60 + of(w.minutes || []) };
 }
 
 const taskLine = (t, now) => `${t.text}${dueText(t, now) ? ` — ${dueText(t, now)}` : ''}${t.from ? ` (from ${t.from})` : ''}`;

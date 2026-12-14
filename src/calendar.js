@@ -43,6 +43,7 @@ function readEvent(e, account = {}) {
     byMe: !!organizer.address && String(organizer.address).toLowerCase() === mine,
     others,
     online: !!e.isOnlineMeeting || !!(e.onlineMeeting && e.onlineMeeting.joinUrl),
+    joinUrl: ical.joinLink(e.onlineMeeting && e.onlineMeeting.joinUrl, e.location && e.location.displayName, e.bodyPreview),
     place: String((e.location && e.location.displayName) || '').trim(),
     text: String(e.bodyPreview || '').replace(/\r/g, '').trim(),
     reminderOn: !!e.isReminderOn,
@@ -90,6 +91,8 @@ function cardFor(event, now = Date.now()) {
     title: event.title,
     when: `${whenText(new Date(event.start), new Date(now))} to ${clock(event.end)}`,
     summary: `${facts.join(' · ')}.`,
+    // an online meeting: a Join button on the card; main opens this address itself, the page only names the card
+    ...(event.joinUrl ? { open: event.joinUrl, openLabel: 'Join' } : {}),
     // what a follow-up question on the card can draw on
     text: [where && `Where: ${where}`, people(event) && `People: ${people(event)}`, event.text && `Notes in the entry:\n${event.text}`].filter(Boolean).join('\n') || '(the entry has no further text)',
   };

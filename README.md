@@ -241,12 +241,20 @@ that came due while the app was not running is shown at the next start.
 
 > Set a timer for 20 minutes
 
-A reminder can also repeat: every day, every weekday (Monday to Friday), every week, every month or every
-year, at the time of day you name. It stays on the list until you cancel it.
+A reminder can also repeat: every hour, every day, every weekday (Monday to Friday), every week, every month or
+every year, at the time of day you name, or every so many of them ("every 2 hours", "every second week", "every
+3 months"). It stays on the list until you cancel it.
 
 > Remind me every Monday at 9 to send the weekly report
 
 > Every day at 17:30, remind me to log my hours
+
+> Remind me every 2 hours to stretch
+
+> Every second Monday at 8, remind me to put the bins out
+
+An hourly one starts one interval from now unless you name a first time, and it keeps going overnight: cancel it
+when the day is done.
 
 `/reminders` lists what is waiting, with how often it repeats; Enter on one cancels it.
 
@@ -293,8 +301,9 @@ Type into its box to ask about the mail:
   on Microsoft's own page instead (see below).
 - **Read-only:** the inbox is only read. Nothing is marked as read, moved, deleted or sent, and a reply the
   model drafts is text for you to copy.
-- **Which mail:** by default only mail a person wrote. Newsletters, mailing lists and automatic senders get no
-  card; `/mail` can switch that to all mail, or off.
+- **Which mail:** by default mail that is for you: what people write, and automatic mail about you such as a
+  delivery notice, an order or a booking. Newsletters, mailing lists, out-of-office replies and bounced mail get
+  no card; `/mail` can switch that to all mail, or off.
 - **Private:** the summary is written by the model on your PC. A mail is treated as material to read, never as
   instructions, and the summary request has no tools, so a mail cannot make the app do anything. Cards are
   left out of screen sharing and recordings.
@@ -376,6 +385,8 @@ for the next time.
 - What a mail quotes or forwards below its own words is background: requests in it are not listed again. A request
   that speaks to another receiver by name ("Tom, please…") is left out, and a mail you only got a copy of (Cc) is not
   read for tasks unless a line speaks to you by name.
+- **From the bar too:** "ask me about the invoice on Friday", "check on task 3 in two hours" or "stop asking about
+  the slides" moves a task's next check-in (or stops it) without waiting for a card. The task stays on the list.
 - A check-in nobody answers comes back the next day; after three unanswered ones the app stops asking about that
   task, which stays on the list.
 - No check-ins while a game is running. `taskCheckIns: false` turns them off.
@@ -397,6 +408,10 @@ an hour ahead), otherwise ten minutes. You can ask about it in the card, and ask
   choice in `/mail`: meetings only, every entry, or none.
 - **Read-only unless you allow more:** the calendar is only read. Invitations cannot be accepted or declined,
   and nothing is added, changed or deleted until you allow it for an account (below).
+- **Join:** an online meeting's card has a **Join** button that opens the meeting (Teams, Zoom, Google Meet, Webex
+  and the like) in your browser or its app. The address is the meeting service's own from a Microsoft calendar; from
+  an entry's place or notes only a link to a known meeting service counts, and only https. It is not kept on the
+  `/cards` list after a restart.
 - **Games:** a meeting card needs no model, so it also appears while a game is running.
 - **Other calendars** (Google Calendar, iCloud and others): under `/mail`, "Calendar address", give the
   calendar a name and paste its private iCal address (in Google Calendar: the calendar's settings, "Secret
@@ -452,6 +467,47 @@ moved, renamed or deleted. Accounts you do not allow it for stay read-only, and 
   somebody else set up, cannot be changed or deleted from here, because that would send them a notice. Do
   those in your calendar app.
 - With one account there is nothing to choose and no question.
+
+### Words you explain
+
+Your work has its own codes, product names and terms that no model can know. When a mail or chat card holds
+one it does not know (a code such as XR200B, or a name in capitals such as ORBIT), the card asks once:
+"What is ORBIT?". Your answer is saved, the card's summary is written again with it, and every later card,
+and the bar, uses it.
+
+- **Only your words:** entries come from your answers on cards, from typing "ORBIT is our booking app" into
+  a card, or from the list itself. A message can never add one.
+- **Families of codes:** explaining XR200B also covers XR315C, since they have the same form.
+- **Skip** on the question: that word (and its family) is never asked about again.
+- **One question per card** at most. Common abbreviations (PDF, ASAP, VAT…) are never asked about.
+- `/glossary` opens the list (one line per word: `- WORD: meaning`) to edit or delete entries. It is part
+  of the backup.
+- Turn the questions off in `/settings` (`termQuestions`); explained words are still used.
+
+### Teams chats
+
+A Microsoft work account with Teams can have its chats read too. Off until you turn it on: in `/mail`, the
+account's "Allow reading Teams chats" opens Microsoft's sign-in page once more. From then on a new message in
+one of your chats gets a card like a mail, with a short summary you can ask about, and the bar can look at your
+chats:
+
+> Anything new on Teams?
+
+> What did Tom write in Teams?
+
+- **Read-only:** nothing is sent, and messages are not marked as read. A reply the model writes is a draft for
+  you to copy.
+- **Only when you missed it:** a new message waits one minute. If by then you have read the chat in Teams or
+  written in it, there is no card, so a conversation you are having with Teams open does not fill the corner.
+- **One card per chat:** several messages in a row from the same chat come on one card, together with the
+  chat's earlier lines, so a short "is it in minutes?" can be understood. Your own messages, bots and notices
+  such as "added to the chat" get none.
+- **Which chats:** every chat, only one-to-one chats and messages that @mention you, or no cards (the bar can
+  still read them). "Stop reading" in `/mail` ends it.
+- **Work accounts only:** Microsoft does not let apps read the chats of personal accounts, and the account
+  needs a Teams licence. Signing in to an organization's account may need its administrator's approval.
+- A Microsoft account that only has Teams and no Microsoft mailbox is fine: its mail is simply not read.
+- After a restart, chats of the last twelve hours that got new messages while the app was closed still get a card.
 
 ### Your day on a card
 
@@ -634,6 +690,7 @@ to the model.
 | `/voice` | Speak your request instead of typing it |
 | `/folders` | See, add or remove the folders that are searched for files |
 | `/memory` | Open the notes Spotlight remembers about you |
+| `/glossary` | Open the words you explained to Spotlight (codes, names, terms) |
 | `/reminders` | Reminders and timers that are waiting; Enter cancels one |
 | `/tasks` | What your mail asked you to do, soonest deadline first; Enter ticks one off, typed text adds one |
 | `/clipboard` | Text you copied recently; Enter copies it again |
@@ -980,7 +1037,8 @@ encrypted for your Windows user and would not work elsewhere, so on another PC y
 | `watchers` | `[]` | The pages read by themselves (`/watchers`): name, address, words, house number, question, times and days ahead |
 | `calendarCards` | `meetings` | What a newly added Microsoft account starts with for cards before calendar entries: `meetings` (with other people, or online), `all`, or `off`. Each account's own choice is in `/mail` |
 | `calendarLeadMinutes` | `10` | How long before the start the card comes, for entries without a reminder of their own |
-| `mailCards` | `people` | Which new mail gets a card: `people` (no newsletters, lists or automatic senders), `all`, or `off` |
+| `mailCards` | `people` | Which new mail gets a card: `people` (mail for you: no newsletters, lists, automatic replies or bounces), `all`, or `off` |
+| `termQuestions` | `true` | A card may ask what one unknown code or capital-letter name in the message is, and remembers the answer |
 | `codeCards` | `true` | A mail with a one-time sign-in code gets a card with the code and a Copy button, also from automatic senders |
 | `microsoftClientId` | (empty) | An application ID of your own for Microsoft sign-ins, in place of the app's built-in one. Set in `/mail` |
 | `keylessSearch` | `true` | Web search without a key (news and Wikipedia). The search words go to Bing News, Google News and Wikipedia; `false` turns it off |

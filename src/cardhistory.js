@@ -9,9 +9,9 @@ const fs = require('fs');
 const MAX = 50;
 const KEEP_MS = 7 * 86400000;
 
-/** What goes into the file: the card's face, not the text it was made from. */
+/** What goes into the file: the card's face, not the text it was made from, nor a meeting's join address (it can hold a passcode). */
 function face(item) {
-  const { text, to, cc, tries, stayMs, ...rest } = item; // eslint-disable-line no-unused-vars
+  const { text, to, cc, tries, stayMs, open, openLabel, ...rest } = item; // eslint-disable-line no-unused-vars
   return rest;
 }
 

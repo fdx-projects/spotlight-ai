@@ -3,7 +3,7 @@
 // The /mail panel: the accounts whose inbox is watched, adding one, and which mail gets a card.
 // A password typed here goes straight to the app's main process, which checks it against the server and stores it encrypted.
 
-const STATUS = { connected: 'watching', connecting: 'connecting…', offline: 'offline, trying again', 'sign-in failed': 'sign-in failed' };
+const STATUS = { connected: 'watching', connecting: 'connecting…', offline: 'offline, trying again', 'sign-in failed': 'sign-in failed', 'no mailbox': 'no Microsoft mailbox, mail not read', 'no Teams': 'Teams cannot be read' };
 
 let changingId = false; // the saved application ID is being replaced
 let mailKind = 'imap'; // which kind of account the form adds: 'imap' or 'microsoft'
@@ -60,6 +60,26 @@ function calendarPick(id, mode) {
   return mailOpt('Calendar cards', pick);
 }
 
+/** A Microsoft account's Teams line: allow reading its chats, or which of them get a card and a way to stop. */
+function teamsOpt(a) {
+  if (!a.teams) {
+    const allow = el('button', 'btn', 'Allow reading Teams chats');
+    allow.title = 'Opens Microsoft\'s sign-in page once more, to also allow reading the chats this account is in (work accounts with Teams only). Nothing is ever sent.';
+    allow.addEventListener('click', async (e) => { e.preventDefault(); allow.disabled = true; say('Your browser is opening Microsoft\'s sign-in page. Finish there, then come back.'); const info = await api.mail('teams-read', { id: a.id }); say(''); drawMail(info); });
+    return mailOpt('Teams', allow);
+  }
+  const pick = el('select');
+  for (const [value, name] of [['all', 'Every chat'], ['direct', 'One-to-one and @mentions'], ['off', 'No cards']]) { const o = el('option', '', name); o.value = value; pick.append(o); }
+  pick.value = a.teamsCards;
+  pick.title = 'Which new chat messages get a card. The bar can read your chats either way.';
+  pick.addEventListener('change', async () => { drawMail(await api.mail('teams-cards', { id: a.id, mode: pick.value })); });
+  const state = el('span', `mail-status ${a.teamsStatus === 'connected' ? 'ok' : a.teamsStatus === 'connecting' ? '' : 'bad'}`, STATUS[a.teamsStatus] || a.teamsStatus);
+  if (a.teamsError) state.title = a.teamsError;
+  const stop = el('button', 'btn', 'Stop reading');
+  stop.addEventListener('click', async (e) => { e.preventDefault(); drawMail(await api.mail('teams-stop', { id: a.id })); });
+  return mailOpt('Teams cards', pick, state, stop);
+}
+
 async function addCalendar() {
   const name = $('cal-name').value.trim();
   const address = $('cal-address').value.trim();
@@ -103,6 +123,8 @@ function drawMail(info) {
         extra = allow;
       }
       opts.push(mailOpt('Calendar name', name, extra));
+      opts.push(teamsOpt(a));
+      if (a.teams && a.teamsError) text.append(el('span', 'mail-error', a.teamsError));
     }
     list.append(mailRow(text, a.id, opts));
   }

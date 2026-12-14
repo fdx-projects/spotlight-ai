@@ -55,7 +55,7 @@ function tokens(line) {
  * mail, and then the code must look like one: five or more characters, or right after "code:". A line with a 'not' word
  * (promo, discount, tracking) is about another kind of code.
  * @param {{subject?: string, title?: string, text?: string}} message
- * @param {boolean} [automatic]  the mail came from an automatic sender (whyNoCard said so)
+ * @param {boolean} [automatic]  the mail came from an automatic sender (whyNoCard in its 'automatic' mode said so)
  */
 function find(message, automatic = false) {
   const w = words();

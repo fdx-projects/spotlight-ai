@@ -198,6 +198,21 @@ test('the app plans by itself when to ask about a task', () => {
   }
 });
 
+test('a check-in moment from words: a day, a time, or "in 2 hours" in the user\'s languages', () => {
+  lang.use(['en', 'hr']);
+  const now = new Date(2026, 11, 14, 10, 0);
+  const at = (words) => whenAgain({ again: words }, now);
+  assert.deepStrictEqual(at('in 2 hours'), new Date(2026, 11, 14, 12, 0));
+  assert.deepStrictEqual(at('za 30 min'), new Date(2026, 11, 14, 10, 30));
+  assert.deepStrictEqual(at('1 h 30 min'), new Date(2026, 11, 14, 11, 30));
+  assert.deepStrictEqual(at('Friday'), new Date(2026, 11, 18, 10, 0));
+  assert.deepStrictEqual(at('tomorrow 09:00'), new Date(2026, 11, 15, 9, 0));
+  assert.deepStrictEqual(at('14:30'), new Date(2026, 11, 14, 14, 30));
+  assert.strictEqual(at('whenever'), null);
+  assert.deepStrictEqual(whenAgain({ again: 'Friday', hours: 3 }, now), new Date(2026, 11, 14, 13, 0)); // a number given outright wins
+  lang.use(['en']);
+});
+
 test('a check-in card asks about the tasks whose moment has come, and stops after three unanswered ones', () => {
   const file = scratch();
   try {

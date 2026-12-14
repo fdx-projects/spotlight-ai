@@ -233,6 +233,26 @@ function occurrences(start, ruleText, from, to, moment = (w) => w) {
 
 // ---------------------------------------------------------------- entries
 
+const MEETING_HOSTS = ['meet.google.com', 'zoom.us', 'teams.microsoft.com', 'teams.live.com', 'webex.com', 'whereby.com', 'meet.jit.si'];
+
+/**
+ * The address to join an online meeting, or ''. The service's own field (Microsoft's joinUrl, Google's conference entry)
+ * counts when it is https; a link in the place or the notes only when its host is a known meeting service, since anyone
+ * who sends an invitation writes those.
+ */
+function joinLink(own, ...texts) {
+  const https = (u) => { try { const url = new URL(String(u).trim()); return url.protocol === 'https:' ? url : null; } catch { return null; } };
+  const ownUrl = own && https(own);
+  if (ownUrl) return ownUrl.href;
+  for (const t of texts) {
+    for (const m of String(t || '').matchAll(/https:\/\/[^\s"<>]+/gi)) {
+      const url = https(m[0].replace(/[).,;]+$/, ''));
+      if (url && MEETING_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`))) return url.href;
+    }
+  }
+  return '';
+}
+
 const MEETING_LINK = /https?:\/\/[^\s"<>]*(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|webex\.com|whereby\.com|meet\.jit\.si)[^\s"<>]*/i;
 const mailOf = (value) => String(value || '').replace(/^mailto:/i, '').trim().toLowerCase();
 
@@ -298,6 +318,7 @@ function eventsBetween(text, from, to, account = {}) {
         byMe: !organizer || (!!mine && mailOf(organizer.value) === mine),
         others: attendees.filter((a) => mailOf(a.value) !== mine).map((a) => plain(String(a.params.CN || '').replace(/^"|"$/g, '')) || mailOf(a.value)).filter(Boolean),
         online: !!valueOf(e, 'X-GOOGLE-CONFERENCE') || MEETING_LINK.test(`${place} ${description}`),
+        joinUrl: joinLink(valueOf(e, 'X-GOOGLE-CONFERENCE'), place, description),
         place: /^https?:\/\//i.test(place) ? '' : place,
         text: description.replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').slice(0, 300),
         reminderOn: alarm !== undefined,
@@ -339,4 +360,4 @@ async function fetchCalendar(address, signal) {
   return text;
 }
 
-module.exports = { eventsBetween, occurrences, fetchCalendar, cleanAddress, readTime, readDuration, toMoment, readParts };
+module.exports = { joinLink, MEETING_LINK, eventsBetween, occurrences, fetchCalendar, cleanAddress, readTime, readDuration, toMoment, readParts };

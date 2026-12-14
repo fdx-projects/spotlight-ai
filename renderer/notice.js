@@ -31,6 +31,34 @@ function make(card) {
   });
   code.append(value, copy);
   code.hidden = true;
+  // a card's own action (Join on an online meeting): main knows the address, the page only names the card
+  const actions = el('div', 'actions');
+  const go = el('button', 'go');
+  go.addEventListener('click', () => nt.open(card.id));
+  actions.append(go);
+  actions.hidden = true;
+  // one word of the message the app does not know: the user can say what it is (saved for every later card) or skip it for good
+  const learn = el('div', 'learn');
+  const learnQ = el('div', 'learn-q');
+  const learnRow = el('div', 'learn-row');
+  const learnIn = el('input', 'learn-in');
+  learnIn.type = 'text';
+  learnIn.autocomplete = 'off';
+  learnIn.spellcheck = false;
+  learnIn.maxLength = 200;
+  learnIn.placeholder = 'What it is, in a few words';
+  learnIn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && learnIn.value.trim()) { nt.term(card.id, learnIn.value); learnIn.value = ''; }
+    else if (e.key === 'Escape') { e.preventDefault(); nt.dismiss(card.id); }
+  });
+  const skip = el('button', 'learn-skip', 'Skip');
+  skip.title = 'Never ask about this word again';
+  skip.addEventListener('click', () => nt.skipTerm(card.id));
+  learnRow.append(learnIn, skip);
+  learn.append(learnQ, learnRow);
+  learn.hidden = true;
+  const learned = el('div', 'learned');
+  const terms = el('div', 'terms');
   const extra = el('div', 'extra');
   const thread = el('div', 'thread');
   const ask = el('input', 'ask');
@@ -46,8 +74,8 @@ function make(card) {
   const blur = el('div', 'backdrop'); // the blurred screen behind the card, painted by backdrop.js
   blur.setAttribute('aria-hidden', 'true');
   blur.append(el('canvas'));
-  root.append(blur, head, title, summary, code, extra, thread, ask);
-  return { root, src, title, summary, code, value, extra, thread, ask };
+  root.append(blur, head, title, summary, code, actions, terms, learn, learned, extra, thread, ask);
+  return { root, src, title, summary, code, value, actions, go, terms, learn, learnQ, learnIn, learned, extra, thread, ask };
 }
 
 function fill(parts, card) {
@@ -63,6 +91,15 @@ function fill(parts, card) {
   parts.code.hidden = !card.copy;
   parts.value.textContent = card.copy || '';
   parts.ask.hidden = !!card.noAsk;
+  parts.actions.hidden = !card.openLabel;
+  parts.go.textContent = card.openLabel || '';
+  parts.learn.hidden = !card.question;
+  parts.learnQ.textContent = card.question ? `What is ${card.question}?` : '';
+  parts.learned.textContent = card.learned || '';
+  parts.learned.hidden = !card.learned;
+  parts.terms.textContent = card.terms.length ? `Using your words: ${card.terms.map((t) => t.word).join(', ')}` : '';
+  parts.terms.title = card.terms.map((t) => `${t.word}: ${t.meaning}`).join('\n');
+  parts.terms.hidden = !card.terms.length;
   parts.extra.textContent = card.extra || '';
   parts.extra.hidden = !card.extra;
   parts.thread.textContent = '';

@@ -6,6 +6,7 @@
  * The summary request carries no tools, so whatever a message says, it can only ever become text on a card.
  */
 const fs = require('fs');
+const glossary = require('./glossary');
 const path = require('path');
 const { stripThinking, explainHttp, explainNetwork } = require('./agent');
 
@@ -85,13 +86,21 @@ async function plainChat(server, messages, { maxTokens = 400, onText, signal, fo
   return text;
 }
 
-const summaryMessages = (item) => [{ role: 'system', content: SUMMARY_PROMPT }, { role: 'user', content: material(item) }];
+/**
+ * The words of this message the user has explained (item.terms, found by glossary.find), for the instructions. They are
+ * the user's own words, so they go with the instructions, never with the message.
+ */
+const termsNote = (item) => (Array.isArray(item.terms) && item.terms.length
+  ? `\n\nWords in this message that the user has explained to you (their own explanations: use these meanings instead of guessing):\n${glossary.lines(item.terms).join('\n')}`
+  : '');
+
+const summaryMessages = (item) => [{ role: 'system', content: SUMMARY_PROMPT + termsNote(item) }, { role: 'user', content: material(item) }];
 
 /** The conversation for a follow-up question: the message, the summary shown, what was asked and answered so far. */
 function followMessages(item, thread, question, added = []) {
   // added: the tasks this message put on the user's list. Without them the model answered "I cannot add tasks to your list" about a task the app had added.
   const list = added.length ? `\nThe app (not you) has put ${added.length === 1 ? 'this task' : 'these tasks'} from the message on the user's task list: ${added.map((t) => `"${String(t).slice(0, 200)}"`).join('; ')}. When the user speaks of a task, they mean ${added.length === 1 ? 'this one' : 'these'}. You cannot change the list in this answer: when they say a change did not happen, say so plainly and tell them /tasks in the bar shows the list.` : '';
-  const messages = [{ role: 'system', content: FOLLOW_PROMPT + list }, { role: 'user', content: `This is the message I received.\n\n${material(item, 12000)}` }, { role: 'assistant', content: item.summary || 'I have read it.' }];
+  const messages = [{ role: 'system', content: FOLLOW_PROMPT + list + termsNote(item) }, { role: 'user', content: `This is the message I received.\n\n${material(item, 12000)}` }, { role: 'assistant', content: item.summary || 'I have read it.' }];
   for (const turn of thread) if (turn.a) messages.push({ role: 'user', content: turn.q }, { role: 'assistant', content: turn.a });
   messages.push({ role: 'user', content: question });
   return messages;
@@ -186,4 +195,4 @@ function folderSource(dir, onItem, everyMs = 1500) {
   return () => clearInterval(timer);
 }
 
-module.exports = { Background, plainChat, summaryMessages, followMessages, material, folderSource };
+module.exports = { Background, plainChat, summaryMessages, followMessages, material, folderSource, termsNote };

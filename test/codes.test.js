@@ -51,7 +51,7 @@ test('a code card only for fresh mail that is not the user\'s own, and not when 
   assert.deepStrictEqual(['482 913', '482-913', 'G-123456', 'ABC-DEF', 'K7Q2ZP'].map(codes.forCopy), ['482913', '482913', '123456', 'ABC-DEF', 'K7Q2ZP']);
 });
 
-test('an inbox: a code mail from an automatic sender gets a code card, other mail goes the usual way', async () => {
+test('an inbox: a code mail from an automatic sender gets a code card, other mail goes the usual way, a delivery notice too', async () => {
   const server = await fakeImap({ user: 'me@example.org', pass: 'pw', messages: [] });
   const account = { id: 'a1', address: 'me@example.org', host: '127.0.0.1', port: server.port, secure: false };
   const got = [];
@@ -64,15 +64,19 @@ test('an inbox: a code mail from an automatic sender gets a code card, other mai
   server.add(rawMail({ from: 'Example <no-reply@example.com>', subject: 'Your sign-in code', text: 'Your sign-in code is 904417.', date }));
   server.add(rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Figures by Friday', text: 'Please send the totals by 1500.', date }));
   server.add(rawMail({ from: 'Shop <no-reply@shop.example>', subject: 'Your order has shipped', text: 'Order 55102 is on its way.', date }));
-  await until(() => got.length === 2);
-  await new Promise((r) => setTimeout(r, 150)); // the shop's mail had its chance
-  assert.deepStrictEqual(got.map((m) => [m.title, m.code]), [['Your sign-in code', '904417'], ['Figures by Friday', undefined]]);
-  // code cards off: the automatic sender's code mail gets no card at all, as before
+  await until(() => got.length === 3);
+  assert.deepStrictEqual(got.map((m) => [m.title, m.code]), [['Your sign-in code', '904417'], ['Figures by Friday', undefined], ['Your order has shipped', undefined]]);
+  // code cards off, or a code mail no longer fresh: the automatic sender's code mail gets no card at all, as before
   on = false;
   server.add(rawMail({ from: 'Example <no-reply@example.com>', subject: 'Your sign-in code', text: 'Your sign-in code is 120934.', date }));
   server.add(rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Later', text: 'One more thing.', date }));
-  await until(() => got.length === 3);
-  assert.strictEqual(got[2].title, 'Later');
+  await until(() => got.length >= 4);
+  on = true; // the next one is on, but an hour old
+  server.add(rawMail({ from: 'Example <no-reply@example.com>', subject: 'Your sign-in code', text: 'Your sign-in code is 555123.', date: new Date(Date.now() - 3600000).toUTCString() }));
+  server.add(rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Last', text: 'Done.', date }));
+  await until(() => got.length >= 5);
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepStrictEqual(got.slice(3).map((m) => m.title), ['Later', 'Last']);
   watch.stop();
   await server.close();
 });
@@ -80,6 +84,6 @@ test('an inbox: a code mail from an automatic sender gets a code card, other mai
 test('whyNoCard is unchanged for mail without a code', async () => {
   const account = { address: 'me@example.org' };
   const m = await readMessage(rawMail({ from: 'Shop <no-reply@shop.example>', subject: 'Deals', text: 'Big savings.' }));
-  assert.strictEqual(whyNoCard(m, account, 'people'), 'an automatic sender');
+  assert.strictEqual(whyNoCard(m, account, 'automatic'), 'an automatic sender');
   assert.strictEqual(codes.codeOf(m, account, { automatic: true, now: m.date.getTime() }), '');
 });

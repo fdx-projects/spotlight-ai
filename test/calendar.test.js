@@ -67,6 +67,24 @@ test('which calendar entries get a card, and when', () => {
   assert.match(lineFor(readEvent(raw({ isCancelled: true }), me), event.start - MIN), /\(cancelled\)$/);
 });
 
+test('an online meeting\'s card has a Join button; the address is checked first', () => {
+  const { readEvent, cardFor } = require('../src/calendar');
+  const { joinLink } = require('../src/ical');
+  const me = { address: 'ann@example.org' };
+  const raw = (o = {}) => ({ id: 'e2', subject: 'Weekly sync', start: { dateTime: '2026-12-14T10:00:00.0000000' }, end: { dateTime: '2026-12-14T10:30:00.0000000' }, organizer: { emailAddress: { name: 'Tom Baker', address: 'tom@example.org' } }, attendees: [], ...o });
+  const teams = readEvent(raw({ isOnlineMeeting: true, onlineMeeting: { joinUrl: 'https://teams.microsoft.com/l/meetup-join/abc' } }), me);
+  const card = cardFor(teams, teams.start - 5 * MIN);
+  assert.deepStrictEqual([card.open, card.openLabel], ['https://teams.microsoft.com/l/meetup-join/abc', 'Join']);
+  // a link in the place or the notes counts only on a known meeting service
+  assert.strictEqual(readEvent(raw({ location: { displayName: 'https://us02web.zoom.us/j/123?pwd=x' } }), me).joinUrl, 'https://us02web.zoom.us/j/123?pwd=x');
+  assert.strictEqual(readEvent(raw({ bodyPreview: 'Join: https://meet.google.com/abc-defg-hij.' }), me).joinUrl, 'https://meet.google.com/abc-defg-hij');
+  assert.strictEqual(readEvent(raw({ bodyPreview: 'Slides: https://files.example.org/?zoom.us' }), me).joinUrl, '');
+  assert.strictEqual(readEvent(raw({ onlineMeeting: { joinUrl: 'http://teams.microsoft.com/x' } }), me).joinUrl, ''); // https only
+  const room = readEvent(raw({ location: { displayName: 'Room 2' } }), me);
+  assert.strictEqual(cardFor(room, room.start).open, undefined);
+  assert.strictEqual(joinLink('javascript:alert(1)'), '');
+});
+
 test('a meeting gets one card when its time comes; other entries get none', async () => {
   const { ms, account } = await signedIn();
   const stateFile = path.join(os.tmpdir(), `spot-cal-${process.pid}-${Date.now()}.json`);

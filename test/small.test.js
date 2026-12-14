@@ -138,7 +138,8 @@ test('a repeating reminder: its next time, its words, its first time', () => {
   assert.strictEqual(repeatOf('Weekly'), 'weekly');
   assert.strictEqual(repeatOf(''), '');
   assert.strictEqual(repeatOf(undefined), '');
-  assert.strictEqual(repeatOf('hourly'), null);
+  assert.strictEqual(repeatOf('hourly'), 'hourly');
+  assert.strictEqual(repeatOf('fortnightly'), null);
   assert.strictEqual(repeatText({ at: monday, repeat: 'weekly' }), 'every Monday');
   assert.strictEqual(repeatText({ at: monday, repeat: 'weekdays' }), 'every weekday');
   assert.strictEqual(repeatText({ at: at(2027, 1, 28), repeat: 'monthly', dom: 31 }), 'every month on day 31');
@@ -150,6 +151,43 @@ test('a repeating reminder: its next time, its words, its first time', () => {
   assert.deepStrictEqual(resolveTime({ at: '09:00', day: new Date(2026, 11, 14), repeat: 'weekly' }, now), new Date(2026, 11, 21, 9, 0, 0)); // every Monday, said on a Monday after 9
   assert.deepStrictEqual(resolveTime({ at: '08:00', repeat: 'daily' }, now), new Date(2026, 11, 15, 8, 0, 0));
   assert.strictEqual(typeof resolveTime({ minutes: 10, repeat: 'daily' }, now), 'string'); // a repeat needs a time of day
+});
+
+test('every so many: hours, days, weeks, months, years', () => {
+  const { everyOf } = require('../src/reminders');
+  const at = (y, m, d, h = 9) => new Date(y, m, d, h, 0, 0).getTime();
+  const monday = at(2026, 11, 14);
+  assert.strictEqual(nextTime({ at: monday, repeat: 'hourly' }, monday), at(2026, 11, 14, 10));
+  assert.strictEqual(nextTime({ at: monday, repeat: 'hourly', every: 2 }, monday), at(2026, 11, 14, 11));
+  assert.strictEqual(nextTime({ at: monday, repeat: 'hourly', every: 3 }, at(2026, 11, 14, 16)), at(2026, 11, 14, 18)); // missed: the next one on its own beat
+  assert.strictEqual(nextTime({ at: monday, repeat: 'weekly', every: 2 }, monday), at(2026, 11, 28)); // every second week
+  assert.strictEqual(nextTime({ at: monday, repeat: 'daily', every: 3 }, monday), at(2026, 11, 17));
+  assert.strictEqual(nextTime({ at: at(2027, 0, 31), repeat: 'monthly', dom: 31, every: 3 }, at(2027, 0, 31)), at(2027, 3, 30)); // no 31 April
+  assert.strictEqual(nextTime({ at: monday, repeat: 'yearly', every: 2 }, monday), at(2028, 11, 14));
+  assert.strictEqual(nextTime({ at: at(2026, 11, 18), repeat: 'weekdays', every: 2 }, at(2026, 11, 18)), at(2026, 11, 21)); // weekdays take no count
+  assert.deepStrictEqual([everyOf('weekly', 2), everyOf('weekdays', 2), everyOf('hourly', 25), everyOf('daily', 1.5), everyOf('daily', undefined)], [2, 1, 1, 1, 1]);
+  assert.strictEqual(repeatText({ at: monday, repeat: 'hourly' }), 'every hour');
+  assert.strictEqual(repeatText({ at: monday, repeat: 'hourly', every: 2 }), 'every 2 hours');
+  assert.strictEqual(repeatText({ at: monday, repeat: 'weekly', every: 2 }), 'every 2 weeks on Monday');
+  assert.strictEqual(repeatText({ at: monday, repeat: 'monthly', every: 3 }), 'every 3 months on day 14');
+  const now = new Date(2026, 11, 14, 10, 30, 0);
+  assert.deepStrictEqual(resolveTime({ minutes: 120, repeat: 'hourly' }, now), new Date(2026, 11, 14, 12, 30, 0)); // no time of day needed
+});
+
+test('a reminder every 2 hours is kept with its count and moves on by it', async () => {
+  const file = path.join(scratch(), 'reminders.json');
+  const shown = [];
+  const list = new Reminders({ file, notify: (r) => shown.push(r) });
+  list.start();
+  const item = list.add('Stretch', new Date(Date.now() + 3600000), 'hourly', 2);
+  assert.deepStrictEqual([item.repeat, item.every], ['hourly', 2]);
+  const once = list.add('Bin day', new Date(Date.now() + 3600000), 'weekdays', 2);
+  assert.strictEqual(once.every, undefined);
+  list.stop();
+  const again = new Reminders({ file, notify: () => {} });
+  again.start();
+  assert.strictEqual(again.list().find((r) => r.text === 'Stretch').every, 2);
+  again.stop();
 });
 
 test('every day and every weekday start at the next such time, whatever weekday the model names', () => {

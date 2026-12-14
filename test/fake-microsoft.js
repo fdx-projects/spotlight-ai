@@ -1,5 +1,6 @@
 'use strict';
-// A stand-in for Microsoft's sign-in service and Microsoft Graph, for tests and test copies: one user, one inbox.
+// A stand-in for Microsoft's sign-in service and Microsoft Graph, for tests and test copies: one user, one inbox,
+// a calendar, and Teams chats (only with the Chat.Read permission).
 // The sign-in page answers at once (no person, no password) by sending the browser back with a code.
 const http = require('http');
 const crypto = require('crypto');
@@ -14,9 +15,12 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
   let signIns = 0;
   const inbox = [];
   const calendar = [];
+  const chats = []; // { id, topic, chatType, members: [user index or { name }], messages: [], readAt: {user index: ISO} }
   const calls = [];
+  const userId = (i) => `user-${i}`;
+  let lastSaid = 0;
   let n = 0;
-  const state = { deny, revoked: false };
+  const state = { deny, revoked: false, noMailbox: false, noTeams: false };
   const json = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -28,12 +32,12 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
         const q = url.searchParams;
         const back = new URL(q.get('redirect_uri'));
         if (q.get('client_id') !== clientId || q.get('response_type') !== 'code' || q.get('code_challenge_method') !== 'S256' || back.hostname !== 'localhost') return json(res, 400, { error: 'invalid_request' });
-        for (const scope of q.get('scope').split(' ')) if (/Write|Send/i.test(scope) && scope !== 'Calendars.ReadWrite') return json(res, 400, { error: 'invalid_scope' }); // mail is only ever read; the calendar may be written when asked
+        for (const scope of q.get('scope').split(' ')) if (/Write|Send|\.All$/i.test(scope) && scope !== 'Calendars.ReadWrite') return json(res, 400, { error: 'invalid_scope' }); // mail and chats are only ever read; the calendar may be written when asked
         back.searchParams.set('state', q.get('state'));
         const hinted = people.findIndex((p) => p.address === q.get('login_hint'));
         const user = hinted >= 0 ? hinted : Math.min(signIns++, people.length - 1);
         if (state.deny) { back.searchParams.set('error', 'access_denied'); back.searchParams.set('error_description', state.deny); }
-        else { const code = `code-${++n}`; codes.set(code, { challenge: q.get('code_challenge'), write: /Calendars\.ReadWrite/.test(q.get('scope')), user }); back.searchParams.set('code', code); }
+        else { const code = `code-${++n}`; codes.set(code, { challenge: q.get('code_challenge'), write: /Calendars\.ReadWrite/.test(q.get('scope')), teams: /\bChat\.Read\b/.test(q.get('scope')), user }); back.searchParams.set('code', code); }
         res.writeHead(302, { Location: back.toString() });
         return res.end();
       }
@@ -46,12 +50,14 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
           codes.delete(f.get('code'));
           const sent = crypto.createHash('sha256').update(f.get('code_verifier') || '').digest('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
           if (!code || code.challenge !== sent) return json(res, 400, { error: 'invalid_grant', error_description: 'the code or its proof is wrong' });
-          grant = { write: code.write, user: code.user };
+          grant = { write: code.write, teams: code.teams, user: code.user };
         } else if (f.get('grant_type') === 'refresh_token') {
           grant = refreshTokens.get(f.get('refresh_token'));
           if (state.revoked || !grant) return json(res, 400, { error: 'invalid_grant', error_description: 'The refresh token has expired or was revoked.' });
           // asking for more than was allowed at sign-in is refused, and the permission stays as it was
           if (/Calendars\.ReadWrite/.test(f.get('scope') || '') && !grant.write) return json(res, 400, { error: 'invalid_scope', error_description: 'The user has not consented to Calendars.ReadWrite.' });
+          if (/\bChat\.Read\b/.test(f.get('scope') || '') && !grant.teams) return json(res, 400, { error: 'invalid_scope', error_description: 'The user has not consented to Chat.Read.' });
+          grant = { ...grant, teams: grant.teams && /\bChat\.Read\b/.test(f.get('scope') || '') }; // asking for less gives less
           refreshTokens.delete(f.get('refresh_token'));
         } else return json(res, 400, { error: 'unsupported_grant_type' });
         const refresh = `refresh-${++n}`;
@@ -87,7 +93,27 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
         return json(res, 200, calendar[at]);
       }
       if (req.method !== 'GET') return json(res, 405, { error: { message: 'read-only stand-in' } });
-      if (url.pathname === '/graph/me') return json(res, 200, { displayName: me.name, mail: me.address, userPrincipalName: me.address });
+      if (url.pathname === '/graph/me') return json(res, 200, { id: userId(who.user), displayName: me.name, mail: me.address, userPrincipalName: me.address });
+      if (/^\/graph\/me\/mailFolders\//.test(url.pathname) && state.noMailbox) return json(res, 404, { error: { code: 'MailboxNotEnabledForRESTAPI', message: 'The mailbox is either inactive, soft-deleted, or is hosted on-premise.' } });
+      if (url.pathname === '/graph/me/chats' || url.pathname.startsWith('/graph/chats/')) {
+        if (!who.teams) return json(res, 403, { error: { code: 'Forbidden', message: 'Missing scope permissions on the request. API requires one of Chat.ReadBasic, Chat.Read, Chat.ReadWrite.' } });
+        if (state.noTeams) return json(res, 403, { error: { code: 'Forbidden', message: 'Failed to get license information for the user. Ensure user has a valid Office365 license assigned to them.' } });
+        const mineChats = chats.filter((c) => c.members.includes(who.user));
+        const person = (m) => (typeof m === 'number' ? { id: userId(m), displayName: people[m].name } : { id: `ext-${m.name}`, displayName: m.name });
+        const out = (c, m) => ({ id: m.id, messageType: m.system ? 'systemEventMessage' : 'message', createdDateTime: m.at, deletedDateTime: null, from: m.bot ? { application: { displayName: m.bot } } : { user: person(m.from) }, body: { contentType: 'html', content: m.html }, mentions: (m.mentions || []).map((i, k) => ({ id: k, mentioned: { user: person(i) } })) });
+        if (url.pathname === '/graph/me/chats') {
+          if (url.searchParams.get('$expand') !== 'lastMessagePreview') return json(res, 400, { error: { message: 'this stand-in expects $expand=lastMessagePreview' } });
+          const last = (c) => c.messages[c.messages.length - 1];
+          const list = mineChats.filter((c) => c.messages.length).sort((a, b) => last(b).at.localeCompare(last(a).at)).slice(0, Number(url.searchParams.get('$top')) || 20);
+          return json(res, 200, { value: list.map((c) => ({ id: c.id, topic: c.topic, chatType: c.chatType, lastUpdatedDateTime: last(c).at, lastMessagePreview: { ...out(c, last(c)), isDeleted: false }, viewpoint: { lastMessageReadDateTime: c.readAt[who.user] || '0001-01-01T00:00:00Z' } })) });
+        }
+        const one = /^\/graph\/chats\/([^/]+)\/(messages|members)$/.exec(url.pathname);
+        const chat = one && mineChats.find((c) => c.id === decodeURIComponent(one[1]));
+        if (!chat) return json(res, 404, { error: { code: 'NotFound', message: 'chat not found' } });
+        if (one[2] === 'members') return json(res, 200, { value: chat.members.map((m) => { const p = person(m); return { userId: p.id, displayName: p.displayName }; }) });
+        const list = [...chat.messages].sort((a, b) => b.at.localeCompare(a.at)).slice(0, Number(url.searchParams.get('$top')) || 20);
+        return json(res, 200, { value: list.map((m) => out(chat, m)) });
+      }
       if (url.pathname === '/graph/me/mailFolders/inbox/messages' && url.searchParams.get('$search')) {
         // like Graph: a search comes without a filter or an order
         if (url.searchParams.get('$filter') || url.searchParams.get('$orderby')) return json(res, 400, { error: { message: 'The query parameter $search is not supported with $filter or $orderby.' } });
@@ -127,6 +153,20 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
         add: ({ from = 'Tom Baker', address: sender = 'tom@example.org', subject = 'Hello', text = 'Hi', headers = [], isRead = false, at = new Date().toISOString() }) => {
           inbox.push({ id: `msg-${++n}`, subject, from: { emailAddress: { name: from, address: sender } }, receivedDateTime: at, isRead, hasAttachments: false, body: { contentType: 'text', content: text }, internetMessageHeaders: headers });
         },
+        /**
+         * A Teams chat. members: user indexes (0 = the first person) or { name } for people of other organizations.
+         * @returns its id
+         */
+        addChat: ({ topic = null, type = 'oneOnOne', members = [0, { name: 'Tom Baker' }] } = {}) => { const id = `19:chat-${++n}@thread.v2`; chats.push({ id, topic, chatType: type, members, messages: [], readAt: {} }); return id; },
+        /** A message in a chat. from: a user index or { name }; bot: a connector's name instead; mentions: user indexes. */
+        say: (chatId, { from = { name: 'Tom Baker' }, text = 'Hi', html = '', bot = '', system = false, mentions = [], at = '' } = {}) => {
+          const chat = chats.find((c) => c.id === chatId);
+          if (!at) { lastSaid = Math.max(Date.now(), lastSaid + 1); at = new Date(lastSaid).toISOString(); } // each later than the one before, as in Teams
+          chat.messages.push({ id: `${Date.parse(at)}${++n}`, from, bot, system, mentions, at, html: html || `<p>${text}</p>` });
+          if (typeof from === 'number') chat.readAt[from] = at; // writing in a chat marks it read for the writer, as Teams does
+        },
+        /** The person has read a chat up to now. */
+        read: (chatId, user = 0) => { chats.find((c) => c.id === chatId).readAt[user] = new Date().toISOString(); },
         /** A calendar entry. start and end are Dates (or anything Date takes); with: [{ name, address }]. */
         addEvent: ({ subject = 'Meeting', start, end, organizer = { name: 'Tom Baker', address: 'tom@example.org' }, with: others = [], online = false, place = '', text = '', allDay = false, cancelled = false, showAs = 'busy', response = 'accepted', reminder = null, owner = 0, own = false }) => {
           const stamp = (d) => ({ dateTime: new Date(d).toISOString().replace('Z', '0000'), timeZone: 'UTC' });
@@ -152,6 +192,8 @@ module.exports = { fakeMicrosoft };
 // and a private calendar; entries added to either are written to <info file>.created as JSON lines.
 // Run by itself for a test copy: node test/fake-microsoft.js <client id> <info file> <feed file>
 // The info file gets the two addresses; every line added to the feed file arrives as a mail: From|Subject|Text|Header-Name: value
+// A Teams message: CHAT|chat name|From|Text   (a new name makes a one-to-one chat with that person; "group:Name" a group chat
+// called Name with Tom Baker and Mia Novak in it). NO-MAILBOX as a line makes the first person's inbox disappear.
 if (require.main === module) {
   const fs = require('fs');
   const [clientId, infoFile, feedFile] = process.argv.slice(2);
@@ -159,6 +201,7 @@ if (require.main === module) {
     fs.writeFileSync(infoFile, JSON.stringify({ loginUrl: ms.loginUrl, graphUrl: ms.graphUrl }));
     let taken = 0;
     let written = 0;
+    const chatIds = new Map();
     setInterval(() => {
       for (const entry of [...ms.created, ...ms.altered].slice(written)) fs.appendFileSync(`${infoFile}.created`, `${JSON.stringify(entry)}\n`);
       written = ms.created.length + ms.altered.length;
@@ -171,7 +214,12 @@ if (require.main === module) {
           const start = /^\d{4}-/.test(inMinutes || '') ? Date.parse(inMinutes) : Date.now() + Number(inMinutes || 10) * 60000; // a moment, or minutes from now
           if (/^me2?$/.test(who || '')) ms.addEvent({ subject: title, start, end: start + Number(length || 30) * 60000, own: true, owner: who === 'me2' ? 1 : 0, text: (notes || '').replace(/\\n/g, '\n') });
           else ms.addEvent({ subject: title, start, end: start + Number(length || 30) * 60000, organizer: { name: who || 'Tom Baker', address: 'tom@example.org' }, online: true, text: (notes || '').replace(/\\n/g, '\n') });
-        } else if (from && subject) ms.add({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers: headers.map((h) => ({ name: h.split(':')[0].trim(), value: h.split(':').slice(1).join(':').trim() })) });
+        } else if (from === 'CHAT') {
+          const [, name, who, said] = line.split('|');
+          if (!chatIds.has(name)) chatIds.set(name, /^group:/.test(name) ? ms.addChat({ topic: name.slice(6), type: 'group', members: [0, { name: 'Tom Baker' }, { name: 'Mia Novak' }] }) : ms.addChat({ members: [0, { name }] }));
+          ms.say(chatIds.get(name), { from: who === 'me' ? 0 : { name: who || name }, text: (said || '').replace(/\\n/g, '<br>') });
+        } else if (from === 'NO-MAILBOX') ms.state.noMailbox = true;
+        else if (from && subject) ms.add({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers: headers.map((h) => ({ name: h.split(':')[0].trim(), value: h.split(':').slice(1).join(':').trim() })) });
       }
       taken = lines.length;
     }, 500);

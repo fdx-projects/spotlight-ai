@@ -611,6 +611,10 @@ function classify(tool, args, ctx) {
       // Inboxes are only read. What they hold stays on this PC unless the model is somewhere else.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your mail', `The model server is not on this PC, so ${args.search ? `the mail found for "${String(args.search).slice(0, 60)}"` : 'your unread mail'} would leave it.`, 'Sends mail from your inboxes over the network');
       return out('allow', 'Mail', args.read ? `reading number ${args.read}` : args.search ? `search: ${String(args.search).slice(0, 60)}` : 'unread mail');
+    case 'check_teams':
+      // Teams chats are only read. What they hold stays on this PC unless the model is somewhere else.
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your Teams chats', 'The model server is not on this PC, so your Teams messages would leave it.', 'Sends chat messages over the network');
+      return out('allow', 'Teams', args.read ? `reading chat ${args.read}` : args.chat ? `chat: ${String(args.chat).slice(0, 60)}` : 'newest chats');
     case 'list_events':
       // The calendar is only read. It stays on this PC unless the model is somewhere else.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your calendar', 'The model server is not on this PC, so your calendar entries would leave it.', 'Sends calendar entries over the network');
@@ -639,6 +643,9 @@ function classify(tool, args, ctx) {
     case 'list_tasks':
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your task list', 'The model server is not on this PC, so your tasks (taken from your mail) would leave it.', 'Sends your task list over the network');
       return out('allow', 'Task list', '');
+    case 'plan_check_in':
+      // Only moves when the app's own card asks about a task, or stops it; the task itself stays on the list.
+      return out('allow', args.stop === true ? 'Stop check-ins for a task' : 'Plan a task check-in', `number ${args.id}${args.when ? ` · ${String(args.when).slice(0, 60)}` : args.in_hours ? ` · in ${args.in_hours} h` : args.in_minutes ? ` · in ${args.in_minutes} min` : ''}`);
     case 'complete_task':
       // Ticking a task off hides it from the list; it stays in the file for a month.
       return out('allow', 'Tick off a task', `number ${args.id}`);
