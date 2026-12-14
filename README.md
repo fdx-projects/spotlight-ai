@@ -111,7 +111,13 @@ a document into the bar also works: files that contain them appear under the nam
 **In text**, with the passage beside them.
 
 - **What is read:** Word, PDF, Excel, PowerPoint and OpenDocument text files, and plain text
-  (txt, md, csv), in the same folders as the file list. Scanned PDFs have no text to read.
+  (txt, md, csv), in the same folders as the file list.
+- **Scans too:** a scanned PDF holds pictures of pages, not text. Its first twelve pages are read with the
+  text recognition that is part of Windows, on this PC, so a scanned invoice or contract is found like any
+  other document. A photo of a document (png, jpg, tif, bmp) is read the same way when you ask about that
+  file; pictures are not gathered into the index, or every holiday photo would be read. Recognized text can
+  have small mistakes in letters and digits. Windows needs the recognition language installed
+  (Settings, Time and language, Language, a language's options); `ocr` set to `false` turns it off.
 - **How it matches:** accents and upper or lower case do not matter (`resume` finds `Résumé`),
   and a phrase in double quotes is matched exactly (if it is written nowhere, its words are
   looked for instead). Word, PDF, Excel and PowerPoint files rank above plain text files.
@@ -261,8 +267,11 @@ asks first, because it can cut your connection or a wireless keyboard.
 
 > Skip this song
 
-These act on whatever is playing, in any app or browser tab. The model is told only whether something
-is playing or paused, never the title.
+> What song is this?
+
+These act on whatever is playing, in any app or browser tab. Asked what is playing, the model gets the
+title, the artist and the app. A title comes from a player or a web page, so it is treated like any
+other outside text: saving a note or searching the web with it afterwards asks first.
 
 ### New mail as a card
 
@@ -291,7 +300,7 @@ Type into its box to ask about the mail:
   left out of screen sharing and recordings.
 - **Games:** while a game is running nothing is summarized; the cards appear when the game ends.
 - **After a restart:** unread mail from the last 12 hours still gets a card (the newest five per account).
-- **Ask the bar too:** "any new mail?" lists the unread mail of your inboxes, and "what does Ann want?" reads one.
+- **Ask the bar too:** "any new mail?" lists the unread mail of the last two weeks, and "what does Ann want?" reads one.
   Still read-only: a reply is a draft for you to copy.
 - **Older mail too:** "what did Ann write about the lease last month?" searches the inbox, read or unread, for
   mail with those words in its sender, subject or text. The mail service does the searching, so nothing is
@@ -382,7 +391,12 @@ an hour ahead), otherwise ten minutes. You can ask about it in the card, and ask
 - **Read-only unless you allow more:** the calendar is only read. Invitations cannot be accepted or declined,
   and nothing is added, changed or deleted until you allow it for an account (below).
 - **Games:** a meeting card needs no model, so it also appears while a game is running.
-- Other calendars (Google, a calendar file) are not read yet.
+- **Other calendars** (Google Calendar, iCloud and others): under `/mail`, "Calendar address", give the
+  calendar a name and paste its private iCal address (in Google Calendar: the calendar's settings, "Secret
+  address in iCal format"). No sign-in is needed. Its entries then show in cards, in your day's card and
+  when you ask, repeating ones included. Such a calendar can only be read: nothing can be added to it or
+  changed in it from here. Whoever has the address can read the calendar, so it is stored encrypted and
+  never written to the log.
 
 ### Pictures from the web
 
@@ -432,7 +446,7 @@ moved, renamed or deleted. Accounts you do not allow it for stay read-only, and 
 ### Your day on a card
 
 Once a day, from 08:00 on, a card lists what the day holds: today's calendar entries, the tasks that are
-overdue or due today or tomorrow, today's reminders, and the unread mail in your inboxes by sender and
+overdue or due today or tomorrow, today's reminders, and the unread mail of the last three days from people (newsletters and automatic notices are only counted) by sender and
 subject. `/today` shows it whenever you ask.
 
 - **No model:** the card is put together from the entries themselves, so nothing is summarized, left out
@@ -586,13 +600,15 @@ to the model.
 | `/reminders` | Reminders and timers that are waiting; Enter cancels one |
 | `/tasks` | What your mail asked you to do, soonest deadline first; Enter ticks one off, typed text adds one |
 | `/clipboard` | Text you copied recently; Enter copies it again |
-| `/mail` | Mail accounts to watch: add or remove one, and choose which new mail gets a card |
+| `/mail` | Mail accounts to watch and calendars to read: add or remove one, and choose what gets a card |
 | `/card` | Preview of the corner card with a made-up mail |
 | `/cards` | The cards of the last week; Enter shows one again |
 | `/today` | Your day on a card: calendar, tasks due, reminders, unread mail |
 | `/clear` | Start a new conversation |
 | `/engine` | What runs the model: install or update the built-in engine, choose its build, the models folder, or another server |
-| `/settings` | Web search service and key, start with Windows, another server's address and token |
+| `/settings` | Shortcuts, languages, voice, model, search, cards; the web search key; another server's address and token |
+| `/backup` | Save your settings, notes, reminders and tasks to a file |
+| `/restore` | Put a backup file in place of what is here; the app starts again |
 
 `/models` lists the models in your models folder and shows which is in use, which is in memory,
 and any whose own prompt format has no place for tools. `/get` and `/tune` are there when the
@@ -659,6 +675,8 @@ with the network cable unplugged.
   shows the search and waits for your approval. Web search can also be turned off (`keylessSearch`).
 - **Passwords, keys and sign-ins** are stored encrypted by Windows for your user account, are never
   shown again after you type them, and are never written to the log.
+- **A calendar read by its address** is fetched from its own server (Google, iCloud…) every few minutes, the way a
+  calendar app would. Nothing but that request goes there. Text recognition for scans runs in Windows on this PC.
 - **Mail and calendar are read-only.** The app asks Microsoft only for permission to read, and opens
   other inboxes in read-only mode. Nothing can be sent, moved, deleted or marked as read. The one exception is
   yours to switch on: adding, changing and deleting your own calendar entries, per account, each one shown to
@@ -873,7 +891,15 @@ The bar opens empty unless you reopen it within 20 seconds of closing it.
 
 ## Settings
 
-Tray icon → **Open settings and log folder** → `config.json`. Restart the app after editing.
+Type `/settings` in the bar: shortcuts (click a field and press the keys), your languages, voice, when the
+model unloads, what is indexed, and the mail, calendar and task cards. Changes take effect when you
+press Save. A few settings are only in the file: Tray icon → **Open settings and log folder** →
+`config.json`; restart the app after editing it.
+
+**Backup.** `/backup` saves your settings, notes, reminders and tasks to one file; `/restore` puts such a
+file in place of what is here and starts the app again (what was here is kept as `before-restore.json`
+in the settings folder). Passwords, keys, sign-ins and calendar addresses are never in a backup: they are
+encrypted for your Windows user and would not work elsewhere, so on another PC you enter them again.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -893,6 +919,8 @@ Tray icon → **Open settings and log folder** → `config.json`. Restart the ap
 | `workFolders` | `[]` | Extra folders for the file list, normally set with `/folders` |
 | `excludedFolders` | `[]` | Folders left out of the file list, normally set with `/folders` |
 | `indexQuickAccess` | `true` | Include the folders from File Explorer's Quick Access |
+| `ocr` | `true` | Read scanned PDFs and pictures of documents with Windows' own text recognition, on this PC |
+| `calendars` | `[]` | Calendars read by their private iCal address, set with `/mail`. The address is stored encrypted |
 | `contentSearch` | `true` | Index the text inside documents so they can be found by what they say; `false` deletes the index |
 | `voiceModel` | `onnx-community/whisper-large-v3-turbo` | Speech model, downloaded from Hugging Face on first use |
 | `voiceDevice` | `auto` | Where the speech model runs: `auto` (graphics card, else processor), `gpu` or `cpu` |
@@ -960,7 +988,8 @@ the words in it (lower case, accents left out), and add the file to the list at 
 - **Web pages** are fetched without your browser's login, so pages behind a sign-in cannot be read.
   Select the text and press Alt+S instead.
 - **Web pages the model reads:** pages found by a search, or whose address you typed, are read without asking. Any other address the model comes up with needs your approval first.
-- **Scanned PDFs** contain pictures of text. Use the screen feature for those.
+- **Scanned PDFs** contain pictures of text. They are read with Windows' text recognition; where that
+  gets a page wrong, the screen feature lets the model look at it instead.
 - **Antivirus:** the app uses small PowerShell helpers (to copy your selection, watch the clipboard
   counter and find the document in front) and contains a list of dangerous commands to block. Some
   antivirus products dislike one or the other.

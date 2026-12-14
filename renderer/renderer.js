@@ -260,18 +260,117 @@ function toggleSettings(force) {
   $('set-auto').checked = !!state.autostart;
   $('set-speed').checked = !!state.showSpeed;
   $('set-keep').checked = !!state.keepModelLoaded;
+  drawSettingsForm(state.form || []);
   $('set-msg').textContent = '';
   panel.hidden = false;
   (state.builtIn ? $('set-search') : state.hasApiKey ? $('set-url') : $('set-key')).focus();
 }
 
+// The rest of the settings: main.js sends the form (src/settings.js) with the current values, and checks what comes back.
+const CODE_KEYS = { Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Insert: 'Insert' };
+let settingReaders = []; // one per setting: () => [key, value]
+
+/** The keys of a key press as a shortcut ("Ctrl+Alt+K"), or '' while only Ctrl, Alt or Shift are down. */
+function keysOf(e) {
+  const code = e.code || '';
+  const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5) : /^F\d{1,2}$/.test(code) ? code : CODE_KEYS[code] || '';
+  if (!key) return '';
+  return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super', key].filter(Boolean).join('+');
+}
+
+function drawSettingsForm(groups) {
+  const box = $('set-more');
+  box.textContent = '';
+  settingReaders = [];
+  for (const group of groups) {
+    box.append(el('h3', '', group.group));
+    for (const item of group.items) {
+      if (item.kind === 'check') {
+        const row = el('label', 'row');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = !!item.value;
+        row.append(input, ` ${item.label}`);
+        box.append(row);
+        settingReaders.push(() => [item.key, input.checked]);
+      } else if (item.kind === 'languages') {
+        const main = document.createElement('select');
+        const boxes = el('div', 'langs');
+        const checks = item.languages.map((l) => {
+          const row = el('label', 'row');
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.checked = item.value.includes(l.code);
+          row.append(input, ` ${l.name}`);
+          boxes.append(row);
+          return [l, input];
+        });
+        const fillMain = (keep) => {
+          main.textContent = '';
+          for (const [l, input] of checks) if (input.checked) main.append(new Option(l.name, l.code));
+          if ([...main.options].some((o) => o.value === keep)) main.value = keep;
+        };
+        for (const [, input] of checks) input.addEventListener('change', () => fillMain(main.value));
+        fillMain(item.value[0]);
+        const first = el('label', 'side', 'Main language');
+        first.append(main);
+        box.append(el('label', '', item.label), boxes, first);
+        settingReaders.push(() => { const chosen = checks.filter(([, i]) => i.checked).map(([l]) => l.code); return [item.key, [main.value, ...chosen.filter((c) => c !== main.value)].filter(Boolean)]; });
+      } else {
+        const row = el('label', 'side', item.label);
+        let input;
+        if (item.kind === 'choice') {
+          input = document.createElement('select');
+          for (const [value, label] of item.choices) input.append(new Option(label, value));
+          input.value = item.value;
+        } else {
+          input = document.createElement('input');
+          input.type = 'text';
+          input.autocomplete = 'off';
+          input.spellcheck = false;
+          input.value = item.value;
+          if (item.kind !== 'shortcut') input.className = 'short';
+          if (item.kind === 'time') input.placeholder = '08:00';
+        }
+        if (item.kind === 'shortcut') {
+          // Click (or Enter) and press the keys; Backspace clears where the feature can go without a shortcut.
+          input.className = 'keys';
+          input.readOnly = true;
+          input.placeholder = item.optional ? 'None' : '';
+          input.title = `Click, then press the keys${item.optional ? '. Backspace: none' : ''}. Esc keeps what it was.`;
+          const stop = () => input.classList.remove('catching');
+          input.addEventListener('click', () => input.classList.add('catching'));
+          input.addEventListener('blur', stop);
+          input.addEventListener('keydown', (e) => {
+            if (!input.classList.contains('catching')) { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); input.classList.add('catching'); } return; }
+            if (e.key === 'Tab') return stop();
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === 'Escape') return stop();
+            if ((e.key === 'Backspace' || e.key === 'Delete') && item.optional) { input.value = ''; return stop(); }
+            const keys = keysOf(e);
+            if (keys) { input.value = keys; stop(); }
+          });
+        }
+        row.append(input);
+        box.append(row);
+        settingReaders.push(() => [item.key, input.value]);
+      }
+      if (item.help) box.append(el('p', 'help', item.help));
+    }
+  }
+}
+
 async function saveSettings() {
   $('set-save').disabled = true;
   $('set-msg').textContent = 'Checking connection…';
-  const next = await api.saveSettings({ baseUrl: $('set-url').value, apiKey: $('set-key').value, searchKey: $('set-search').value, searchService: $('set-service').value, autostart: $('set-auto').checked, showSpeed: $('set-speed').checked, keepModelLoaded: $('set-keep').checked });
+  const next = await api.saveSettings({ baseUrl: $('set-url').value, apiKey: $('set-key').value, searchKey: $('set-search').value, searchService: $('set-service').value, autostart: $('set-auto').checked, showSpeed: $('set-speed').checked, keepModelLoaded: $('set-keep').checked, values: Object.fromEntries(settingReaders.map((read) => read())) });
   $('set-save').disabled = false;
   applyState(next);
-  if (next.models.length || next.builtIn) {
+  if ((next.settingsErrors || []).length) {
+    drawSettingsForm(next.form || []); // what was accepted is shown as stored; the rest is back to what it was
+    $('set-msg').textContent = next.settingsErrors.join(' ');
+  } else if (next.models.length || next.builtIn) {
     toggleSettings(false);
   } else {
     $('set-msg').textContent = 'Saved, but the model server did not answer. Check the token and address.';
@@ -455,4 +554,5 @@ new ResizeObserver(() => {
   drawBackdrops();
 }).observe(root);
 api.getState().then(applyState);
+api.restoredNote().then((text) => { if (text) note('/restore', text); }); // the start that follows a restore says what came back
 prompt.focus();

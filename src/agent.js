@@ -318,14 +318,17 @@ class Agent {
       }
       const attached = [];
       if (images.length) attached.push(images.length === 1 ? `a picture of ${images[0].label}` : `${images.length} pictures`);
-      if (documents.length) attached.push(documents.length === 1 ? 'a document, whose text is in my previous message' : `${documents.length} documents, whose text is in my previous message`);
+      const files = documents.filter((d) => !d.ofPicture); // the rest is what text recognition read in an attached picture
+      const read = documents.length - files.length;
+      if (files.length) attached.push(files.length === 1 ? 'a document, whose text is in my previous message' : `${files.length} documents, whose text is in my previous message`);
+      if (read) attached.push(`the text recognized in ${read === 1 && images.length === 1 ? 'the picture' : 'the pictures'}, with the path of ${read === 1 ? 'the file' : 'each file'}, is in my previous message`);
       const said = attached.length ? `${userText}\n\n(Attached: ${attached.join(' and ')}.)` : userText;
       if (documents.length) {
         const text = documents.map((d) => d.text).join('\n\n==========\n\n');
         this.history.push({
           role: 'user',
           fromFiles: true,
-          content: `${documents.length === 1 ? 'This is the document' : `These are the ${documents.length} documents`} I attached to my next message.\n\n${text}`,
+          content: `${!files.length ? 'This is about what' : documents.length === 1 ? 'This is the document' : `These are the ${documents.length} files`} I attached to my next message.\n\n${text}`,
         });
         documents.forEach((d, i) => this.emit('step', { id: `attached_${Date.now().toString(36)}_${i}`, tool: 'read_document', title: 'Read document', detail: d.name, state: d.isError ? 'error' : 'done', output: d.isError ? d.text : '' }));
         // room for what was attached, so trimming does not cut it straight away

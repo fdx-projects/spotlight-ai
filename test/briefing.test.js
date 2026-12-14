@@ -59,7 +59,7 @@ test('the day\'s card is made of the facts: calendar, tasks due, today\'s remind
     '• 15:00  Call the bank',
     '',
     'Mail',
-    '2 unread:',
+    '2 unread from the last 3 days:',
     '• Ann Lee — Figures',
     '• Tom Baker — Lunch',
     'work@example.org could not be read: not connected right now',
@@ -77,10 +77,17 @@ test('the day\'s card leaves out what is not set up, and knows when it is empty'
   assert.strictEqual(quiet.empty, true); // nothing today: the card is not shown by itself
   assert.match(quiet.summary, /Nothing in the calendar today\./);
   assert.match(quiet.summary, /1 open task, none due today or tomorrow/);
-  assert.match(quiet.summary, /No unread mail\./);
+  assert.match(quiet.summary, /No unread mail from people in the last 3 days\./);
+  assert.match(quiet.text, /Open tasks:\n1\. Some day — no deadline/); // a question in the card can be answered: every open task is in what the model gets
   const many = briefing.card({ now: at(8, 0), boxes: [{ account: 'me@example.org', more: 3, mails: Array.from({ length: 7 }, (_, i) => ({ from: `Sender ${i}`, subject: `Subject ${i}`, date: at(7, i) })) }] });
-  assert.match(many.summary, /More than 7 unread:/);
+  assert.match(many.summary, /More than 7 unread from the last 3 days:/);
   assert.match(many.summary, /\(2 more\)/);
+  // newsletters and automatic notices are counted, not listed
+  const mixed = briefing.card({ now: at(8, 0), boxes: [{ account: 'me@example.org', mails: [{ from: 'Ann Lee', subject: 'Figures', date: at(7, 0) }, { from: 'Shop', subject: 'New order 67', date: at(7, 5), auto: 'an automatic sender' }, { from: 'Shop', subject: 'New order 66', date: at(7, 4), auto: 'an automatic sender' }] }] });
+  assert.match(mixed.summary, /1 unread from the last 3 days:\n• Ann Lee — Figures\n\(2 newsletter or automatic mails besides\)/);
+  assert.doesNotMatch(mixed.summary, /New order/);
+  const onlyAuto = briefing.card({ now: at(8, 0), boxes: [{ account: 'me@example.org', mails: [{ from: 'Shop', subject: 'New order 67', date: at(7, 5), auto: 'an automatic sender' }] }] });
+  assert.strictEqual(onlyAuto.empty, true);
 });
 
 test('past cards are kept for a week, newest first, without the message\'s text on disk', () => {

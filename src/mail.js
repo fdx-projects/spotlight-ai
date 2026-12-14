@@ -141,7 +141,8 @@ class MailWatch {
    * messages of each; reads without marking anything (the inbox is open read-only).
    * @returns {Promise<{ account: string, error?: string, mails: object[] }[]>}
    */
-  async unread(most = 8) {
+  async unread(most = 8, { days = 0 } = {}) {
+    const since = days > 0 ? Date.now() - days * 86400000 : 0; // the day's card only wants what is recent
     const accounts = new Map(this.accounts().map((a) => [a.id, a]));
     const out = [];
     for (const [id, run] of this.running) {
@@ -154,11 +155,11 @@ class MailWatch {
         const fresh = [];
         if (exists) {
           for await (const msg of client.fetch(`${Math.max(1, exists - 59)}:*`, { uid: true, flags: true, internalDate: true })) {
-            if (!(msg.flags && msg.flags.has('\\Seen'))) fresh.push({ uid: msg.uid, at: msg.internalDate });
+            if (!(msg.flags && msg.flags.has('\\Seen')) && (!since || !msg.internalDate || new Date(msg.internalDate).getTime() >= since)) fresh.push({ uid: msg.uid, at: msg.internalDate });
           }
         }
         fresh.sort((a, b) => b.uid - a.uid);
-        const mails = await this.readFor(client, fresh.slice(0, most));
+        const mails = await this.readFor(client, fresh.slice(0, most), account);
         out.push({ account: account.address, more: Math.max(0, fresh.length - mails.length), mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });
@@ -202,13 +203,14 @@ class MailWatch {
   }
 
   /** These messages as the model gets them: the first 24 kB of each, read without marking anything. */
-  async readFor(client, picks) {
+  async readFor(client, picks, account = {}) {
     const mails = [];
     for (const m of picks) {
       const one = await client.fetchOne(String(m.uid), { uid: true, source: { maxLength: 24000 } }, { uid: true });
       if (!one || !one.source) continue;
       const message = await readMessage(one.source);
-      mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text });
+      // `auto`: why this one would get no card of its own (a newsletter, an automatic sender), or ''
+      mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text, auto: whyNoCard(message, account, 'people') });
     }
     return mails;
   }

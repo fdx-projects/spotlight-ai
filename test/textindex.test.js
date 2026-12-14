@@ -277,3 +277,52 @@ test('Word and PDF documents rank above plain text files with the same words', a
   assert.deepStrictEqual(order.slice(2).sort(), ['.md', '.txt']);
   index.close();
 });
+
+test('text recognition: a scanned PDF and a picture are read when it is on, and only then', async () => {
+  const os = require('node:os');
+  const fsx = require('node:fs');
+  const pathx = require('node:path');
+  const doctextx = require('../src/doctext');
+  const dir = fsx.mkdtempSync(pathx.join(os.tmpdir(), 'spot-ocr-'));
+  const asked = [];
+  const read = async (file, o) => { asked.push([pathx.basename(file), o.languages.join(',')]); return 'INVOICE No. 2026-0417\n  Total   to pay: 236.25 EUR  '; };
+  try {
+    // a PDF with one empty page: no text of its own
+    const pdf = '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n';
+    fsx.writeFileSync(pathx.join(dir, 'scan.pdf'), pdf);
+    fsx.writeFileSync(pathx.join(dir, 'photo.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    fsx.writeFileSync(pathx.join(dir, 'notes.txt'), 'plain text stays plain text');
+    doctextx.configure({ ocr: false, languages: ['en', 'hr'], read });
+    assert.strictEqual(await doctextx.extract(pathx.join(dir, 'scan.pdf')), '');
+    assert.strictEqual(await doctextx.extract(pathx.join(dir, 'photo.jpg')), '');
+    assert.strictEqual(doctextx.readable('C:\\x\\photo.jpg'), false);
+    assert.deepStrictEqual(asked, []);
+    doctextx.configure({ ocr: true });
+    assert.strictEqual(await doctextx.extract(pathx.join(dir, 'scan.pdf')), 'INVOICE No. 2026-0417\nTotal to pay: 236.25 EUR');
+    assert.strictEqual(await doctextx.extract(pathx.join(dir, 'photo.jpg')), 'INVOICE No. 2026-0417\nTotal to pay: 236.25 EUR');
+    assert.strictEqual(await doctextx.extract(pathx.join(dir, 'notes.txt')), 'plain text stays plain text');
+    assert.deepStrictEqual(asked, [['scan.pdf', 'en,hr'], ['photo.jpg', 'en,hr']]); // never for a file that has text
+    assert.deepStrictEqual([doctextx.readable('C:\\x\\photo.JPG'), doctextx.readable('C:\\x\\a.pdf'), doctextx.readable('C:\\x\\a.exe')], [true, true, false]);
+    assert.ok(!doctextx.TYPES.has('jpg')); // pictures are read when asked for, not gathered into the text index
+  } finally {
+    doctextx.configure({ ocr: false, languages: ['en'], read: require('../src/ocr').read });
+    fsx.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('text recognition: language order, tidying, and Windows reading a drawn invoice', async (t) => {
+  const pathx = require('node:path');
+  const ocr = require('../src/ocr');
+  assert.deepStrictEqual(ocr.order(['en', 'hr', 'DE', 'x1']), ['hr', 'de', 'en']); // a language with letters of its own first
+  assert.strictEqual(ocr.tidy('  Total:   12,50  \n . \n~\nab\n'), 'Total: 12,50\nab');
+  await assert.rejects(ocr.read('\\\\server\\share\\scan.png'), /only files on this PC/);
+  await assert.rejects(ocr.read('scan.png'), /only files on this PC/);
+  if (process.platform !== 'win32') return t.skip('needs Windows');
+  let text;
+  try { text = await ocr.read(pathx.join(__dirname, 'fixtures', 'invoice.png'), { languages: ['en'] }); } catch (err) {
+    if (/no text recognition language|needs Windows/.test(err.message)) return t.skip(err.message);
+    throw err;
+  }
+  assert.match(text, /INVOICE No\. 2026-0417/);
+  assert.match(text, /236\.25 EUR/);
+});

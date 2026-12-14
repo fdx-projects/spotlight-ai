@@ -18,11 +18,16 @@ function useLanguages(codes) {
   const key = Array.isArray(codes) ? codes.join(',') : '';
   if (key && key !== spoken) { spoken = key; lang.use(codes); }
 }
+/** So does whether scans and pictures are read by recognition. */
+function useReading(message) {
+  if (typeof message.ocr === 'boolean' || Array.isArray(message.languages)) doctext.configure({ ocr: typeof message.ocr === 'boolean' ? message.ocr : undefined, languages: message.languages });
+}
 
 const READ_CHARS = 12000;
 
 async function read(message) {
   try {
+    useReading(message);
     const text = await doctext.extract(message.path);
     const found = message.find ? textindex.passages(text, message.find) : [];
     process.send({ type: 'text', id: message.id, chars: text.length, passages: found, text: found.length ? '' : text.slice(0, message.find ? 3000 : READ_CHARS) });
@@ -60,6 +65,7 @@ process.on('message', (message) => {
   if (!message) return;
   try {
     useLanguages(message.languages);
+    useReading(message);
     if (message.type === 'open') {
       index = textindex.open(message.db);
       process.send({ type: 'ready', ...index.count() });

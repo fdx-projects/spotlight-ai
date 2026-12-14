@@ -300,11 +300,19 @@ function splitArgs(text) {
  * The options llama-server is started with for one model (address and port are added when it starts).
  * model: { id, path, mmproj }; settings: as modelSettings returns them.
  */
+const CACHE_RAM_MB = 1024;
+const CHECKPOINTS = 4;
+
 function engineArgs(model, settings, { idleSeconds = 0 } = {}) {
   const s = modelSettings(settings);
   const args = ['-m', model.path];
   if (model.mmproj) args.push('--mmproj', model.mmproj); // the part that lets the model see pictures
   args.push('--alias', model.id, '--jinja', '-np', '1', '--no-webui');
+  // The engine keeps earlier prompts in ordinary memory so it need not read them again: up to 8 GB and 32 checkpoints of
+  // 50 MB by default. With the bar, the cards and the toolbar taking turns that grew by about 420 MB a question and never
+  // came back (the user saw "Electron" climb from 900 to 1,500 MB). 1 GB and 4 checkpoints hold the bar's conversation
+  // and one other prompt: memory stays level, and the next question still starts in 0.4 s instead of 2 s.
+  args.push('--cache-ram', String(CACHE_RAM_MB), '--ctx-checkpoints', String(CHECKPOINTS));
   if (s.context > 0) args.push('-c', String(s.context));
   if (s.gpuLayers === 'auto') args.push('--fit', 'on');
   else args.push('--fit', 'off', '-ngl', String(s.gpuLayers));

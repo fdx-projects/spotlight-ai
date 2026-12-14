@@ -12,7 +12,7 @@ const { DatabaseSync } = require('node:sqlite');
 const doctext = require('./doctext');
 const lang = require('./lang');
 
-const VERSION = 3; // raising it rebuilds the index from scratch on the next start
+const VERSION = 4; // raising it rebuilds the index from scratch on the next start
 const MAX_WORDS = 8;
 const foldChar = (c) => { const f = c.toLowerCase().normalize('NFD')[0] || c; return f === 'đ' ? 'd' : f; };
 

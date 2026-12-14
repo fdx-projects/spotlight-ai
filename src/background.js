@@ -88,8 +88,10 @@ async function plainChat(server, messages, { maxTokens = 400, onText, signal, fo
 const summaryMessages = (item) => [{ role: 'system', content: SUMMARY_PROMPT }, { role: 'user', content: material(item) }];
 
 /** The conversation for a follow-up question: the message, the summary shown, what was asked and answered so far. */
-function followMessages(item, thread, question) {
-  const messages = [{ role: 'system', content: FOLLOW_PROMPT }, { role: 'user', content: `This is the message I received.\n\n${material(item, 12000)}` }, { role: 'assistant', content: item.summary || 'I have read it.' }];
+function followMessages(item, thread, question, added = []) {
+  // added: the tasks this message put on the user's list. Without them the model answered "I cannot add tasks to your list" about a task the app had added.
+  const list = added.length ? `\nThe app (not you) has put ${added.length === 1 ? 'this task' : 'these tasks'} from the message on the user's task list: ${added.map((t) => `"${String(t).slice(0, 200)}"`).join('; ')}. When the user speaks of a task, they mean ${added.length === 1 ? 'this one' : 'these'}. You cannot change the list in this answer: when they say a change did not happen, say so plainly and tell them /tasks in the bar shows the list.` : '';
+  const messages = [{ role: 'system', content: FOLLOW_PROMPT + list }, { role: 'user', content: `This is the message I received.\n\n${material(item, 12000)}` }, { role: 'assistant', content: item.summary || 'I have read it.' }];
   for (const turn of thread) if (turn.a) messages.push({ role: 'user', content: turn.q }, { role: 'assistant', content: turn.a });
   messages.push({ role: 'user', content: question });
   return messages;

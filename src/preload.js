@@ -25,6 +25,7 @@ const EVENTS = ['shown', 'clear', 'attach', 'links', 'pictures', 'hiding', 'hidd
 
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('get-state'),
+  restoredNote: () => ipcRenderer.invoke('restored-note'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
   command: (name, arg) => ipcRenderer.invoke('command', name, arg),
   mail: (action, data) => ipcRenderer.invoke('mail', action, data),

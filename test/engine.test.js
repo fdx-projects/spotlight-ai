@@ -71,11 +71,11 @@ test('engine: settings are made safe and become the right options', () => {
   assert.strictEqual(engine.suggestContext(5 * GB, 0), 16384); // no card known
   const model = { id: 'Example-9B-Q4_K_M', path: 'D:\\models\\Example-9B-Q4_K_M.gguf', mmproj: 'D:\\models\\mmproj-Example-9B-F16.gguf' };
   assert.deepStrictEqual(engine.engineArgs(model, {}, { idleSeconds: 3600 }), [
-    '-m', model.path, '--mmproj', model.mmproj, '--alias', model.id, '--jinja', '-np', '1', '--no-webui', '-c', '16384', '--fit', 'on', '--sleep-idle-seconds', '3600',
+    '-m', model.path, '--mmproj', model.mmproj, '--alias', model.id, '--jinja', '-np', '1', '--no-webui', '--cache-ram', '1024', '--ctx-checkpoints', '4', '-c', '16384', '--fit', 'on', '--sleep-idle-seconds', '3600',
   ]);
   const tuned = engine.engineArgs({ ...model, mmproj: '' }, { context: 0, gpuLayers: 20, threads: 8, flashAttention: 'on', cacheType: 'q8_0', keepInMemory: true, thinking: false, extra: '--top-k 20 --grammar-file "C:\\my files\\g.txt"' });
   assert.deepStrictEqual(tuned, [
-    '-m', model.path, '--alias', model.id, '--jinja', '-np', '1', '--no-webui', '--fit', 'off', '-ngl', '20', '-t', '8', '-fa', 'on', '-ctk', 'q8_0', '-ctv', 'q8_0', '--mlock',
+    '-m', model.path, '--alias', model.id, '--jinja', '-np', '1', '--no-webui', '--cache-ram', '1024', '--ctx-checkpoints', '4', '--fit', 'off', '-ngl', '20', '-t', '8', '-fa', 'on', '-ctk', 'q8_0', '-ctv', 'q8_0', '--mlock',
     '--reasoning-budget', '0', '--top-k', '20', '--grammar-file', 'C:\\my files\\g.txt',
   ]);
   assert.ok(!tuned.includes('--mmproj') && !tuned.includes('-c'));

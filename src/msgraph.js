@@ -255,19 +255,20 @@ class GraphWatch {
   }
 
   /** The unread mail of every Microsoft inbox, newest first, for the model's check_mail tool. */
-  async unread(most = 8) {
+  async unread(most = 8, { days = 0 } = {}) {
+    const since = days > 0 ? new Date(Date.now() - days * 86400000).toISOString().replace(/\.\d+Z$/, 'Z') : '2000-01-01T00:00:00Z';
     const out = [];
     for (const account of this.accounts()) {
       try {
         const query = new URLSearchParams({
           // Graph wants the field that orders the list in the filter too, and first
-          $filter: 'receivedDateTime ge 2000-01-01T00:00:00Z and isRead eq false',
+          $filter: `receivedDateTime ge ${since} and isRead eq false`,
           $orderby: 'receivedDateTime desc',
           $top: String(most),
           $select: 'id,subject,from,receivedDateTime,isRead,body',
         });
         const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' });
-        const mails = (page.value || []).map(forModel);
+        const mails = (page.value || []).map((m) => ({ ...forModel(m), auto: this.whyNoCard ? this.whyNoCard(readGraphMessage(m), account, 'people') : '' }));
         out.push({ account: account.address, more: page['@odata.nextLink'] ? 1 : 0, mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });

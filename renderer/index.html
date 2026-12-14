@@ -52,6 +52,7 @@
           <label class="row"><input id="set-auto" type="checkbox"> Start with Windows</label>
           <label class="row"><input id="set-keep" type="checkbox"> Keep the model loaded (makes way for games)</label>
           <label class="row"><input id="set-speed" type="checkbox"> Show the speed under each answer (tokens per second)</label>
+          <div id="set-more"></div>
           <div class="actions">
             <span id="set-msg" class="help"></span>
             <button id="set-save" class="btn primary">Save</button>
@@ -63,6 +64,7 @@
           <div class="seg" role="tablist" aria-label="Kind of account">
             <button id="mail-kind-imap" class="seg-btn" role="tab" aria-selected="true">IMAP</button>
             <button id="mail-kind-ms" class="seg-btn" role="tab" aria-selected="false">Microsoft</button>
+            <button id="mail-kind-cal" class="seg-btn" role="tab" aria-selected="false">Calendar address</button>
           </div>
           <div id="mail-imap" class="mail-form">
             <div class="mail-fields">
@@ -86,6 +88,17 @@
             <button id="mail-client-change" class="link">Use my own application ID</button>
             <button id="mail-client-reset" class="link" hidden>Using your own application ID · go back to the built-in one</button>
           </div>
+          <div id="mail-calendar" class="mail-form" hidden>
+            <div class="mail-fields">
+              <label>Name
+                <input id="cal-name" type="text" autocomplete="off" spellcheck="false" maxlength="24" placeholder="family">
+              </label>
+              <label>Private address (iCal)
+                <input id="cal-address" type="password" autocomplete="off" placeholder="https://… or webcal://…">
+              </label>
+            </div>
+            <p class="help">For Google Calendar, iCloud and others. In Google Calendar: the calendar's settings, "Secret address in iCal format". Whoever has this address can read the calendar, so it is stored encrypted on this PC. Such a calendar can only be read.</p>
+          </div>
           <label>Show a card for
             <select id="mail-mode">
               <option value="people">Mail from people (no newsletters)</option>
@@ -99,6 +112,7 @@
             <button id="mail-close" class="btn">Close</button>
             <button id="mail-add" class="btn primary">Add account</button>
             <button id="mail-ms" class="btn primary" hidden>Sign in with Microsoft</button>
+            <button id="cal-add" class="btn primary" hidden>Add calendar</button>
           </div>
         </section>
 

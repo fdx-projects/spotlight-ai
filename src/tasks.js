@@ -30,6 +30,7 @@ const TASKS_PROMPT = [
   'The user is the person the message was received at ("Received at"). "To" and "Cc" show their name and who else got it.',
   'Answer with JSON only, in this shape: {"written_by":"person","tasks":[{"quote":"...","task":"...","due":"..."}]}',
   'written_by: decide this first. "automatic" for anything a system sent: newsletters and advertising, notifications from shops, services and tools, account, storage and security notices, sign-in codes, calendar invitations, reminders. An automatic message never has tasks, whatever it tells its reader to do: answer {"written_by":"automatic","tasks":[]}. "person" when someone wrote it to the user, which includes a bill or invoice sent to them and a customer writing in.',
+  'One exception, "seller": a stranger who introduces their own company and its products to win the user as a customer, and asks for a meeting or a call. Answer {"written_by":"seller","tasks":[]}.',
   'quote: the first words of the sentence that asks, copied exactly from the message.',
   'task: one short instruction that makes sense on its own and names the people in it as the message spells them. Leave the deadline out of it.',
   'due: the deadline in the message\'s own words, or "" when it gives none. Never work out a date yourself.',
@@ -50,7 +51,7 @@ const TASKS_FORMAT = {
     schema: {
       type: 'object',
       properties: {
-        written_by: { type: 'string', enum: ['person', 'automatic'] },
+        written_by: { type: 'string', enum: ['person', 'automatic', 'seller'] },
         tasks: { type: 'array', maxItems: MOST_PER_MESSAGE, items: { type: 'object', properties: { quote: { type: 'string' }, task: { type: 'string' }, due: { type: 'string' } }, required: ['quote', 'task', 'due'] } },
       },
       required: ['written_by', 'tasks'],
@@ -161,7 +162,7 @@ function parseTasks(answer, item = null, onDrop = null) {
   }
   const list = Array.isArray(data) ? data : data && Array.isArray(data.tasks) ? data.tasks : [];
   // the general rules have the model say who wrote the message: what a system sent asks nothing, whatever it lists
-  if (data && !Array.isArray(data) && data.written_by === 'automatic') { for (const entry of list) if (entry && typeof entry === 'object' && onDrop) onDrop('an automatic message', entry); return []; }
+  if (data && !Array.isArray(data) && (data.written_by === 'automatic' || data.written_by === 'seller')) { for (const entry of list) if (entry && typeof entry === 'object' && onDrop) onDrop(data.written_by === 'seller' ? 'a stranger selling something' : 'an automatic message', entry); return []; }
   const clean = (value, most) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, most);
   const seen = new Set();
   const out = [];
@@ -300,12 +301,13 @@ function checkInCard(list, now = new Date()) {
 
 const CHECKIN_PROMPT = [
   'You keep the user\'s task list. The user typed something into a card that shows the tasks below. Work out what it means for each task, and reply.',
-  'Answer with JSON only, in this shape: {"tasks":[{"task":"...","id":1,"done":false,"again":"","time":"","hours":0,"minutes":0,"note":""}],"rest":{"again":"","time":"","hours":0,"minutes":0},"reply":"..."}',
+  'Answer with JSON only, in this shape: {"tasks":[{"task":"...","id":1,"done":false,"remove":false,"again":"","time":"","hours":0,"minutes":0,"note":""}],"rest":{"again":"","time":"","hours":0,"minutes":0},"reply":"..."}',
   'tasks: one entry for every task the answer says something about. task: the first words of that task, copied from the list; id: the number in front of it in the list. Take care to put each thing the user says on the task it is about.',
   'When the answer covers all of them ("all done", "nothing yet"), give an entry for each. Leave out tasks the answer does not touch.',
   'rest: when the user gives one moment for everything else or in general ("check on me in 5 minutes", "ask me again tomorrow", "I will do the others tonight, ask at 20:00"), put it here with the same four fields; otherwise leave them empty and 0.',
   'A question or a request (to list, explain, summarize or draft something) reports nothing: answer with no entries, an empty rest and an empty reply. Asking for a draft does not mean the task is done.',
   'done: true only when the user says that task is finished or no longer needed.',
+  'remove: true only when the user wants that task off the list: they say to remove or delete it, that it is not a task for them, or that it should not have been added. This is a change to the list, not a question, so it gets an entry. A removed task is not done.',
   'again: when the user wants to be asked or reminded again on a certain day, that day in their own words ("tomorrow", "Thursday", "20 January"), otherwise "". time: a clock time for it as HH:MM ("at 9" is 09:00, "at 14" is 14:00), otherwise "". hours: for "in three hours" or "later today" a number of hours, otherwise 0. minutes: for "in 5 minutes" that number, otherwise 0. Never work out a date yourself.',
   'note: a short fact from the answer worth knowing at the next check-in ("waiting for Tom\'s reply"), otherwise "".',
   'reply: one or two short, friendly sentences to the user in the language of their answer, saying only what the entries say. When they ask a question instead, answer it from what you know about the tasks.',
@@ -319,7 +321,7 @@ const CHECKIN_FORMAT = {
     schema: {
       type: 'object',
       properties: {
-        tasks: { type: 'array', maxItems: MOST_PER_CARD, items: { type: 'object', properties: { task: { type: 'string' }, id: { type: 'integer' }, done: { type: 'boolean' }, again: { type: 'string' }, time: { type: 'string' }, hours: { type: 'number' }, minutes: { type: 'number' }, note: { type: 'string' } }, required: ['task', 'id', 'done', 'again', 'time', 'hours', 'minutes', 'note'] } },
+        tasks: { type: 'array', maxItems: MOST_PER_CARD, items: { type: 'object', properties: { task: { type: 'string' }, id: { type: 'integer' }, done: { type: 'boolean' }, remove: { type: 'boolean' }, again: { type: 'string' }, time: { type: 'string' }, hours: { type: 'number' }, minutes: { type: 'number' }, note: { type: 'string' } }, required: ['task', 'id', 'done', 'remove', 'again', 'time', 'hours', 'minutes', 'note'] } },
         rest: { type: 'object', properties: { again: { type: 'string' }, time: { type: 'string' }, hours: { type: 'number' }, minutes: { type: 'number' } }, required: ['again', 'time', 'hours', 'minutes'] },
         reply: { type: 'string' },
       },
@@ -362,13 +364,13 @@ function parseCheckIn(answer, ids) {
     const id = Number(ids[place - 1]);
     if (seen.has(id)) continue;
     seen.add(id);
-    updates.push({ id, done: entry.done === true, again: String(entry.again || '').slice(0, 60), time: String(entry.time || '').slice(0, 10), hours: Number(entry.hours) || 0, minutes: Number(entry.minutes) || 0, note: String(entry.note || '').replace(/\s+/g, ' ').trim().slice(0, 150) });
+    updates.push({ id, done: entry.done === true, remove: entry.remove === true, again: String(entry.again || '').slice(0, 60), time: String(entry.time || '').slice(0, 10), hours: Number(entry.hours) || 0, minutes: Number(entry.minutes) || 0, note: String(entry.note || '').replace(/\s+/g, ' ').trim().slice(0, 150) });
   }
   const moment = (o) => ({ again: String((o && o.again) || '').slice(0, 60), time: String((o && o.time) || '').slice(0, 10), hours: Number(o && o.hours) || 0, minutes: Number(o && o.minutes) || 0 });
   const given = (o) => !!(o.again || o.time || o.hours > 0 || o.minutes > 0);
   const rest = given(moment(data.rest)) ? moment(data.rest) : null;
-  // says: does the answer report anything (something done, or a moment to ask again)? A note alone does not count.
-  return { reply: String(data.reply || '').trim().slice(0, 600), updates, rest, says: !!rest || updates.some((u) => u.done || given(u)) };
+  // says: does the answer report anything (something done or to remove, or a moment to ask again)? A note alone does not count.
+  return { reply: String(data.reply || '').trim().slice(0, 600), updates, rest, says: !!rest || updates.some((u) => u.done || u.remove || given(u)) };
 }
 
 /**
@@ -388,6 +390,7 @@ function applyCheckIn(tasks, ids, parsed, now = new Date(), said = '') {
     const task = tasks.get(u.id);
     if (!task || task.done) continue;
     touched.add(u.id);
+    if (u.remove) { tasks.remove(u.id); lines.push(`Removed from the list: ${task.text}`); continue; }
     if (u.done) { tasks.finish(u.id); lines.push(`Ticked off: ${task.text}`); continue; }
     // a day the model left in the note only ("will check tomorrow") still counts as the moment
     const when = moment(u) || (u.note ? whenAgain({ again: u.note }, now) : null) || general;
@@ -491,6 +494,16 @@ class Tasks {
     }
     if (!task) return null;
     task.done = new Date().toISOString();
+    this.save();
+    return task;
+  }
+
+  /** Take one off the list altogether (it was never a task for the user). @returns the task, or null */
+  remove(id) {
+    const task = this.get(id);
+    if (!task) return null;
+    this.items = this.items.filter((t) => t !== task);
+    this.log(`task ${task.id} removed: ${task.text}`);
     this.save();
     return task;
   }

@@ -17,55 +17,100 @@ function say(text) {
 function showKind(kind) {
   mailKind = kind;
   const ms = kind === 'microsoft';
-  $('mail-kind-imap').setAttribute('aria-selected', String(!ms));
+  const cal = kind === 'calendar';
+  $('mail-kind-imap').setAttribute('aria-selected', String(!ms && !cal));
   $('mail-kind-ms').setAttribute('aria-selected', String(ms));
-  $('mail-imap').hidden = ms;
+  $('mail-kind-cal').setAttribute('aria-selected', String(cal));
+  $('mail-imap').hidden = ms || cal;
   $('mail-microsoft').hidden = !ms;
-  $('mail-add').hidden = ms;
+  $('mail-calendar').hidden = !cal;
+  $('mail-add').hidden = ms || cal;
   $('mail-ms').hidden = !ms;
+  $('cal-add').hidden = !cal;
+}
+
+/** One setting under an account: its name on the left, the controls on the right. */
+function mailOpt(name, ...controls) {
+  const label = el('label', 'mail-opt');
+  const box = el('span', 'mail-opt-controls');
+  box.append(...controls);
+  label.append(el('span', 'mail-opt-name', name), box);
+  return label;
+}
+
+/** An account's row: address and status with Remove beside them, its settings underneath. */
+function mailRow(who, id, opts) {
+  const row = el('div', 'mail-row');
+  const head = el('div', 'mail-head');
+  const remove = el('button', 'btn', 'Remove');
+  remove.addEventListener('click', async () => { drawMail(await api.mail('remove', { id })); });
+  head.append(who, remove);
+  row.append(head);
+  if (opts.length) { const box = el('div', 'mail-opts'); box.append(...opts); row.append(box); }
+  return row;
+}
+
+/** Which of a calendar's entries get a card before they start. */
+function calendarPick(id, mode) {
+  const pick = el('select');
+  for (const [value, name] of [['meetings', 'Meetings only'], ['all', 'Every entry'], ['off', 'None']]) { const o = el('option', '', name); o.value = value; pick.append(o); }
+  pick.value = mode;
+  pick.title = 'Meetings: entries with other people in them, or online';
+  pick.addEventListener('change', async () => { drawMail(await api.mail('calendar', { id, mode: pick.value })); });
+  return mailOpt('Calendar cards', pick);
+}
+
+async function addCalendar() {
+  const name = $('cal-name').value.trim();
+  const address = $('cal-address').value.trim();
+  if (!name || !address) { say('Fill in a name and the calendar\'s address.'); return; }
+  $('cal-add').disabled = true;
+  say('Reading the calendar…');
+  const info = await api.mail('calendar-add', { name, address });
+  $('cal-add').disabled = false;
+  $('cal-address').value = ''; // never kept in the page
+  if (info.ok) $('cal-name').value = '';
+  say('');
+  drawMail(info);
 }
 
 function drawMail(info) {
   const list = $('mail-list');
   list.textContent = '';
-  if (!info.accounts.length) list.append(el('p', 'help', 'No account yet. Add one below: new mail then shows as a card at the top right, with a summary.'));
+  if (!info.accounts.length && !(info.calendars || []).length) list.append(el('p', 'help', 'No account yet. Add one below: new mail then shows as a card at the top right, with a summary.'));
   for (const a of info.accounts) {
-    const row = el('div', 'mail-row');
     const text = el('div', 'mail-who');
+    const opts = [];
     text.append(el('span', 'mail-address', a.address), el('span', `mail-status ${a.status === 'connected' ? 'ok' : a.status === 'connecting' ? '' : 'bad'}`, `${STATUS[a.status] || a.status} · ${a.host}`));
     if (a.error) text.append(el('span', 'mail-error', a.error));
     if (a.calendar) { // a Microsoft account: which of its calendar entries get a card before they start
-      const label = el('label', 'mail-cal', 'Calendar cards');
-      const pick = el('select');
-      for (const [value, name] of [['meetings', 'Meetings only'], ['all', 'Every entry'], ['off', 'None']]) { const o = el('option', '', name); o.value = value; pick.append(o); }
-      pick.value = a.calendar;
-      pick.title = 'Meetings: entries with other people in them, or online';
-      pick.addEventListener('change', async () => { drawMail(await api.mail('calendar', { id: a.id, mode: pick.value })); });
-      label.append(pick);
-      text.append(label);
+      opts.push(calendarPick(a.id, a.calendar));
       // what the calendar is called ("put it in my work calendar"), and whether entries may be added to it
-      const named = el('label', 'mail-cal', 'Calendar name');
       const name = el('input');
+      name.type = 'text';
       name.value = a.label;
       name.maxLength = 24;
       name.spellcheck = false;
       name.title = 'How you call this calendar when asking: work, private, family…';
       name.addEventListener('change', async () => { drawMail(await api.mail('label', { id: a.id, label: name.value })); });
       name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); name.blur(); } });
-      named.append(name);
-      if (a.write) named.append(el('span', 'mail-status ok', 'entries can be added and changed'));
+      let extra;
+      if (a.write) extra = el('span', 'mail-status ok', 'can add and change entries');
       else {
         const allow = el('button', 'btn', 'Allow adding entries'); // covers changing and deleting too
         allow.title = 'Opens Microsoft\'s sign-in page once more, to also allow adding, changing and deleting entries in this calendar';
         allow.addEventListener('click', async (e) => { e.preventDefault(); allow.disabled = true; say('Your browser is opening Microsoft\'s sign-in page. Finish there, then come back.'); const info = await api.mail('calendar-write', { id: a.id }); say(''); drawMail(info); });
-        named.append(allow);
+        extra = allow;
       }
-      text.append(named);
+      opts.push(mailOpt('Calendar name', name, extra));
     }
-    const remove = el('button', 'btn', 'Remove');
-    remove.addEventListener('click', async () => { drawMail(await api.mail('remove', { id: a.id })); });
-    row.append(text, remove);
-    list.append(row);
+    list.append(mailRow(text, a.id, opts));
+  }
+  for (const c of info.calendars || []) { // calendars read by their address
+    const text = el('div', 'mail-who');
+    text.append(el('span', 'mail-address', c.name), el('span', `mail-status ${c.read ? 'ok' : c.error ? 'bad' : ''}`, `${c.read ? 'read' : c.error ? 'not read' : c.calendar === 'off' ? 'off' : 'reading…'} · calendar by address, read-only`));
+    if (c.error) text.append(el('span', 'mail-error', c.error));
+    list.append(mailRow(text, c.id, [calendarPick(c.id, c.calendar)]));
   }
   $('mail-mode').value = info.mode;
   $('mail-client-label').hidden = !changingId; // the app has its own ID; the field is only for putting another in its place
@@ -85,7 +130,8 @@ async function toggleMail(force) {
   $('mail-pass').value = '';
   showKind(mailKind);
   panel.hidden = false;
-  (mailKind === 'microsoft' ? $('mail-ms') : $('mail-address')).focus();
+  $('cal-address').value = '';
+  (mailKind === 'microsoft' ? $('mail-ms') : mailKind === 'calendar' ? $('cal-name') : $('mail-address')).focus();
   drawMail(await api.mail('list'));
 }
 
@@ -123,6 +169,9 @@ $('mail-client-change').addEventListener('click', () => {
 });
 $('mail-kind-imap').addEventListener('click', () => { showKind('imap'); say(''); $('mail-address').focus(); });
 $('mail-kind-ms').addEventListener('click', () => { showKind('microsoft'); say(''); $('mail-ms').focus(); });
+$('mail-kind-cal').addEventListener('click', () => { showKind('calendar'); say(''); $('cal-name').focus(); });
+$('cal-add').addEventListener('click', addCalendar);
+for (const id of ['cal-name', 'cal-address']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addCalendar(); } });
 $('mail-client-reset').addEventListener('click', async () => { drawMail(await api.mail('client-reset')); });
 $('mail-client').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); signInMicrosoft(); } });
 $('mail-add').addEventListener('click', addMail);

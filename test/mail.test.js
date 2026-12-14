@@ -153,6 +153,8 @@ test('the unread mail of an inbox is listed for the model, newest first, without
     assert.strictEqual(box.account, 'me@example.org');
     assert.deepStrictEqual(box.mails.map((x) => `${x.from}: ${x.subject}`), ['Tom Baker: Lunch', 'Ann Lee: Figures by Friday']);
     assert.match(box.mails[1].text, /Please send the totals/);
+    assert.strictEqual(box.mails[1].auto, ''); // from a person
+    assert.strictEqual((await watch.unread(8, { days: 1 }))[0].mails.length, 2); // both came within the last day
     assert.strictEqual((await watch.unread(1))[0].more, 1); // one more than was asked for
     assert.deepStrictEqual(server.writes, []); // nothing was marked, moved or deleted
   } finally {

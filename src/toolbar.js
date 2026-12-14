@@ -75,6 +75,9 @@ function translatePrompt(target, other) {
   ].join(' ');
 }
 
+/** Did the model hand the text back as it was? Spaces, line breaks and capitals aside. */
+const sameText = (a, b) => { const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); return !!flat(a) && flat(a) === flat(b); };
+
 const PROMPTS = {
   summarize: [
     'You summarize text. Read the whole text the user sends and write a faithful summary of it.',
@@ -230,17 +233,20 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
   }
 
   /** Send the conversation to the model and stream the answer into the toolbar. Returns the full answer. */
-  async function stream(messages, signal) {
+  async function stream(messages, signal, echoOf = '') {
+    const echo = echoOf.trim(); // while the answer is only repeating this text, nothing is shown (see run)
     if (!settings().model) throw new FriendlyError('No model is chosen yet. Open the bar and type /models.', 'model');
     if (ensureModel) await ensureModel();
-    const { baseUrl, model, idleSeconds } = settings(); // after the model is ready: the built-in engine has its address only once it runs
+    const { baseUrl, model, idleSeconds, builtIn } = settings(); // after the model is ready: the built-in engine has its address only once it runs
     let res;
     try {
       res = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: headers(),
         signal,
-        body: JSON.stringify({ model, messages, temperature: 0.2, presence_penalty: 0, stream: true, ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}) }),
+        // No private reasoning before a translation, summary or rewrite (as for the cards): with it on, Qwen thought for many
+        // seconds before the first word of a two-line translation, and the toolbar showed nothing meanwhile.
+        body: JSON.stringify({ model, messages, temperature: 0.2, presence_penalty: 0, stream: true, ...(builtIn ? { chat_template_kwargs: { enable_thinking: false, reasoning_effort: 'low' } } : {}), ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}) }),
       });
     } catch (err) {
       throw explainNetwork(err);
@@ -262,7 +268,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
         if (delta?.content) {
           raw += delta.content;
           const visible = stripThinking(raw);
-          if (visible) send('tb-text', { text: visible, done: false });
+          if (visible && !(echo && echo.startsWith(visible.trim()))) send('tb-text', { text: visible, done: false });
         }
       }
     }
@@ -270,7 +276,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
   }
 
   /** Run one step (the first action, or a follow-up question) with shared start/finish/error handling. */
-  async function step(startInfo, messages, logLabel, note) {
+  async function step(startInfo, messages, logLabel, note, { echoOf = '', again } = {}) {
     if (abort) abort.abort();
     clearTimeout(lingerTimer);
     const controller = new AbortController();
@@ -278,13 +284,16 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
     stage = 'working';
     send('tb-start', startInfo);
     log(logLabel);
+    const began = Date.now();
     try {
-      const answer = await stream(messages, controller.signal);
+      let answer = await stream(messages, controller.signal, echoOf);
+      const second = !controller.signal.aborted && again ? again(answer) : null; // the request to make instead, when this answer will not do
+      if (second) answer = await stream(second, controller.signal);
       if (controller.signal.aborted) return;
       result = answer;
       stage = 'result';
       send('tb-text', { text: answer || 'The model returned nothing.', done: true, note });
-      log(`RESULT: ${answer.slice(0, 1200)}`);
+      log(`RESULT after ${((Date.now() - began) / 1000).toFixed(1)} s: ${answer.slice(0, 1200)}`);
       return answer;
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -313,6 +322,8 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
     let system = PROMPTS[kind];
     let start = { kind };
     let into = '';
+    let second = ''; // the language to use when the text is in the first one already
+    let own1 = '';
     let typed = ''; // a language that is not one of the choices yet, kept as one when the translation worked
     if (kind === 'translate') {
       const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -325,6 +336,8 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
       for (const name of [...own, ...(moreLanguages() || []).map(cleanLanguage), asked]) if (name && !choices.some((c) => same(c, name))) choices.push(name);
       if (asked && !own.some((n) => same(n, asked))) typed = asked;
       system = translatePrompt(target, other);
+      second = other;
+      own1 = target;
       into = ` into ${target}${other ? ` (${other} when it is ${target} already)` : ''}`;
       start = { kind, label: other ? 'Translating' : `Translating into ${target}`, languages: choices.slice(0, 8), language: other ? '' : target };
     }
@@ -332,7 +345,11 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
       start,
       [{ role: 'system', content: system }, { role: 'user', content: input }],
       `\n=== ${new Date().toISOString()}  [${settings().model}]\nTOOLBAR ${kind}${into}: ${input.length} characters${clipped ? ' (cut to fit)' : ''}`,
-      clipped ? `Only the first ${MAX_CHARS.toLocaleString()} characters were used.` : ''
+      clipped ? `Only the first ${MAX_CHARS.toLocaleString()} characters were used.` : '',
+      // "Into English, or Croatian when it is English already" is one request, and the model is not left to reason about it
+      // (that took up to a minute). Without reasoning Qwen hands most English texts back as they are, so the code looks:
+      // a text that came back unchanged was already in the first language and is asked for again in the second.
+      kind === 'translate' && second ? { echoOf: input, again: (first) => (sameText(first, input) ? (log(`came back unchanged: already in ${own1}, translating into ${second}`), [{ role: 'system', content: translatePrompt(second, '') }, { role: 'user', content: input }]) : null) } : {}
     );
     if (answer && typed) rememberLanguage(typed);
     // Keep the text and what was made of it, so follow-up questions have something to stand on.
@@ -766,4 +783,4 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
   };
 }
 
-module.exports = { createToolbar, translatePrompt, languageName, cleanLanguage };
+module.exports = { createToolbar, translatePrompt, languageName, cleanLanguage, sameText };

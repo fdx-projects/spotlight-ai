@@ -10,7 +10,7 @@ const { fork } = require('child_process');
  * @param {{dbPath: () => string, log: (line: string) => void, onChange?: (status: object) => void}} options
  *   `onChange` is told whenever the index starts, continues or finishes reading documents.
  */
-function createTextSearch({ dbPath, log, onChange, languages }) {
+function createTextSearch({ dbPath, log, onChange, languages, ocr = () => true }) {
   let child = null;
   let ready = null;
   let nextId = 1;
@@ -79,7 +79,7 @@ function createTextSearch({ dbPath, log, onChange, languages }) {
       mine.on('exit', () => { reject(new Error('The text index stopped.')); if (mine === child) stop(); });
     });
     ready.catch(() => {}); // callers handle the failure; this only avoids an unhandled-rejection warning
-    mine.send({ type: 'open', db: dbPath(), languages: languages ? languages() : undefined });
+    mine.send({ type: 'open', db: dbPath(), languages: languages ? languages() : undefined, ocr: ocr() });
     return ready;
   }
 
@@ -88,7 +88,7 @@ function createTextSearch({ dbPath, log, onChange, languages }) {
     try {
       await start();
       state = { ...state, working: true };
-      child.send({ type: 'sync', files });
+      child.send({ type: 'sync', files, languages: languages ? languages() : undefined, ocr: ocr() });
     } catch { /* logged above; the next rebuild tries again */ }
   }
 
@@ -116,7 +116,7 @@ function createTextSearch({ dbPath, log, onChange, languages }) {
       const id = nextId++;
       const timer = setTimeout(() => { waiting.delete(id); resolve({ error: 'reading the document took too long' }); }, waitMs);
       waiting.set(id, { resolve, timer });
-      child.send({ type: 'read', id, path: file, find });
+      child.send({ type: 'read', id, path: file, find, languages: languages ? languages() : undefined, ocr: ocr() });
     });
   }
 

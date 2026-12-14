@@ -181,4 +181,17 @@ class Reminders {
   }
 }
 
-module.exports = { Reminders, resolveTime, whenText, spanText, repeatOf, repeatText, nextTime, REPEATS };
+/**
+ * Does the day the model named say when a repeating reminder starts? For "every day" and "every weekday" a weekday name
+ * does not: asked for "every weekday at 8:30" on a Monday morning, the model gave day "monday" and the first one came a
+ * week later instead of the next morning. Such a reminder starts the next time the clock shows its time.
+ * @param {(word: string) => boolean} isWeekday  does this word name a weekday in the user's languages?
+ */
+function dayStarts(repeat, dayText, isWeekday) {
+  const text = String(dayText || '').trim().toLowerCase();
+  if (!text) return false;
+  if (repeat !== 'daily' && repeat !== 'weekdays') return true;
+  return !text.split(/[^\p{L}\d]+/u).filter(Boolean).some((word) => isWeekday(word) || isWeekday(word.replace(/s$/, '')));
+}
+
+module.exports = { Reminders, resolveTime, whenText, spanText, repeatOf, repeatText, nextTime, dayStarts, REPEATS };

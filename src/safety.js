@@ -665,6 +665,11 @@ function classify(tool, args, ctx) {
       if ((control === 'wifi' || control === 'bluetooth') && value !== 'on' && value !== 'true') {
         return out('confirm', 'Change a Windows setting', label, control === 'wifi' ? 'Turning Wi-Fi off cuts the wireless internet connection' : 'Turning Bluetooth off disconnects wireless keyboards, mice and headphones');
       }
+      // What is playing says something about the user; it stays on this PC unless the model is somewhere else.
+      if (READS_PLAYER.test(control.replace(/[^a-z]/g, ''))) {
+        if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share what is playing', 'The model server is not on this PC, so the title of what is playing would leave it.', 'Sends the title of what is playing to the model server');
+        return out('allow', 'See what is playing', '');
+      }
       return out('allow', 'Change a Windows setting', label);
     }
     case 'clipboard_history':
@@ -701,6 +706,17 @@ function isElevated() {
 // Tools whose results come from the internet, not from the PC.
 const WEB_TOOLS = new Set(['web_search', 'read_web_page', 'search_links']);
 // Tools whose results are the app's own words about what it did, not text from somewhere else.
+const READS_PLAYER = /^(now)?playing$/;
+/** Is this call's result the app's own words? system_control is, except when it reads what is playing: a title comes from a web page or a file. */
+function ownWords(call) {
+  const name = call && call.function && call.function.name;
+  if (!OWN_WORDS.has(name)) return false;
+  if (name !== 'system_control') return true;
+  let args = call.function.arguments;
+  if (typeof args === 'string') { try { args = JSON.parse(args); } catch { return false; } }
+  return !READS_PLAYER.test(String((args && args.control) || '').toLowerCase().replace(/[^a-z]/g, ''));
+}
+
 const OWN_WORDS = new Set(['remember', 'forget', 'set_reminder', 'list_reminders', 'cancel_reminder', 'system_control', 'copy_to_clipboard', 'open_app', 'open_file', 'search_links', 'add_task']);
 
 /**
@@ -708,11 +724,11 @@ const OWN_WORDS = new Set(['remember', 'forget', 'set_reminder', 'list_reminders
  * screen, the clipboard or the web, an attached document, or a picture?
  */
 function outsideText(history) {
-  const toolNames = new Map();
+  const own = new Set(); // the calls whose results are the app's own words
   for (const message of Array.isArray(history) ? history : []) {
     if (!message) continue;
-    if (message.role === 'assistant') for (const call of message.tool_calls || []) if (call && call.id) toolNames.set(call.id, call.function && call.function.name);
-    if (message.role === 'tool' && !OWN_WORDS.has(toolNames.get(message.tool_call_id))) return true;
+    if (message.role === 'assistant') for (const call of message.tool_calls || []) if (call && call.id && ownWords(call)) own.add(call.id);
+    if (message.role === 'tool' && !own.has(message.tool_call_id)) return true;
     if (message.role === 'user' && message.fromFiles === true) return true;
     if (message.role === 'user' && Array.isArray(message.content) && message.content.some((part) => part && part.type === 'image_url')) return true;
   }

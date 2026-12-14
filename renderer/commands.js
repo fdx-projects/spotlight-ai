@@ -21,13 +21,15 @@ const COMMANDS = [
   { name: 'reminders', hint: 'Reminders and timers that are waiting', run: () => showList('/reminders ') },
   { name: 'tasks', hint: 'What your mail asked you to do; Enter ticks one off', run: () => showList('/tasks ') },
   { name: 'clipboard', hint: 'Text you copied recently; Enter copies it again', run: () => showList('/clipboard ') },
-  { name: 'mail', hint: 'Mail accounts to watch: new mail shows as a card with a summary', run: () => { finish(); toggleMail(true); } },
+  { name: 'mail', hint: 'Mail accounts to watch and calendars to read; what gets a card', run: () => { finish(); toggleMail(true); } },
   { name: 'card', hint: 'Show a sample of the corner card (a made-up mail, summarized)', run: () => { finish(); api.command('card').then((res) => { if (res && res.text) note('/card', res.text); }); } },
   { name: 'cards', hint: 'The cards of the last week; Enter shows one again', run: () => showList('/cards ') },
+  { name: 'backup', hint: 'Save your settings, notes, reminders and tasks to a file', run: () => { finish(); api.command('backup').then((res) => { if (res && res.text) note('/backup', res.text); }); } },
+  { name: 'restore', hint: 'Put a backup file in place of what is here; the app starts again', run: () => { finish(); api.command('restore').then((res) => { if (res && res.text) note('/restore', res.text); }); } },
   { name: 'today', hint: 'Your day on a card: calendar, tasks due, reminders, unread mail', run: () => { finish(); api.command('today').then((res) => { if (res && res.text) note('/today', res.text); }); } },
   { name: 'clear', hint: 'Start a new conversation', run: () => { finish(); newChat(); } },
   { name: 'engine', hint: 'What runs the model: the built-in engine, its updates, the models folder', run: () => openCommand('/engine ') },
-  { name: 'settings', hint: 'Web search key, start with Windows, another server\'s address and token', run: () => { finish(); toggleSettings(true); } },
+  { name: 'settings', hint: 'Shortcuts, languages, voice, model, search and cards; keys and server', run: () => { finish(); toggleSettings(true); } },
 ];
 
 let rows = []; // what the list currently shows: { label, hint, tag, run, disabled }

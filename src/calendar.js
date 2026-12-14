@@ -6,6 +6,7 @@
  * it also comes while a game has the graphics card.
  */
 const fs = require('fs');
+const ical = require('./ical');
 const { tokenSource, graphGet, graphPost, graphSend } = require('./msgraph');
 const { whenText } = require('./reminders');
 
@@ -112,6 +113,7 @@ const wordsOf = (text) => fold(text).split(/[^a-z0-9]+/).filter(Boolean);
 
 /** What an account's calendar is called: the name given in /mail, else "private" for Microsoft's own mail domains and "work" for the rest. */
 function labelOf(account) {
+  if (account && account.kind === 'ical') return wordsOf(account.address).join(' ').slice(0, 24) || 'other'; // a calendar read by its address goes by the name the user gave it
   const own = wordsOf(account && account.label).join(' ').slice(0, 24);
   return own || (/@(hotmail|outlook|live|msn|windowslive)\./i.test(String((account && account.address) || '')) ? 'private' : 'work');
 }
@@ -286,8 +288,10 @@ class CalendarWatch {
    * @param {(account: object) => string} [o.mode]   meetings / all / off, for each account
    * @param {() => number} [o.lead]   minutes before the start, for events without a reminder of their own
    */
-  constructor({ clientId, accounts, token, saveToken, access, onDue, stateFile = '', mode = () => 'meetings', lead = () => DEFAULT_LEAD, log = () => {}, fetchMs = 5 * 60000, checkMs = 20000, now = () => Date.now() }) {
+  constructor({ clientId, accounts, token, saveToken, access, address = () => '', onDue, stateFile = '', mode = () => 'meetings', lead = () => DEFAULT_LEAD, log = () => {}, fetchMs = 5 * 60000, checkMs = 20000, now = () => Date.now() }) {
     Object.assign(this, { clientId, accounts, token, saveToken, onDue, stateFile, mode, lead, log, fetchMs, checkMs, now });
+    this.address = address; // (account) => the private address of a calendar that is read by its address
+    this.files = new Map(); // account id -> { text, at }: such a calendar's file, kept for a few minutes
     this.access = access || tokenSource({ clientId, token, saveToken });
     this.events = new Map(); // account id -> events of the next day
     this.status = new Map(); // account id -> '' | what went wrong
@@ -313,11 +317,22 @@ class CalendarWatch {
   refresh() {
     const ids = new Set(this.accounts().map((a) => a.id));
     for (const id of [...this.events.keys()]) if (!ids.has(id)) { this.events.delete(id); this.status.delete(id); }
+    for (const id of [...this.files.keys()]) if (!ids.has(id)) this.files.delete(id);
     if (this.timers.length) this.fetch().then(() => this.check()).catch((err) => this.log(`calendar: ${err.message}`));
   }
 
   /** The events of one account between two moments, soonest first. */
   async between(account, from, to) {
+    if (account.kind === 'ical') {
+      // The whole calendar is one file: fetch it at most every few minutes, and work out the entries from it.
+      const kept = this.files.get(account.id);
+      let text = kept && this.now() - kept.at < Math.min(this.fetchMs, 5 * 60000) - 5000 ? kept.text : '';
+      if (!text) {
+        text = await ical.fetchCalendar(this.address(account));
+        this.files.set(account.id, { text, at: this.now() });
+      }
+      return ical.eventsBetween(text, from, to, account).slice(0, 200);
+    }
     const query = new URLSearchParams({ startDateTime: new Date(from).toISOString(), endDateTime: new Date(to).toISOString(), $orderby: 'start/dateTime', $top: '50', $select: FIELDS });
     const page = await graphGet(`/me/calendarView?${query}`, await this.access(account), { Prefer: 'outlook.timezone="UTC"' });
     return (page.value || []).map((e) => readEvent(e, account)).filter((e) => e.id && e.start).sort((a, b) => a.start - b.start);

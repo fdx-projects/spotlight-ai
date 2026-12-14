@@ -38,6 +38,8 @@ const few = (lines, most, rest) => (lines.length > most ? [...lines.slice(0, mos
  * @param {object[]|null} o.boxes      unread mail per inbox ({ account, mails, more, error }), or null
  * @returns {object} the card; `empty` is true when there is nothing on it
  */
+const MAIL_DAYS = 3; // how far back the day's card looks for unread mail
+
 function card({ now = new Date(), events = null, problems = [], tasks = [], dueText = () => '', reminders = [], boxes = null }) {
   const today = dayKey(now);
   const tomorrow = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -67,6 +69,8 @@ function card({ now = new Date(), events = null, problems = [], tasks = [], dueT
     count += soon.length;
     if (lines.length) parts.push(['Tasks', ...few(lines, 6, (n) => `${n} more due`), ...(others ? [`(${plural(others, 'more task')} on the list · /tasks)`] : [])]);
     else parts.push(['Tasks', `${plural(tasks.length, 'open task')}, none due today or tomorrow · /tasks`]);
+    // A question in the card ("what are the tasks?") is answered from this, so every open task is in it.
+    more.push('Open tasks:', ...tasks.slice(0, 30).map((t, i) => `${i + 1}. ${t.text}${dueText(t, now) ? ` — ${dueText(t, now)}` : ' — no deadline'}${t.from ? ` (from ${t.from}'s mail)` : ''}`));
   }
 
   const todays = reminders.filter((r) => r.at < endOfDay).sort((a, b) => a.at - b.at);
@@ -74,15 +78,22 @@ function card({ now = new Date(), events = null, problems = [], tasks = [], dueT
     count += todays.length;
     parts.push(['Reminders', ...few(todays.map((r) => `• ${clock(r.at)}  ${r.text}`), 6, (n) => `${n} more`)]);
   }
+  const later = reminders.filter((r) => r.at >= endOfDay).sort((a, b) => a.at - b.at).slice(0, 15);
+  if (later.length) more.push('Reminders after today:', ...later.map((r) => `- ${new Date(r.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${clock(r.at)}  ${r.text}`));
 
   if (boxes) {
-    const mails = boxes.flatMap((b) => (b.mails || []).map((m) => ({ ...m, account: b.account }))).sort((a, b) => (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));
+    // Only recent mail (the caller asks for the last MAIL_DAYS days), and mail from people first: newsletters and
+    // automatic notices are counted, not listed. Old unread mail is not today's news.
+    const all = boxes.flatMap((b) => (b.mails || []).map((m) => ({ ...m, account: b.account }))).sort((a, b) => (b.date ? b.date.getTime() : 0) - (a.date ? a.date.getTime() : 0));
+    const mails = all.filter((m) => !m.auto);
+    const automatic = all.length - mails.length;
     const failed = boxes.filter((b) => b.error);
     const atLeast = boxes.some((b) => b.more);
     count += mails.length;
     const lines = [];
-    if (mails.length) lines.push(`${atLeast ? 'More than ' : ''}${mails.length} unread:`, ...few(mails.map((m) => `• ${m.from || m.address || 'Someone'} — ${m.subject}`), 5, (n) => `${n} more`));
-    else if (failed.length < boxes.length) lines.push('No unread mail.');
+    const also = automatic ? `${plural(automatic, 'newsletter or automatic mail')} besides` : '';
+    if (mails.length) lines.push(`${atLeast ? 'More than ' : ''}${mails.length} unread from the last ${MAIL_DAYS} days:`, ...few(mails.map((m) => `• ${m.from || m.address || 'Someone'} — ${m.subject}`), 5, (n) => `${n} more`), ...(also ? [`(${also})`] : []));
+    else if (failed.length < boxes.length) lines.push(`No unread mail from people in the last ${MAIL_DAYS} days.${also ? ` (${also})` : ''}`);
     for (const b of failed) lines.push(`${b.account} could not be read: ${b.error}`);
     if (lines.length) parts.push(['Mail', ...lines]);
     for (const m of mails.slice(0, 8)) more.push(`Unread mail from ${m.from || m.address} to ${m.account}, "${m.subject}": ${String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 400)}`);
@@ -102,4 +113,4 @@ function card({ now = new Date(), events = null, problems = [], tasks = [], dueT
   };
 }
 
-module.exports = { card, due, timeOf, dayKey };
+module.exports = { card, due, timeOf, dayKey, MAIL_DAYS };

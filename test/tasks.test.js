@@ -90,6 +90,10 @@ test('a model belongs to a family by its name or by the setting, and a family wi
   const gone = [];
   assert.deepStrictEqual(parseTasks(JSON.stringify({ written_by: 'automatic', tasks: [{ quote: 'Shop now and save 30%', task: 'Shop for desks', due: '' }] }), advert, (why) => gone.push(why)), []);
   assert.deepStrictEqual(gone, ['an automatic message']);
+  // a stranger selling something: "book a meeting" is their wish, not a task
+  assert.deepStrictEqual(parseTasks(JSON.stringify({ written_by: 'seller', tasks: [{ quote: 'Shop now and save 30%', task: 'Book a meeting', due: '' }] }), advert, (why) => gone.push(why)), []);
+  assert.strictEqual(gone[1], 'a stranger selling something');
+  assert.deepStrictEqual(TASKS_FORMAT.json_schema.schema.properties.written_by.enum, ['person', 'automatic', 'seller']);
   assert.strictEqual(parseTasks(JSON.stringify({ written_by: 'person', tasks: [{ quote: 'Order by midnight on Monday', task: 'Order the desk', due: 'Monday' }] }), advert).length, 1);
 });
 
@@ -297,6 +301,19 @@ test('the answer on a check-in card changes only the tasks on that card, and the
 
     // an answer that changes nothing still plans the next check-in
     assert.deepStrictEqual(applyCheckIn(list, [list.open().find((x) => x.text === 'Pay the invoice').id], { reply: 'Ok.', updates: [] }, SUNDAY), ['1 still open; I will ask again Thu 17 Dec 10:00']);
+
+    // "remove that task" on the card of the mail it came from: the task leaves the list, it is not ticked off
+    const wrong = list.add({ text: 'Book an introductory meeting' });
+    const kept = list.add({ text: 'Send the logo' });
+    assert.ok(CHECKIN_FORMAT.json_schema.schema.properties.tasks.items.required.includes('remove'));
+    const gone = parseCheckIn(JSON.stringify({ tasks: [{ task: 'Book an', id: 1, done: false, remove: true, again: '', time: '', hours: 0, minutes: 0, note: '' }], rest: { again: '', time: '', hours: 0, minutes: 0 }, reply: 'Removed.' }), [wrong.id, kept.id]);
+    assert.strictEqual(gone.says, true);
+    const after = applyCheckIn(list, [wrong.id, kept.id], gone, SUNDAY);
+    assert.strictEqual(after[0], 'Removed from the list: Book an introductory meeting');
+    assert.match(after[1], /^Also 1 still open/);
+    assert.strictEqual(list.get(wrong.id), null);
+    assert.strictEqual(list.get(kept.id).done, '');
+    assert.strictEqual(JSON.parse(fs.readFileSync(list.file, 'utf8')).tasks.some((t) => t.id === wrong.id), false);
   } finally {
     fs.rmSync(file, { force: true });
   }

@@ -60,6 +60,9 @@ test('the model gets the message as material, cut when long, with no instruction
   const follow = followMessages({ ...item, summary: 'About figures.' }, [{ q: 'When?', a: 'Friday.' }, { q: 'unanswered', a: '' }], 'Draft a reply');
   assert.deepStrictEqual(follow.map((m) => m.role), ['system', 'user', 'assistant', 'user', 'assistant', 'user']);
   assert.strictEqual(follow[follow.length - 1].content, 'Draft a reply');
+  assert.doesNotMatch(follow[0].content, /task list/);
+  // the tasks the app took from the message are named, so the model cannot deny them
+  assert.match(followMessages(item, [], 'remove it', ['Send the files by Friday'])[0].content, /has put this task from the message on the user's task list: "Send the files by Friday"/);
 });
 
 test('the stand-in folder hands over each message file once', () => {

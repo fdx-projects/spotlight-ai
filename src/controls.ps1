@@ -1,6 +1,6 @@
 # System controls for Spotlight AI: volume, mute, brightness, dark or light mode, Wi-Fi, Bluetooth, media playback.
 # What to do comes in two environment variables, so nothing typed ends up in a command line:
-#   SPOT_CONTROL = status | volume | mute | brightness | theme | wifi | bluetooth | media
+#   SPOT_CONTROL = status | volume | mute | brightness | theme | wifi | bluetooth | media | playing
 #   SPOT_VALUE   = 0-100 | true/false | dark/light | on/off | play/pause/toggle/next/previous/stop
 # The answer is one line of JSON.
 $ErrorActionPreference = 'Stop'
@@ -119,7 +119,8 @@ function Get-Radios {
 }
 
 # The player Windows shows in its own media flyout (a music app, a browser tab with a video), or nothing.
-# Only its state is read here, never the title: a title comes from a web page or a file, not from the user.
+# 'status' and 'media' read only its state. The title is read by 'playing' alone: it comes from a web page or a file, not
+# from the user, so the app treats that answer as outside text (safety.js).
 function Get-MediaSession {
     [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime] | Out-Null
     $manager = Wait-Async ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
@@ -139,6 +140,17 @@ try {
             $answer.radios = @(Get-Radios | ForEach-Object { @{ kind = [string]$_.Kind; state = [string]$_.State } })
             $answer.media = ''
             try { $session = Get-MediaSession; if ($session) { $answer.media = [string]$session.GetPlaybackInfo().PlaybackStatus } } catch { }
+        }
+        'playing' {
+            $answer.state = ''
+            $session = Get-MediaSession
+            if ($session) {
+                $answer.state = [string]$session.GetPlaybackInfo().PlaybackStatus
+                $answer.app = [string]$session.SourceAppUserModelId
+                [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime] | Out-Null
+                $props = Wait-Async ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+                if ($props) { $answer.title = [string]$props.Title; $answer.artist = [string]$props.Artist; $answer.album = [string]$props.AlbumTitle }
+            }
         }
         'media' {
             $session = Get-MediaSession

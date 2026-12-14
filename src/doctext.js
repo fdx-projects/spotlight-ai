@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
+const ocr = require('./ocr');
 const TYPES = new Set(['docx', 'docm', 'pdf', 'pptx', 'xlsx', 'xlsm', 'odt', 'txt', 'md', 'markdown', 'csv']);
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
 const MAX_TEXT_BYTES = 1024 * 1024; // of a plain text file
@@ -225,9 +226,22 @@ function tidy(text) {
 
 const typeOf = (filePath) => path.extname(filePath).slice(1).toLowerCase();
 
+// Text recognition (src/ocr.js) for what holds no text of its own: a scanned PDF, a picture. Off until configured.
+let recognize = { on: false, languages: ['en'], read: ocr.read };
+/** @param {{ ocr?: boolean, languages?: string[], read?: Function }} o  `read` is for tests */
+function configure({ ocr: on, languages, read } = {}) {
+  recognize = { on: on === undefined ? recognize.on : !!on, languages: Array.isArray(languages) && languages.length ? languages : recognize.languages, read: read || recognize.read };
+}
+const FEW_CHARS = 40; // a scan often carries a page number or a stamp as its only text
+
 /** The text of one document. Throws for a file that cannot be read; returns '' when it holds no text. */
 async function extract(filePath) {
   const type = typeOf(filePath);
+  if (ocr.PICTURES.has(type)) {
+    if (!recognize.on) return '';
+    if ((await fs.promises.stat(filePath)).size > MAX_FILE_BYTES) throw new Error('too large to read');
+    return tidy(await recognize.read(filePath, { languages: recognize.languages }));
+  }
   if (!TYPES.has(type)) return '';
   const stat = await fs.promises.stat(filePath);
   if (stat.size === 0) return '';
@@ -244,7 +258,17 @@ async function extract(filePath) {
     }
   }
   const buf = await fs.promises.readFile(filePath);
-  return tidy(type === 'pdf' ? await pdfText(buf) : officeText(buf, type));
+  const text = tidy(type === 'pdf' ? await pdfText(buf) : officeText(buf, type));
+  if (type === 'pdf' && recognize.on && text.length < FEW_CHARS) {
+    // No text in it: pages that are pictures, as a scanner makes them. Read the first pages by recognition.
+    let seen = '';
+    try { seen = tidy(await recognize.read(filePath, { languages: recognize.languages })); } catch { /* stays what it was */ }
+    if (seen.length > text.length) return seen;
+  }
+  return text;
 }
 
-module.exports = { extract, unzip, officeText, plainText, tidy, typeOf, TYPES };
+/** What read_document can read: documents, and pictures when recognition is on. */
+const readable = (filePath) => TYPES.has(typeOf(filePath)) || (recognize.on && ocr.PICTURES.has(typeOf(filePath)));
+
+module.exports = { configure, readable, PICTURES: ocr.PICTURES, extract, unzip, officeText, plainText, tidy, typeOf, TYPES };
