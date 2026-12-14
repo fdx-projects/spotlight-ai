@@ -577,7 +577,7 @@ function classify(tool, args, ctx) {
       return out('allow', 'Search links', args.query);
     case 'web_search': {
       const query = String(args.query || '');
-      const what = args.kind === 'news' ? 'Search the news' : 'Search the web';
+      const what = args.kind === 'news' ? 'Search the news' : args.kind === 'images' ? 'Search for pictures' : 'Search the web';
       // Search words go to an outside service, so anything long or shaped like data is shown first.
       if (query.length > 200 || /[\r\n]/.test(query)) return out('confirm', what, query.slice(0, 600), 'Sends an unusually long search to the search service');
       // So is a search built from what is on this PC rather than from what the user asked.

@@ -384,6 +384,22 @@ an hour ahead), otherwise ten minutes. You can ask about it in the card, and ask
 - **Games:** a meeting card needs no model, so it also appears while a game is running.
 - Other calendars (Google, a calendar file) are not read yet.
 
+### Pictures from the web
+
+Ask to see something and the pictures appear in the bar. Click one to see it large, over a dimmed screen:
+Left and Right step through them, Esc closes, and "Open page" opens the page it came from in your browser.
+
+> Show me pictures of a red estate car
+
+> What does a kingfisher look like?
+
+- **Where they come from:** with a web search key, your search service's picture search (Brave or Tavily).
+  Without one, or when the key's plan has no picture search, Wikimedia Commons: freely licensed photographs,
+  good for places, animals, cars and well-known things, thin for products and people.
+- **What leaves the PC:** the search words, as for any web search, and the requests for the pictures
+  themselves. The app fetches them, checks that each really is a picture, and only then shows it.
+- The model does not see the pictures; it is only told how many were shown.
+
 ### Add to your calendar, change it, delete from it
 
 Off until you turn it on. In `/mail`, each Microsoft account has "Allow adding entries": it opens Microsoft's

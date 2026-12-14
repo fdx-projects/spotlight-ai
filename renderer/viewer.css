@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: rgba(8, 9, 12, 0.78); color: #fff; font: 14px/1.4 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; display: grid; place-items: center; overflow: hidden; user-select: none; animation: fade 0.16s ease-out; }
+@keyframes fade { from { opacity: 0; } }
+#stage { margin: 0; display: grid; justify-items: center; gap: 14px; max-width: 86vw; }
+#picture { max-width: 86vw; max-height: 80vh; border-radius: 14px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6); background: rgba(255, 255, 255, 0.06); transition: opacity 0.15s; }
+#picture.soft { opacity: 0.55; }
+figcaption { display: flex; align-items: center; gap: 14px; max-width: 86vw; color: rgba(255, 255, 255, 0.82); }
+#title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#count { color: rgba(255, 255, 255, 0.5); flex: none; }
+#page { flex: none; height: 30px; padding: 0 14px; border: 0; border-radius: 15px; background: rgba(255, 255, 255, 0.14); color: #fff; font: inherit; cursor: pointer; }
+#page:hover, .round:hover { background: rgba(255, 255, 255, 0.24); }
+.round { position: fixed; width: 44px; height: 44px; border: 0; border-radius: 22px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+#close { top: 22px; right: 22px; font-size: 16px; }
+.side { top: 50%; margin-top: -22px; font-size: 26px; }
+#prev { left: 22px; }
+#next { right: 22px; }
+.side[hidden] { display: none; }

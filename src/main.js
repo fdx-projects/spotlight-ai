@@ -29,6 +29,7 @@ const memory = require('./memory');
 const remindersLib = require('./reminders');
 const { ClipHistory } = require('./cliphistory');
 const backgroundLib = require('./background');
+const { createViewer } = require('./viewer');
 const { CardHistory } = require('./cardhistory');
 const briefingLib = require('./briefing');
 const { createNotices } = require('./notice');
@@ -766,6 +767,7 @@ function systemPrompt() {
     '- Prices: always give the user a price when they ask about buying or cost. Use, in this order: (1) prices you can actually see (in an attached picture, a document, a page or search results), quoted exactly; with several, give the lowest, the highest and the average. (2) Otherwise a rough typical range from your own knowledge, clearly marked as approximate and possibly out of date, for example "typically around 300 to 350 EUR (approximate, from memory)". Never present a remembered price as a current offer.',
     ...(config.searchKeyEnc || config.keylessSearch !== false
       ? [
+          '- When the user asks to see pictures or photos of something, call web_search with kind "images": the pictures are shown to the user in the bar. You do not see them, so do not describe them.',
           '- You can search the web with web_search and read a result with read_web_page. Search whenever the answer depends on something outside this PC that you cannot know or that may have changed since you were trained: news and events, sports results, products and reviews, prices, releases, opening hours, a fact you are not sure of. Never say that you cannot check something current: search. Do not search for what is on this PC (use the file and document tools), for small talk, for things you know well, or when the user only wants something done on the PC.',
           '- How to search: two to six plain words, the way a person types into a search engine. For something that happened recently set kind to "news". Read one to three of the results with read_web_page before giving details, then answer with what you found and the sources written as [name](address). If the results do not cover it, say so and do not guess.',
           '- What may go into a search: the user\'s own words and general terms. A name, number or address that you only know from their files, documents or screen may be searched when the task needs it; the app then shows the search to the user and asks before sending it, so do not ask yourself and do not leave the words out.',
@@ -2080,12 +2082,12 @@ const SEARCH_SPEC = {
   type: 'function',
   function: {
     name: 'web_search',
-    description: 'Search the web. Returns results with title, source, address and a short excerpt; read_web_page reads one of them. Use it for anything outside this PC that you cannot know or that may have changed: news, events, sports results, products, reviews, prices, releases, facts you are unsure of.',
+    description: 'Search the web. Returns results with title, source, address and a short excerpt; read_web_page reads one of them. Use it for anything outside this PC that you cannot know or that may have changed: news, events, sports results, products, reviews, prices, releases, facts you are unsure of. With kind "images" it shows pictures to the user instead.',
     parameters: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Two to six plain search words, for example "Champions League results" or an exact product name. Not a sentence.' },
-        kind: { type: 'string', enum: ['web', 'news'], description: 'Use "news" for something that happened recently or is still happening. Otherwise leave it out.' },
+        kind: { type: 'string', enum: ['web', 'news', 'images'], description: 'Use "news" for something that happened recently or is still happening. Use "images" when the user asks to see pictures or photos of something ("show me pictures of…", "what does … look like"): they are shown in the bar. Otherwise leave it out.' },
       },
       required: ['query'],
     },
@@ -2100,7 +2102,50 @@ function newsDate(ms) {
   return `${new Date(ms).toISOString().slice(0, 10)} (${ago})`;
 }
 
+const pictureSets = new Map(); // id -> the pictures of one search, so a click in the bar can open one at full size
+let pictureSetCount = 0;
+let viewer = null;
+
+/** web_search with kind "images": find pictures, fetch the small ones here, and show them in the bar. The model gets no picture and no title. */
+async function showPictures(query, signal) {
+  if (!query) return { text: 'ERROR: give the search words.', isError: true };
+  try {
+    const { images, from } = await web.searchImages(query, { key: getSearchKey(), service: config.searchService }, signal);
+    const fetched = await Promise.all(images.slice(0, 14).map(async (p) => ({ ...p, thumb: await web.fetchPicture(p.thumb, 600000, signal), address: p.thumb })));
+    if (signal && signal.aborted) throw new Error('stopped');
+    const got = fetched.filter((p) => p.thumb).slice(0, 9);
+    logLine(`SEARCH (pictures, ${from}) "${query}": ${images.length} found, ${got.length} shown`);
+    if (!got.length) return { detail: `no pictures for "${query}"`, isError: false, text: `No pictures were found for "${query}"${getSearchKey() ? '' : ' (no search key is set, so only Wikimedia Commons, a collection of freely licensed pictures, was searched)'}. Try fewer or different words, or tell the user none were found.` };
+    const id = `p${++pictureSetCount}`;
+    pictureSets.set(id, got);
+    for (const old of [...pictureSets.keys()].slice(0, -6)) pictureSets.delete(old);
+    send('pictures', { id, query, from, items: got.map((p) => ({ thumb: p.thumb, title: p.title, host: p.host })) });
+    return { detail: `${got.length} pictures of "${query}"`, isError: false, text: `${got.length} pictures of "${query}" from ${from} are now shown to the user in the bar; a click on one shows it large. You cannot see them. Answer with one short sentence and do not describe or list the pictures.` };
+  } catch (err) {
+    if (signal && signal.aborted) throw err;
+    logLine(`SEARCH (pictures) "${query}" failed: ${err.message}`);
+    return { text: `ERROR: ${err.message}`, isError: true };
+  }
+}
+
+/** A picture in the bar was clicked: show that search's pictures in the viewer, starting with this one. */
+function openPicture(id, index) {
+  const set = pictureSets.get(String(id));
+  if (!set || !set[index]) return;
+  if (!viewer) {
+    viewer = createViewer({
+      load: (item) => web.fetchPicture(item.full, 12000000).then((data) => data || (item.full !== item.address ? web.fetchPicture(item.address, 12000000) : '')),
+      openPage: (item) => { if (/^https?:\/\//.test(item.page || '') && !isTestCopy()) shell.openExternal(item.page); },
+      onToggle: (open) => { pickingFolder = open; if (!open && win && !win.isDestroyed() && win.isVisible()) win.focus(); }, // the bar stays open behind the viewer
+      log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
+    });
+  }
+  const b = win && !win.isDestroyed() ? win.getBounds() : null;
+  viewer.open(set, index, b ? { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) } : null);
+}
+
 async function webSearchTool(args, signal) {
+  if (args.kind === 'images') return showPictures(String(args.query || '').trim(), signal);
   const kind = args.kind === 'news' ? 'news' : 'web';
   // Small models add "latest news today" to a news search, which the feeds match as words.
   const asked = String(args.query || '').trim();
@@ -2656,6 +2701,7 @@ function wireIpc() {
   }));
   ipcMain.on('stop', () => agent.stop());
   ipcMain.on('new-chat', () => { if (!agent.busy) agent.reset(); });
+  ipcMain.on('picture-open', (_e, { id, index } = {}) => openPicture(id, Number(index) || 0));
   ipcMain.on('hide', hideWindow);
   ipcMain.on('confirm-reply', (_e, { id, ok }) => {
     const finish = pendingConfirms.get(id);

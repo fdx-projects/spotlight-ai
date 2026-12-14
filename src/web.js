@@ -216,6 +216,112 @@ async function searchWikipedia(query, language, signal) {
   })).filter((r) => r.title);
 }
 
+// ---------------------------------------------------------------- pictures
+// Pictures for the user to look at. With a search key the search service's picture search is asked; without one,
+// Wikimedia Commons, whose API is made for programs. The model never gets the pictures, only how many were shown.
+const CLIENT = 'SpotlightAI/1.0 (Windows desktop assistant)';
+const PICTURE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+
+/** Only pictures from the open web are fetched: https, a real host name, nothing on this PC or the local network. */
+function publicAddress(url) {
+  const stand = process.env.SPOTLIGHT_AI_IMAGES_URL; // a developer's stand-in service, for tests
+  try {
+    const u = new URL(String(url || ''));
+    if (stand && u.origin === new URL(stand).origin) return true;
+    const h = u.hostname;
+    return u.protocol === 'https:' && h.includes('.') && !h.includes(':') && !/^[\d.]+$/.test(h) && !/(^|\.)(localhost|local|internal|lan|home|intranet)$/i.test(h);
+  } catch { return false; }
+}
+
+const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+const PICTURE_SERVICES = {
+  brave: {
+    name: 'Brave Search',
+    request: (query, key) => [`${process.env.SPOTLIGHT_AI_IMAGES_URL || 'https://api.search.brave.com/res/v1/images/search'}?count=20&safesearch=strict&q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json', 'X-Subscription-Token': key } }],
+    results: (data) => (data.results || []).map((r) => ({ title: r.title, page: r.url, thumb: r.thumbnail && r.thumbnail.src, full: (r.properties && r.properties.url) || (r.thumbnail && r.thumbnail.src) })),
+  },
+  tavily: {
+    name: 'Tavily',
+    request: (query, key) => [process.env.SPOTLIGHT_AI_IMAGES_URL || 'https://api.tavily.com/search', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ query, max_results: 5, search_depth: 'basic', topic: 'general', include_images: true }),
+    }],
+    results: (data) => (data.images || []).map((i) => (typeof i === 'string' ? { title: '', page: i, thumb: i, full: i } : { title: i.description || '', page: i.url, thumb: i.url, full: i.url })),
+  },
+};
+
+/** Freely licensed pictures from Wikimedia Commons: a small one for the grid and a screen-sized one to look at. */
+async function searchCommons(query, signal) {
+  const base = process.env.SPOTLIGHT_AI_IMAGES_URL || 'https://commons.wikimedia.org/w/api.php';
+  const ask = (width) => getText(`${base}?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrnamespace=6&gsrlimit=20&prop=imageinfo&iiprop=url%7Cmime&iiurlwidth=${width}&format=json`, signal, CLIENT).then((t) => Object.values((JSON.parse(t).query || {}).pages || {}));
+  let small;
+  let large;
+  try {
+    [small, large] = await Promise.all([ask(480), ask(1600)]);
+  } catch (err) {
+    if (signal && signal.aborted) throw err;
+    throw new Error(`Wikimedia Commons could not be reached (${err.name === 'TimeoutError' ? 'it took too long' : err.message}).`);
+  }
+  const big = new Map(large.map((p) => [p.pageid, p.imageinfo && p.imageinfo[0]]));
+  return small.sort((a, b) => (a.index || 0) - (b.index || 0)).map((p) => {
+    const info = (p.imageinfo && p.imageinfo[0]) || {};
+    if (!PICTURE_TYPES.has(info.mime)) return null; // no drawings as SVG, no PDFs, no sound
+    return { title: String(p.title || '').replace(/^File:/, '').replace(/\.\w{3,4}$/, '').replace(/_/g, ' '), page: info.descriptionurl, thumb: info.thumburl, full: (big.get(p.pageid) || {}).thumburl || info.thumburl };
+  }).filter(Boolean);
+}
+
+/**
+ * Pictures of something.
+ * @returns {Promise<{images: {title:string, page:string, thumb:string, full:string, host:string}[], from: string}>}
+ */
+async function searchImages(query, { key, service } = {}, signal) {
+  let found;
+  let from = 'Wikimedia Commons';
+  if (key) {
+    const use = PICTURE_SERVICES[service] || PICTURE_SERVICES.brave;
+    from = use.name;
+    const [url, options] = use.request(query, key);
+    let res;
+    try {
+      res = await fetch(url, { ...options, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
+    } catch (err) {
+      throw new Error(`The search service could not be reached (${err.name === 'TimeoutError' ? 'it took too long' : err.message}).`);
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 422) throw new Error('The search service rejected the key. Check the web search key in /settings.');
+    if (res.status === 429 || res.status === 432 || res.status === 433) throw new Error('The search service says the request limit for this key is used up for now.');
+    if (res.status === 400) { // Brave: picture search is not part of every plan (OPTION_NOT_IN_PLAN)
+      found = await searchCommons(query, signal);
+      from = 'Wikimedia Commons';
+    } else {
+      if (!res.ok) throw new Error(`The search service answered with error ${res.status}.`);
+      found = use.results((await res.json()) || {});
+    }
+  } else found = await searchCommons(query, signal);
+  const seen = new Set();
+  const images = found
+    .filter((p) => p && publicAddress(p.thumb) && publicAddress(p.full) && !seen.has(p.full) && seen.add(p.full))
+    .map((p) => ({ title: plain(p.title).slice(0, 140), page: /^https?:\/\//.test(p.page || '') ? p.page : '', thumb: p.thumb, full: p.full, host: hostOf(p.page || p.full) }));
+  return { images, from };
+}
+
+/**
+ * Fetch one picture and hand it back as a data address, or '' when it is not a picture, too large, or not from the
+ * open web (also after a redirect). Nothing but pictures of the listed kinds gets through: no SVG, no page.
+ */
+async function fetchPicture(url, maxBytes = 600000, signal) {
+  if (!publicAddress(url)) return '';
+  let res;
+  try {
+    res = await fetch(url, { headers: { 'User-Agent': /(^|\.)wiki[mp]edia\.org$/.test(hostOf(url)) ? CLIENT : AGENT, Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif' }, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000) });
+  } catch { return ''; }
+  const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!res.ok || !publicAddress(res.url) || !PICTURE_TYPES.has(type) || Number(res.headers.get('content-length') || 0) > maxBytes) { try { await res.body.cancel(); } catch { /* nothing to stop */ } return ''; }
+  const bytes = Buffer.from(await res.arrayBuffer());
+  return bytes.length && bytes.length <= maxBytes ? `data:${type};base64,${bytes.toString('base64')}` : '';
+}
+
 /**
  * One search for the model, over whatever is available: the whole web when there is a search key,
  * otherwise Wikipedia and the news feeds. Asking for news always goes to the news feeds.
@@ -232,4 +338,4 @@ async function search(query, { key, kind, language, service } = {}, signal) {
   return { results: [...articles, ...(news.status === 'fulfilled' ? news.value.slice(0, 6) : [])], covered: 'reference' };
 }
 
-module.exports = { search, searchWeb, serviceFor, SERVICES, isRobotCheck, readPage, planSearches, searchNews, searchWikipedia, parseFeed, fromBing, fromGoogle, mergeNews };
+module.exports = { searchImages, searchCommons, fetchPicture, publicAddress, search, searchWeb, serviceFor, SERVICES, isRobotCheck, readPage, planSearches, searchNews, searchWikipedia, parseFeed, fromBing, fromGoogle, mergeNews };

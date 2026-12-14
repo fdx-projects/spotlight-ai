@@ -410,6 +410,27 @@ api.on('links', ({ query, items, label }) => {
   turn.node.append(row);
   scrollDown();
 });
+// Pictures a web search found: a grid in the answer; a click opens that one at full size (main.js fetched them, the page loads nothing from the web).
+api.on('pictures', ({ id, query, from, items }) => {
+  if (!turn) return;
+  const box = el('div', 'pictures');
+  box.append(el('span', 'links-label', `Pictures of ${query} · ${from}`));
+  const grid = el('div', 'pic-grid');
+  items.forEach((item, i) => {
+    const one = el('button', 'pic');
+    one.title = [item.title, item.host].filter(Boolean).join(' · ');
+    const img = document.createElement('img');
+    img.src = item.thumb;
+    img.alt = item.title || `Picture ${i + 1}`;
+    img.draggable = false;
+    one.append(img);
+    one.addEventListener('click', () => api.openPicture(id, i));
+    grid.append(one);
+  });
+  box.append(grid);
+  turn.node.append(box);
+  scrollDown();
+});
 api.on('answer', (d) => renderAnswer(d, false));
 api.on('tokens', (d) => { if (turn && d.speed) turn.speed = d; });
 api.on('error', (d) => {

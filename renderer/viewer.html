@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+  <title>Picture</title>
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <button id="close" class="round" title="Close (Esc)" aria-label="Close">✕</button>
+  <button id="prev" class="round side" title="Previous (Left)" aria-label="Previous picture">‹</button>
+  <button id="next" class="round side" title="Next (Right)" aria-label="Next picture">›</button>
+  <figure id="stage">
+    <img id="picture" alt="">
+    <figcaption>
+      <span id="title"></span>
+      <span id="count"></span>
+      <button id="page" title="Opens the page this picture is from in your browser">Open page</button>
+    </figcaption>
+  </figure>
+  <script src="viewer.js"></script>
+</body>
+</html>

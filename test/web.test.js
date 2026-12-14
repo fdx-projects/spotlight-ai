@@ -107,3 +107,69 @@ test('reading a page: a short "are you a robot" page is not passed off as the pa
   // a long article that mentions the word is a real page
   assert.strictEqual(isRobotCheck('How CAPTCHA works', 'A captcha is a test. '.repeat(120)), false);
 });
+
+test('pictures: found through the search service or Wikimedia Commons, and only real pictures from the open web are fetched', async () => {
+  const http = require('node:http');
+  const web = require('../src/web');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const seen = [];
+  let base = '';
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    seen.push({ method: req.method, path: url.pathname, q: url.searchParams.get('q') || url.searchParams.get('gsrsearch'), brave: req.headers['x-subscription-token'], agent: req.headers['user-agent'] });
+    const send = (type, body, status = 200) => { res.writeHead(status, { 'Content-Type': type }); res.end(body); };
+    if (url.pathname === '/a.png') return send('image/png', png);
+    if (url.pathname === '/page.html') return send('text/html', '<p>not a picture</p>');
+    if (url.pathname === '/drawing.svg') return send('image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    if (url.pathname === '/big.png') return send('image/png', Buffer.alloc(5000));
+    if (url.pathname === '/gone.png') return send('image/png', png, 404);
+    if (req.headers['x-subscription-token'] === 'bad') return send('application/json', '{}', 401);
+    if (req.headers['x-subscription-token'] === 'small-plan') return send('application/json', '{"error":{"code":"OPTION_NOT_IN_PLAN"}}', 400);
+    if (req.headers['x-subscription-token']) {
+      return send('application/json', JSON.stringify({ results: [
+        { title: 'Blue <b>estate</b> car', url: 'https://cars.example/blue', thumbnail: { src: `${base}/a.png` }, properties: { url: `${base}/a.png?full` } },
+        { title: 'On this PC', url: 'https://cars.example/x', thumbnail: { src: 'http://127.0.0.1:9/a.png' }, properties: { url: 'http://127.0.0.1:9/a.png' } },
+        { title: 'A file', url: 'https://cars.example/y', thumbnail: { src: 'file:///C:/x.png' }, properties: { url: 'file:///C:/x.png' } },
+        { title: 'Same again', url: 'https://cars.example/blue2', thumbnail: { src: `${base}/a.png` }, properties: { url: `${base}/a.png?full` } },
+      ] }));
+    }
+    // Wikimedia Commons
+    const width = url.searchParams.get('iiurlwidth');
+    return send('application/json', JSON.stringify({ query: { pages: {
+      2: { pageid: 2, index: 2, title: 'File:Grey_estate_car.jpg', imageinfo: [{ mime: 'image/jpeg', thumburl: `${base}/a.png?w=${width}&n=2`, url: `${base}/original.jpg`, descriptionurl: 'https://commons.wikimedia.org/wiki/File:Grey_estate_car.jpg' }] },
+      1: { pageid: 1, index: 1, title: 'File:Red estate car.png', imageinfo: [{ mime: 'image/png', thumburl: `${base}/a.png?w=${width}&n=1`, url: `${base}/original.png`, descriptionurl: 'https://commons.wikimedia.org/wiki/File:Red_estate_car.png' }] },
+      3: { pageid: 3, index: 3, title: 'File:Brochure.pdf', imageinfo: [{ mime: 'application/pdf', thumburl: `${base}/a.png?n=3`, descriptionurl: 'https://commons.wikimedia.org/wiki/File:Brochure.pdf' }] },
+      4: { pageid: 4, index: 4, title: 'File:Logo.svg', imageinfo: [{ mime: 'image/svg+xml', thumburl: `${base}/a.png?n=4`, descriptionurl: 'https://commons.wikimedia.org/wiki/File:Logo.svg' }] },
+    } } }));
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${server.address().port}`;
+  process.env.SPOTLIGHT_AI_IMAGES_URL = `${base}/search`;
+  try {
+    // with a key: the search service, asked with the key; addresses on this PC and files are dropped, doubles too
+    const keyed = await web.searchImages('estate car', { key: 'k1', service: 'brave' });
+    assert.strictEqual(keyed.from, 'Brave Search');
+    assert.deepStrictEqual(keyed.images, [{ title: 'Blue estate car', page: 'https://cars.example/blue', thumb: `${base}/a.png`, full: `${base}/a.png?full`, host: 'cars.example' }]);
+    assert.deepStrictEqual([seen[0].q, seen[0].brave], ['estate car', 'k1']);
+    await assert.rejects(web.searchImages('estate car', { key: 'bad', service: 'brave' }), /rejected the key/);
+    assert.strictEqual((await web.searchImages('estate car', { key: 'small-plan', service: 'brave' })).from, 'Wikimedia Commons'); // a key whose plan has no picture search
+    // without one: Wikimedia Commons, in its own order, pictures only, a small and a large address each
+    seen.length = 0;
+    const free = await web.searchImages('estate car', {});
+    assert.strictEqual(free.from, 'Wikimedia Commons');
+    assert.deepStrictEqual(free.images.map((p) => [p.title, p.thumb.split('?')[1], p.full.split('?')[1], p.host]), [['Red estate car', 'w=480&n=1', 'w=1600&n=1', 'commons.wikimedia.org'], ['Grey estate car', 'w=480&n=2', 'w=1600&n=2', 'commons.wikimedia.org']]);
+    assert.ok(seen.every((s) => s.q === 'estate car' && /SpotlightAI/.test(s.agent))); // Wikimedia asks programs to say what they are
+    // fetching: a picture comes back as a data address; anything else comes back empty
+    assert.strictEqual(await web.fetchPicture(`${base}/a.png`), `data:image/png;base64,${png.toString('base64')}`);
+    for (const not of ['/page.html', '/drawing.svg', '/gone.png']) assert.strictEqual(await web.fetchPicture(`${base}${not}`), '', not);
+    assert.strictEqual(await web.fetchPicture(`${base}/big.png`, 1000), ''); // larger than allowed
+    assert.strictEqual(await web.fetchPicture(`${base}/big.png`, 6000).then((d) => d.length > 100), true);
+  } finally {
+    delete process.env.SPOTLIGHT_AI_IMAGES_URL;
+    await new Promise((ok) => server.close(ok));
+  }
+  // the open web only: https and a real host name
+  for (const ok of ['https://upload.wikimedia.org/a.jpg', 'https://imgs.search.brave.com/x']) assert.strictEqual(web.publicAddress(ok), true, ok);
+  for (const no of ['http://example.org/a.jpg', 'https://localhost/a.jpg', 'https://127.0.0.1/a.jpg', 'https://192.168.1.10/a.jpg', 'https://[::1]/a.jpg', 'https://nas.local/a.jpg', 'https://printer/a.jpg', 'file:///C:/a.jpg', 'data:image/png;base64,AAAA', 'javascript:alert(1)', '']) assert.strictEqual(web.publicAddress(no), false, no);
+  assert.strictEqual(await web.fetchPicture(`${base}/a.png`), ''); // the stand-in is gone: an address on this PC is not fetched
+});

@@ -128,6 +128,9 @@ test('open_file: documents open without asking, anything runnable is asked about
 });
 
 test('web search: short search words go out, long or multi-line ones are shown first', () => {
+  // a picture search is a search like any other: the same rules for what may leave the PC
+  assert.deepStrictEqual([classify('web_search', { query: 'red estate car', kind: 'images' }, ctx).level, classify('web_search', { query: 'red estate car', kind: 'images' }, ctx).title], ['allow', 'Search for pictures']);
+  assert.strictEqual(classify('web_search', { query: 'x'.repeat(201), kind: 'images' }, ctx).level, 'confirm');
   for (const kind of [undefined, 'news']) {
     assert.strictEqual(classify('web_search', { query: 'Champions League results', kind }, ctx).level, 'allow');
     assert.strictEqual(classify('web_search', { query: 'x'.repeat(201), kind }, ctx).level, 'confirm');
