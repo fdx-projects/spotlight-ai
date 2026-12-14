@@ -62,6 +62,7 @@ function use(codes) {
     units: files.flatMap((f) => Object.entries(f.units || {})),
     connectors: [...new Set(all((f) => f.convert))],
     dates,
+    calendars: Object.fromEntries(Object.keys(FILES.en.calendars).map((key) => [key, [...new Set(all((f) => (f.calendars || {})[key] || []))]])),
     controls: Object.fromEntries(Object.keys(FILES.en.controls).map((key) => [key, [...new Set(all((f) => (f.controls || {})[key] || []))]])),
     silence: new RegExp(`^(${[...new Set(all((f) => f.silence))].join('|')})$`),
   };
@@ -138,6 +139,7 @@ module.exports = {
   connectors: () => current().connectors,
   dates: () => current().dates,
   controls: () => current().controls,
+  calendars: () => current().calendars,
   monthOf, weekdayOf, monthSpellings, alternatives, otherWords, stem, variants, isSilence, fold,
   FILES,
 };

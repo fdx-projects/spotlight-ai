@@ -91,6 +91,13 @@ module.exports = {
 
   // What the speech model writes when it hears only noise.
   // Words for the instant controls and timers ("volume 30", "wifi off", "timer 10 min"). Regular-expression text.
+  // Words that say which calendar is meant ("my work calendar"); the key is what an account can be called in /mail.
+  calendars: {
+    calendar: ['calendar'],
+    work: ['work', 'job', 'office', 'business', 'company'],
+    private: ['private', 'personal', 'home'],
+  },
+
   controls: {
     volume: ['volume', 'sound'],
     mute: ['mute'],
@@ -103,6 +110,10 @@ module.exports = {
     on: ['on'],
     off: ['off'],
     lock: ['lock', 'lock pc', 'lock screen', 'lock the pc'],
+    play: ['play', 'resume', 'play music'],
+    pause: ['pause', 'pause music'],
+    next: ['next', 'next track', 'next song', 'skip'],
+    previous: ['previous', 'previous track', 'previous song'],
     timer: ['timer'],
     hours: ['h', 'hrs?', 'hours?'],
     minutes: ['m', 'mins?', 'minutes?'],

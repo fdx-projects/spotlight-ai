@@ -30,7 +30,11 @@ function fakeImap({ user, pass, messages = [] }) {
         if (n < lo || n > hi) return;
         const parts = [`UID ${m.uid}`];
         if (/FLAGS/i.test(items)) parts.push(`FLAGS (${m.flags.join(' ')})`);
-        if (/INTERNALDATE/i.test(items)) parts.push('INTERNALDATE "13-Dec-2026 10:00:00 +0000"');
+        if (/INTERNALDATE/i.test(items)) { // an hour ago: a fixed day would stop counting as recent mail once it was over
+          const d = new Date(Date.now() - 3600000);
+          const two = (n) => String(n).padStart(2, '0');
+          parts.push(`INTERNALDATE "${two(d.getUTCDate())}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]}-${d.getUTCFullYear()} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:00 +0000"`);
+        }
         if (/RFC822\.SIZE/i.test(items)) parts.push(`RFC822.SIZE ${Buffer.byteLength(m.raw)}`);
         const body = items.match(/BODY(?:\.PEEK)?\[\](?:<(\d+)\.(\d+)>)?/i);
         if (body) {
@@ -81,6 +85,14 @@ function fakeImap({ user, pass, messages = [] }) {
         } else if (cmd === 'FETCH') {
           const sp = rest.indexOf(' ');
           fetch(tag, rest.slice(0, sp), rest.slice(sp + 1), !!uid);
+        } else if (cmd === 'SEARCH') { // TEXT word, with or without SINCE day-Mon-year
+          const word = rest.match(/\bTEXT (?:"((?:[^"\\]|\\.)*)"|(\S+))/i) || [];
+          const needle = String(word[1] !== undefined ? word[1] : word[2] || '').toLowerCase();
+          const since = rest.match(/\bSINCE "?(\d{1,2})-([A-Za-z]{3})-(\d{4})"?/i);
+          const from = since ? Date.parse(`${since[1]} ${since[2]} ${since[3]} 00:00:00 UTC`) : 0;
+          const hits = box.filter((m) => m.raw.toLowerCase().includes(needle) && (!from || Date.parse((m.raw.match(/^Date: (.*)$/m) || [])[1] || '') >= from));
+          send(`* SEARCH ${hits.map((m) => m.uid).join(' ')}`.trimEnd()); // in this stand-in a message's number is its uid
+          send(`${tag} OK SEARCH done`);
         } else if (cmd === 'IDLE') { idleTag = tag; send('+ idling'); socket.announce(); }
         else if (cmd === 'NOOP') { if (box.length > known) { known = box.length; send(`* ${box.length} EXISTS`); } send(`${tag} OK`); }
         else if (cmd === 'LOGOUT') { send('* BYE'); send(`${tag} OK`); socket.end(); }

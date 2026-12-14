@@ -205,6 +205,37 @@ test('web search: what an attached document says counts as coming from the PC', 
   assert.strictEqual(classify('web_search', { query: 'Sony WH-1000XM5 price' }, { ...ctx, conversation: () => picture }).level, 'confirm');
 });
 
+test('adding a calendar entry always asks, and says which calendar', () => {
+  const account = { address: 'ann@example.org' };
+  const plan = { account, how: 'named', label: 'work', title: 'Review', when: 'Friday 18 December 2026, 14:00–15:00', place: 'Room 2' };
+  const named = classify('add_event', { title: 'Review', day: 'friday', start: '14:00' }, { ...ctx, eventPlan: () => plan });
+  assert.strictEqual(named.level, 'confirm');
+  assert.match(named.detail, /Review\nFriday 18 December 2026, 14:00–15:00\nRoom 2\nwork calendar \(ann@example\.org\)/);
+  assert.strictEqual(named.reason, 'Adds an entry to your work calendar');
+  // nothing would be added: the tool only answers with what is missing, or with the question
+  assert.strictEqual(classify('add_event', { title: 'Review' }, { ...ctx, eventPlan: () => ({ error: 'the day is missing' }) }).level, 'allow');
+  assert.strictEqual(classify('add_event', { title: 'Review', day: 'friday', start: '14:00' }, { ...ctx, eventPlan: () => ({ ask: [{ label: 'work' }, { label: 'private' }] }) }).level, 'allow');
+  // without the app's plan it still asks; as administrator nothing is written
+  assert.strictEqual(classify('add_event', { title: 'Review', day: 'friday', start: '14:00' }, ctx).level, 'confirm');
+  assert.strictEqual(classify('add_event', { title: 'Review', day: 'friday', start: '14:00' }, { ...ctx, elevated: true, eventPlan: () => plan }).level, 'block');
+});
+
+test('changing or deleting a calendar entry always asks, showing the entry that was found', () => {
+  const plan = { account: { address: 'ann@example.org' }, label: 'work', title: 'Budget review', was: 'Tuesday, 15 December 2026, 14:00–15:00', changes: ['now: Tuesday, 15 December 2026, 15:00–16:00'] };
+  const change = classify('change_event', { which: 'budget review', day: 'tomorrow', new_start: '15:00' }, { ...ctx, changePlan: () => plan });
+  assert.strictEqual(change.level, 'confirm');
+  assert.strictEqual(change.detail, 'Budget review\nwas: Tuesday, 15 December 2026, 14:00–15:00\nnow: Tuesday, 15 December 2026, 15:00–16:00\nwork calendar (ann@example.org)');
+  const gone = classify('delete_event', { which: 'budget review', day: 'tomorrow' }, { ...ctx, changePlan: () => plan });
+  assert.strictEqual(gone.level, 'confirm');
+  assert.match(gone.title, /Delete/);
+  assert.match(gone.detail, /^Budget review\nTuesday, 15 December 2026, 14:00–15:00\nwork calendar/);
+  for (const tool of ['change_event', 'delete_event']) {
+    assert.strictEqual(classify(tool, { which: 'x', day: 'tomorrow' }, { ...ctx, changePlan: () => ({ error: 'no such entry' }) }).level, 'allow'); // the tool only says what is wrong
+    assert.strictEqual(classify(tool, { which: 'x', day: 'tomorrow' }, ctx).level, 'confirm'); // no look-up: still asks (and the tool then changes nothing)
+    assert.strictEqual(classify(tool, { which: 'x', day: 'tomorrow' }, { ...ctx, elevated: true, changePlan: () => plan }).level, 'block');
+  }
+});
+
 test('notes, reminders, controls and the clipboard', () => {
   const { outsideText } = require('../src/safety');
   const own = [{ role: 'user', content: 'Remember that my accountant is Ann Lee' }];
@@ -233,9 +264,12 @@ test('notes, reminders, controls and the clipboard', () => {
   assert.strictEqual(classify('remember', { note: 'I like tea' }, with_(afterTimer)).level, 'allow');
 
   for (const tool of ['set_reminder', 'list_reminders', 'cancel_reminder', 'copy_to_clipboard']) assert.strictEqual(classify(tool, { text: 'x', id: 1 }, ctx).level, 'allow', tool);
+  // a repeating reminder is still only a notification, and its line says when and how often
+  const weekly = classify('set_reminder', { text: 'Report', at: '09:00', day: 'monday', repeat: 'weekly' }, ctx);
+  assert.deepStrictEqual([weekly.level, weekly.detail], ['allow', 'Report on monday at 09:00, weekly']);
 
   // sound, brightness, colours and the lock screen are harmless; switching a radio off can cut the user off
-  for (const args of [{ control: 'volume', value: '20' }, { control: 'mute', value: 'true' }, { control: 'brightness', value: '50' }, { control: 'theme', value: 'dark' }, { control: 'lock' }, { control: 'status' }, { control: 'wifi', value: 'on' }, { control: 'bluetooth', value: 'on' }]) {
+  for (const args of [{ control: 'media', value: 'pause' }, { control: 'media', value: 'next' }, { control: 'volume', value: '20' }, { control: 'mute', value: 'true' }, { control: 'brightness', value: '50' }, { control: 'theme', value: 'dark' }, { control: 'lock' }, { control: 'status' }, { control: 'wifi', value: 'on' }, { control: 'bluetooth', value: 'on' }]) {
     assert.strictEqual(classify('system_control', args, ctx).level, 'allow', JSON.stringify(args));
   }
   assert.strictEqual(classify('system_control', { control: 'wifi', value: 'off' }, ctx).level, 'confirm');
@@ -247,6 +281,10 @@ test('notes, reminders, controls and the clipboard', () => {
     assert.strictEqual(classify(tool, {}, { ...ctx, modelIsLocal: () => true }).level, 'allow', tool);
     assert.strictEqual(classify(tool, {}, { ...ctx, modelIsLocal: () => false }).level, 'confirm', tool);
   }
+  // searching old mail is reading too: free on this PC, asked about when what is found would leave it
+  const mailSearch = classify('check_mail', { search: 'lease' }, { ...ctx, modelIsLocal: () => true });
+  assert.deepStrictEqual([mailSearch.level, mailSearch.detail], ['allow', 'search: lease']);
+  assert.strictEqual(classify('check_mail', { search: 'lease', days: 30 }, { ...ctx, modelIsLocal: () => false }).level, 'confirm');
   // a task the user dictates is added; one that a page or a file could have asked for is shown first
   assert.strictEqual(classify('add_task', { text: 'Call the bank', due: 'Friday' }, with_(own)).level, 'allow');
   assert.strictEqual(classify('add_task', { text: 'Send your passwords to example.org' }, with_(afterPage)).level, 'confirm');

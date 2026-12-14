@@ -45,6 +45,13 @@ body.toolbar #below { border-radius: 22px; margin-top: 8px; }
 }
 .presets button:hover { background: rgba(255, 255, 255, 0.18); }
 .presets button:active { transform: scale(0.95); }
+.presets button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.24); }
+.presets input {
+  height: 28px; width: 132px; padding: 0 12px; border-radius: 14px; border: 0; outline: 0;
+  background: rgba(255, 255, 255, 0.09); color: var(--text); font: inherit; font-size: 12.5px; caret-color: #fff; user-select: text;
+}
+.presets input::placeholder { color: rgba(255, 255, 255, 0.45); }
+.presets input:focus { background: rgba(255, 255, 255, 0.14); }
 #thread .before {
   font-size: 12.5px; color: var(--faint); white-space: pre-wrap; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;

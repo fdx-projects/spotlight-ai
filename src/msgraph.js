@@ -16,6 +16,8 @@ const GRAPH = () => process.env.SPOTLIGHT_AI_GRAPH_URL || 'https://graph.microso
 // Spotlight AI's own registration with Microsoft (an identifier, not a secret). A user can put their own in its place (/mail).
 const BUILT_IN_CLIENT_ID = 'd0cf473d-76d3-4f86-ba8f-d59afedd8ca1';
 const SCOPES = 'offline_access User.Read Mail.Read Calendars.Read'; // read-only; nothing here can send or change anything
+// Only for an account the user allowed it for in /mail: entries can then be added to its calendar. Mail stays read-only.
+const SCOPES_WRITE = 'offline_access User.Read Mail.Read Calendars.ReadWrite';
 const CATCH_UP_HOURS = 12;
 const CATCH_UP_MOST = 5;
 
@@ -47,7 +49,7 @@ async function tokenRequest(fields) {
 }
 
 /** A new access token from the stored refresh token. Microsoft hands out a new refresh token each time: keep it. */
-const refresh = (clientId, refreshToken) => tokenRequest({ client_id: clientId, grant_type: 'refresh_token', refresh_token: refreshToken, scope: SCOPES });
+const refresh = (clientId, refreshToken, scopes = SCOPES) => tokenRequest({ client_id: clientId, grant_type: 'refresh_token', refresh_token: refreshToken, scope: scopes });
 
 async function graphGet(pathOrUrl, accessToken, headers = {}) {
   const url = /^https?:/.test(pathOrUrl) ? pathOrUrl : `${GRAPH()}${pathOrUrl}`;
@@ -61,6 +63,20 @@ async function graphGet(pathOrUrl, accessToken, headers = {}) {
   return res.json();
 }
 
+const graphPost = (path, accessToken, body) => graphSend('POST', path, accessToken, body);
+
+/** POST, PATCH or DELETE. Only the calendar of an account the user allowed it for is ever written. */
+async function graphSend(method, path, accessToken, body) {
+  const res = await fetch(`${GRAPH()}${path}`, { method, headers: { Authorization: `Bearer ${accessToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const fail = new Error(String((json.error && json.error.message) || `Microsoft Graph answered ${res.status}`).slice(0, 240));
+    fail.status = res.status;
+    throw fail;
+  }
+  return json;
+}
+
 const PAGE = (title, text) => `<!doctype html><meta charset="utf-8"><title>Spotlight AI</title><body style="font-family:Segoe UI,system-ui,sans-serif;background:#16161a;color:#fff;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2 style="font-weight:600">${title}</h2><p style="color:#aaa">${text}</p></div>`;
 
 /**
@@ -69,9 +85,11 @@ const PAGE = (title, text) => `<!doctype html><meta charset="utf-8"><title>Spotl
  * @param {string} o.clientId
  * @param {(url: string) => any} o.openUrl   opens the user's browser
  * @param {number} [o.timeoutMs]
+ * @param {string} [o.scopes]   what is asked for; reading only unless the user asked for more
+ * @param {string} [o.hint]     the address the sign-in page should offer
  * @returns {Promise<{refreshToken: string, address: string, name: string}>}
  */
-function signIn({ clientId, openUrl, timeoutMs = 240000 }) {
+function signIn({ clientId, openUrl, timeoutMs = 240000, scopes = SCOPES, hint = '' }) {
   return new Promise((resolve, reject) => {
     const { verifier, challenge } = pkce();
     const state = b64url(crypto.randomBytes(16));
@@ -96,10 +114,10 @@ function signIn({ clientId, openUrl, timeoutMs = 240000 }) {
         return;
       }
       try {
-        const tokens = await tokenRequest({ client_id: clientId, grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: redirect, code_verifier: verifier, scope: SCOPES });
+        const tokens = await tokenRequest({ client_id: clientId, grant_type: 'authorization_code', code: url.searchParams.get('code'), redirect_uri: redirect, code_verifier: verifier, scope: scopes });
         if (!tokens.refreshToken) throw new Error('Microsoft gave no lasting permission (no refresh token).');
         const me = await graphGet('/me?$select=displayName,mail,userPrincipalName', tokens.accessToken);
-        say('Signed in', 'Spotlight AI can now read new mail for this account. You can close this tab.');
+        say('Signed in', scopes === SCOPES ? 'Spotlight AI can now read new mail for this account. You can close this tab.' : 'Spotlight AI can now add entries to this account\'s calendar. You can close this tab.');
         finish(null, { refreshToken: tokens.refreshToken, address: String(me.mail || me.userPrincipalName || '').toLowerCase(), name: String(me.displayName || '') });
       } catch (err) {
         say('Sign-in failed', 'Go back to Spotlight to see why. You can close this tab.');
@@ -111,7 +129,7 @@ function signIn({ clientId, openUrl, timeoutMs = 240000 }) {
     server.on('error', (err) => finish(new Error(`Could not open a port for the sign-in answer: ${err.message}`)));
     server.listen(0, '127.0.0.1', () => {
       redirect = `http://localhost:${server.address().port}`;
-      const query = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect, response_mode: 'query', scope: SCOPES, state, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account' });
+      const query = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirect, response_mode: 'query', scope: scopes, state, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account', ...(hint ? { login_hint: hint } : {}) });
       Promise.resolve().then(() => openUrl(`${LOGIN()}/authorize?${query}`)).catch((err) => finish(new Error(`The browser could not be opened: ${err.message}`)));
     });
   });
@@ -133,14 +151,14 @@ function readGraphMessage(m) {
  * permission at each renewal, so two renewals at once with the same one can leave the loser signed out.
  * @returns {(account: object) => Promise<string>} the access token, renewed when it is about to run out
  */
-function tokenSource({ clientId, token, saveToken }) {
+function tokenSource({ clientId, token, saveToken, scopes = () => SCOPES }) {
   const have = new Map(); // account id -> { accessToken, expiresAt }
   const busy = new Map(); // account id -> the renewal under way
-  return (account) => {
+  const source = (account) => {
     const got = have.get(account.id);
     if (got && got.expiresAt - Date.now() > 120000) return Promise.resolve(got.accessToken);
     if (!busy.has(account.id)) {
-      busy.set(account.id, refresh(clientId(), token(account)).then((tokens) => {
+      busy.set(account.id, refresh(clientId(), token(account), scopes(account)).then((tokens) => {
         if (tokens.refreshToken) saveToken(account, tokens.refreshToken);
         have.set(account.id, tokens);
         return tokens.accessToken;
@@ -148,6 +166,15 @@ function tokenSource({ clientId, token, saveToken }) {
     }
     return busy.get(account.id);
   };
+  /** The account signed in again (with other permissions): the access it had is no longer the right one. */
+  source.forget = (id) => { have.delete(id); };
+  return source;
+}
+
+/** A message from Graph as the model gets it. */
+function forModel(m) {
+  const r = readGraphMessage(m);
+  return { from: r.from, address: r.address, subject: r.subject || '(no subject)', date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, text: r.text };
 }
 
 class GraphWatch {
@@ -240,8 +267,31 @@ class GraphWatch {
           $select: 'id,subject,from,receivedDateTime,isRead,body',
         });
         const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' });
-        const mails = (page.value || []).map((m) => { const r = readGraphMessage(m); return { from: r.from, address: r.address, subject: r.subject || '(no subject)', date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, text: r.text }; });
+        const mails = (page.value || []).map(forModel);
         out.push({ account: account.address, more: page['@odata.nextLink'] ? 1 : 0, mails });
+      } catch (err) {
+        out.push({ account: account.address, error: err.message, mails: [] });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The mail of every Microsoft inbox, read or unread, old or new, that holds all the words, newest first.
+   * Graph's own search does the looking. @param {{days?: number, most?: number}} [o]
+   */
+  async search(words, { days = 0, most = 8 } = {}) {
+    const clean = String(words || '').replace(/["\\:()]/g, ' ').replace(/\s+/g, ' ').trim(); // plain words only: none of the search's own signs
+    const since = days > 0 ? Date.now() - days * 86400000 : 0;
+    const out = [];
+    for (const account of this.accounts()) {
+      try {
+        // A search takes neither a filter nor an order with it, so the days are cut and the list is ordered here
+        const query = new URLSearchParams({ $search: `"${clean}"`, $top: '25', $select: 'id,subject,from,receivedDateTime,isRead,body' });
+        const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' });
+        const found = (page.value || []).filter((m) => !since || new Date(m.receivedDateTime).getTime() >= since).sort((a, b) => String(b.receivedDateTime).localeCompare(String(a.receivedDateTime)));
+        const mails = found.slice(0, most).map(forModel);
+        out.push({ account: account.address, more: Math.max(0, found.length - mails.length) || (page['@odata.nextLink'] ? 1 : 0), mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });
       }
@@ -290,4 +340,4 @@ class GraphWatch {
   }
 }
 
-module.exports = { GraphWatch, tokenSource, signIn, refresh, graphGet, pkce, isClientId, readGraphMessage, SCOPES, BUILT_IN_CLIENT_ID };
+module.exports = { GraphWatch, tokenSource, signIn, refresh, graphGet, graphPost, graphSend, pkce, isClientId, readGraphMessage, SCOPES, SCOPES_WRITE, BUILT_IN_CLIENT_ID };

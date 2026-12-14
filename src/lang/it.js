@@ -87,6 +87,12 @@ module.exports = {
 
   // Words for the instant controls and timers ("volume 30", "wifi off", "timer 10 min"). Regular-expression text.
 
+  calendars: {
+    calendar: ['calendario', 'agenda'],
+    work: ['lavoro', 'lavorativo', 'ufficio', 'aziendale'],
+    private: ['privato', 'personale'],
+  },
+
   controls: {
 
     volume: ['volume', 'audio'],
@@ -111,6 +117,10 @@ module.exports = {
 
     lock: ['blocca', 'blocca pc'],
 
+    play: ['riproduci', 'riprendi'],
+    pause: ['pausa'],
+    next: ['successivo', 'brano successivo', 'canzone successiva'],
+    previous: ['precedente', 'brano precedente', 'canzone precedente'],
     timer: ['timer'],
 
     hours: ['h', 'or[ae]'],

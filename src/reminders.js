@@ -2,17 +2,63 @@
 /*
  * Reminders and timers: a list in the data folder, a Windows notification when one is due.
  * One that came due while the app was closed is shown at the next start.
+ * A repeating one (every day, every weekday, every week, every month, every year) moves on to its next time when shown.
  */
 const fs = require('fs');
 
 const MAX = 50;
+const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly', 'yearly'];
 const pad = (n) => String(n).padStart(2, '0');
+const daysIn = (year, month) => new Date(year, month + 1, 0).getDate();
+
+/** '' for none, the repeat's name, or null when the word is not one of them. */
+function repeatOf(word) {
+  const w = String(word || '').trim().toLowerCase();
+  if (!w || w === 'none' || w === 'once' || w === 'no') return '';
+  return REPEATS.includes(w) ? w : null;
+}
 
 /**
- * When is it for? `at` is local time, "15:00" (the next time the clock shows it) or "2026-12-14T09:00";
- * `minutes` counts from now. @returns {Date|string} the moment, or what is wrong
+ * The next time of a repeating reminder after `now`, on the clock time it was set for. A monthly one set for the 31st
+ * comes on the last day of a shorter month. @param {{at: number, repeat: string, dom?: number}} item
  */
-function resolveTime({ at, minutes }, now = new Date()) {
+function nextTime(item, now = Date.now()) {
+  const d = new Date(item.at);
+  const dom = item.dom || d.getDate();
+  let steps = 0;
+  do {
+    if (item.repeat === 'weekly') d.setDate(d.getDate() + 7);
+    else if (item.repeat === 'weekdays') do { d.setDate(d.getDate() + 1); } while (d.getDay() % 6 === 0);
+    else if (item.repeat === 'monthly' || item.repeat === 'yearly') {
+      const month = d.getMonth() + (item.repeat === 'monthly' ? 1 : 12);
+      d.setDate(1);
+      d.setMonth(month);
+      d.setDate(Math.min(dom, daysIn(d.getFullYear(), d.getMonth())));
+    } else d.setDate(d.getDate() + 1);
+  } while (d.getTime() <= now && ++steps < 40000);
+  return d.getTime();
+}
+
+/** "every Monday", "every month on day 14" */
+function repeatText(item) {
+  const d = new Date(item.at);
+  if (item.repeat === 'daily') return 'every day';
+  if (item.repeat === 'weekdays') return 'every weekday';
+  if (item.repeat === 'weekly') return `every ${d.toLocaleDateString('en-GB', { weekday: 'long' })}`;
+  if (item.repeat === 'monthly') return `every month on day ${item.dom || d.getDate()}`;
+  if (item.repeat === 'yearly') return `every year on ${item.dom || d.getDate()} ${d.toLocaleDateString('en-GB', { month: 'long' })}`;
+  return '';
+}
+
+/**
+ * When is it for? `at` is local time, "15:00" (the next time the clock shows it, or on `day` when one is given)
+ * or "2026-12-14T09:00"; `minutes` counts from now. With `repeat`, a first time that has passed moves on to the next.
+ * @param {{at?: string, minutes?: number, day?: Date, repeat?: string}} o
+ * @returns {Date|string} the moment, or what is wrong
+ */
+function resolveTime({ at, minutes, day, repeat }, now = new Date()) {
+  const passed = (when) => (repeat ? new Date(nextTime({ at: when.getTime(), repeat }, now.getTime())) : `That time has passed (it is ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())} now).`);
+  if (repeat && !String(at || '').trim()) return 'A repeating reminder needs "at": the time of day as HH:MM.';
   if (minutes !== undefined && minutes !== null && minutes !== '') {
     const n = Number(minutes);
     if (!Number.isFinite(n) || n <= 0 || n > 525600) return 'in_minutes must be a number of minutes from now, more than 0 and at most a year.';
@@ -22,6 +68,10 @@ function resolveTime({ at, minutes }, now = new Date()) {
   let m = text.match(/^(\d{1,2})[:.](\d{2})$/);
   if (m) {
     if (+m[1] > 23 || +m[2] > 59) return 'That is not a time of day.';
+    if (day) {
+      const when = new Date(day.getFullYear(), day.getMonth(), day.getDate(), +m[1], +m[2], 0);
+      return when <= now ? passed(when) : when;
+    }
     const when = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +m[1], +m[2], 0);
     if (when <= now) when.setDate(when.getDate() + 1);
     return when;
@@ -30,8 +80,7 @@ function resolveTime({ at, minutes }, now = new Date()) {
   if (m) {
     const when = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0);
     if (Number.isNaN(when.getTime()) || when.getMonth() !== +m[2] - 1) return 'That is not a date.';
-    if (when <= now) return `That time has passed (it is ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())} now).`;
-    return when;
+    return when <= now ? passed(when) : when;
   }
   return 'Give "at" as HH:MM (24-hour, local time) or as YYYY-MM-DDTHH:MM, or give in_minutes.';
 }
@@ -54,7 +103,7 @@ function spanText(seconds) {
 }
 
 class Reminders {
-  /** @param {{file: string, notify: (r: {text: string, at: number, late: boolean}) => void, log?: Function}} o */
+  /** @param {{file: string, notify: (r: {text: string, at: number, late: boolean, repeat?: string}) => void, log?: Function}} o */
   constructor({ file, notify, log = () => {} }) {
     Object.assign(this, { file, notify, log });
     this.items = [];
@@ -67,6 +116,7 @@ class Reminders {
       const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       this.items = (Array.isArray(saved) ? saved : []).filter((r) => r && Number.isFinite(r.at) && typeof r.text === 'string').slice(0, MAX);
     } catch { this.items = []; }
+    for (const r of this.items) if (!REPEATS.includes(r.repeat)) delete r.repeat;
     this.nextId = this.items.reduce((n, r) => Math.max(n, Number(r.id) || 0), 0) + 1;
     this.schedule();
   }
@@ -79,9 +129,16 @@ class Reminders {
     return [...this.items].sort((a, b) => a.at - b.at);
   }
 
-  add(text, when) {
+  /** @param {string} [repeat] daily | weekdays | weekly | monthly | yearly */
+  add(text, when, repeat = '') {
     if (this.items.length >= MAX) return null;
-    const item = { id: this.nextId++, text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Reminder', at: when.getTime() };
+    const first = new Date(when.getTime());
+    if (repeat === 'weekdays') while (first.getDay() % 6 === 0) first.setDate(first.getDate() + 1); // set on a weekend: Monday is the first
+    const item = { id: this.nextId++, text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Reminder', at: first.getTime() };
+    if (REPEATS.includes(repeat)) {
+      item.repeat = repeat;
+      if (repeat === 'monthly' || repeat === 'yearly') item.dom = first.getDate(); // kept, so the 31st stays the 31st after a short month
+    }
     this.items.push(item);
     this.save();
     this.schedule();
@@ -103,10 +160,12 @@ class Reminders {
     const now = Date.now();
     const due = this.items.filter((r) => r.at <= now + 500);
     if (due.length) {
-      this.items = this.items.filter((r) => !due.includes(r));
+      this.items = this.items.filter((r) => r.repeat || !due.includes(r));
+      const show = due.map((r) => ({ text: r.text, at: r.at, late: now - r.at > 90000, repeat: r.repeat || '' }));
+      for (const r of due) if (r.repeat) r.at = nextTime(r, now); // one missed several times over is shown once
       this.save();
-      for (const r of due) {
-        try { this.notify({ text: r.text, at: r.at, late: now - r.at > 90000 }); } catch (err) { this.log(`reminders: ${err.message}`); }
+      for (const r of show) {
+        try { this.notify(r); } catch (err) { this.log(`reminders: ${err.message}`); }
       }
     }
     const next = this.items.reduce((min, r) => Math.min(min, r.at), Infinity);
@@ -122,4 +181,4 @@ class Reminders {
   }
 }
 
-module.exports = { Reminders, resolveTime, whenText, spanText };
+module.exports = { Reminders, resolveTime, whenText, spanText, repeatOf, repeatText, nextTime, REPEATS };

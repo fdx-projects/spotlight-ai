@@ -65,6 +65,8 @@ Three more kinds are answered the same way, in English and in your other languag
 - **Controls:** `volume 30`, `mute`, `unmute`, `brightness 60`, `dark mode`, `light mode`,
   `wifi off`, `bluetooth on`, `lock`. Enter does it, with no trip to Settings. Brightness works on
   laptop screens and on monitors that can be set over their cable.
+- **Music and video:** `pause`, `play`, `next`, `previous`. Enter tells whatever is playing, in any
+  app or browser tab, the same thing the media keys on a keyboard would.
 - **Timers:** `timer 10 min`, `timer 1h 30m`, `timer 5 min tea`. Enter starts it, and Windows shows
   a notification when it ends.
 
@@ -233,7 +235,14 @@ that came due while the app was not running is shown at the next start.
 
 > Set a timer for 20 minutes
 
-`/reminders` lists what is waiting; Enter on one cancels it.
+A reminder can also repeat: every day, every weekday (Monday to Friday), every week, every month or every
+year, at the time of day you name. It stays on the list until you cancel it.
+
+> Remind me every Monday at 9 to send the weekly report
+
+> Every day at 17:30, remind me to log my hours
+
+`/reminders` lists what is waiting, with how often it repeats; Enter on one cancels it.
 
 **What you copied earlier.** The last 30 pieces of text you copied are kept while the app runs, in
 memory only: never written to disk, and gone when you quit. Copies that a password manager marks as
@@ -247,6 +256,13 @@ private are left out. `/clipboard` lists them and Enter copies one again, or ask
 
 Volume, brightness, dark or light mode and locking happen at once. Turning Wi-Fi or Bluetooth off
 asks first, because it can cut your connection or a wireless keyboard.
+
+> Pause the music
+
+> Skip this song
+
+These act on whatever is playing, in any app or browser tab. The model is told only whether something
+is playing or paused, never the title.
 
 ### New mail as a card
 
@@ -277,6 +293,14 @@ Type into its box to ask about the mail:
 - **After a restart:** unread mail from the last 12 hours still gets a card (the newest five per account).
 - **Ask the bar too:** "any new mail?" lists the unread mail of your inboxes, and "what does Ann want?" reads one.
   Still read-only: a reply is a draft for you to copy.
+- **Older mail too:** "what did Ann write about the lease last month?" searches the inbox, read or unread, for
+  mail with those words in its sender, subject or text. The mail service does the searching, so nothing is
+  downloaded or kept beyond the few mails it finds. Only the inbox is searched, not other folders.
+
+- **A card you missed:** `/cards` lists the cards of the last week (mail, meetings, task check-ins, the day's
+  card). Enter on one puts it back at the top right. Until you quit the app a card that is shown again can
+  still answer questions about its mail; after a restart only what the card itself said is left, because a
+  mail's text is never written to disk.
 
 <p align="center"><img src="docs/images/mail.png" width="520" alt="The mail panel with one account, its calendar choice and the form for adding another"></p>
 
@@ -355,9 +379,53 @@ an hour ahead), otherwise ten minutes. You can ask about it in the card, and ask
 - **Which entries:** by default meetings, meaning entries with other people in them or an online meeting.
   All-day entries, cancelled or declined ones and entries marked "free" get no card. Each account has its own
   choice in `/mail`: meetings only, every entry, or none.
-- **Read-only:** the calendar is only read. Nothing can be created, changed, accepted or declined.
+- **Read-only unless you allow more:** the calendar is only read. Invitations cannot be accepted or declined,
+  and nothing is added, changed or deleted until you allow it for an account (below).
 - **Games:** a meeting card needs no model, so it also appears while a game is running.
 - Other calendars (Google, a calendar file) are not read yet.
+
+### Add to your calendar, change it, delete from it
+
+Off until you turn it on. In `/mail`, each Microsoft account has "Allow adding entries": it opens Microsoft's
+sign-in page once more, and from then on you can ask for entries in that account's calendar to be added,
+moved, renamed or deleted. Accounts you do not allow it for stay read-only, and mail is read-only either way.
+
+> Put a dentist appointment on Friday at 15:00 in my private calendar
+
+> Add a budget review tomorrow from 10 to 11:30 to my work calendar
+
+> Move tomorrow's budget review to 15:30
+
+> Delete the dentist appointment on Friday
+
+- **Always shown first:** the title, day, time, place and the calendar it would go into appear in the bar, and
+  nothing is added until you allow it.
+- **The right calendar:** with more than one account, each has a name in `/mail` ("work", "private", or one of
+  your own such as "family"). An entry goes where you say. When you do not say, you are asked, and your answer
+  decides. The app never picks a calendar by guessing from what the entry is about: only your own words choose
+  it, and that check is done by the app, not by the model.
+- **Changing and deleting:** say a few words of the entry's title and the day it is on. The app finds it in
+  whichever calendar it is in and shows it as it is and as it would be; nothing happens until you allow it.
+  What you did not ask to change stays: a moved entry keeps its length, a renamed one its time. When two
+  entries match you are asked which, and when none does, nothing is touched.
+- **Only your own entries:** nobody is invited to a new entry, and an entry with other people in it, or one
+  somebody else set up, cannot be changed or deleted from here, because that would send them a notice. Do
+  those in your calendar app.
+- With one account there is nothing to choose and no question.
+
+### Your day on a card
+
+Once a day, from 08:00 on, a card lists what the day holds: today's calendar entries, the tasks that are
+overdue or due today or tomorrow, today's reminders, and the unread mail in your inboxes by sender and
+subject. `/today` shows it whenever you ask.
+
+- **No model:** the card is put together from the entries themselves, so nothing is summarized, left out
+  or made up, and it appears at once. You can ask about it in the card; that answer comes from the model.
+- **When:** the first time the app is running between the set time and five hours after it, and not over a
+  game (it comes when the game ends). A day with nothing on it gets no card.
+- **Only what is set up:** without a Microsoft account there is no calendar part, without a mail account no
+  mail part.
+- `briefingTime` in the settings file sets the time (`"07:30"`); an empty text turns the card off.
 
 ### Ask about an area of the screen
 
@@ -420,8 +488,13 @@ Select text in any app and press **Alt+S**. A small toolbar appears at the mouse
 
 ### Translate
 
-Translates the selection into English, whatever language it is in. For example, with this German
-email selected:
+Translates the selection into your language: the first one in `languages` in the settings file
+(English unless you changed it). A text that is already in that language goes into your second
+language instead, so with English and Spanish set up one click works in both directions. Under the
+translation are your languages as one-click choices and a field for any other: type "Japanese" or
+"Brazilian Portuguese" and press Enter, and the same text is translated into it. A language you
+typed is kept as a choice for next time (the last four). For example, with this German email
+selected:
 
 > Sehr geehrte Frau Becker, vielen Dank für Ihre Anfrage. Die Lieferung der bestellten Ersatzteile
 > verzögert sich leider um etwa zwei Wochen, da unser Zulieferer Engpässe gemeldet hat. Wir rechnen
@@ -487,6 +560,7 @@ to the model.
 | `/get` | Download a model: search Hugging Face, pick a version, and it is fetched in the background |
 | `/tune` | How the model in use loads: context size, graphics card, memory, thinking |
 | `/context` | Context size for the model in use, saved per model |
+| `/load` | Load the model in use into memory now, instead of with your next request |
 | `/eject` | Unload the model from memory |
 | `/snip` | Select an area of the screen to ask about |
 | `/attach` | Attach pictures or documents to your next request |
@@ -498,6 +572,8 @@ to the model.
 | `/clipboard` | Text you copied recently; Enter copies it again |
 | `/mail` | Mail accounts to watch: add or remove one, and choose which new mail gets a card |
 | `/card` | Preview of the corner card with a made-up mail |
+| `/cards` | The cards of the last week; Enter shows one again |
+| `/today` | Your day on a card: calendar, tasks due, reminders, unread mail |
 | `/clear` | Start a new conversation |
 | `/engine` | What runs the model: install or update the built-in engine, choose its build, the models folder, or another server |
 | `/settings` | Web search service and key, start with Windows, another server's address and token |
@@ -568,7 +644,9 @@ with the network cable unplugged.
 - **Passwords, keys and sign-ins** are stored encrypted by Windows for your user account, are never
   shown again after you type them, and are never written to the log.
 - **Mail and calendar are read-only.** The app asks Microsoft only for permission to read, and opens
-  other inboxes in read-only mode. Nothing can be sent, moved, deleted or marked as read.
+  other inboxes in read-only mode. Nothing can be sent, moved, deleted or marked as read. The one exception is
+  yours to switch on: adding, changing and deleting your own calendar entries, per account, each one shown to
+  you first.
 - **Hidden from screen sharing.** The bar, the toolbar and the cards are left out of screenshots,
   recordings and screen shares.
 - **Clipboard history** is kept in memory only, is gone when the app closes, and skips copies that
@@ -814,6 +892,7 @@ Tray icon → **Open settings and log folder** → `config.json`. Restart the ap
 | `modelProfile` | `auto` | Which model family's settings a model gets: `auto` goes by the model's name, or name a family from `src/profiles.js` (`qwen`, `general`) |
 | `mailTasks` | `true` | List what each mail that gets a card asks of you (`/tasks`) |
 | `taskCheckIns` | `true` | Ask how the tasks are going with a card; the answer updates the list |
+| `briefingTime` | `08:00` | When the card with your day comes (calendar, tasks due, reminders, unread mail), once a day. Empty for none; `/today` shows it at any time |
 | `calendarCards` | `meetings` | What a newly added Microsoft account starts with for cards before calendar entries: `meetings` (with other people, or online), `all`, or `off`. Each account's own choice is in `/mail` |
 | `calendarLeadMinutes` | `10` | How long before the start the card comes, for entries without a reminder of their own |
 | `mailCards` | `people` | Which new mail gets a card: `people` (no newsletters, lists or automatic senders), `all`, or `off` |
@@ -825,6 +904,7 @@ Tray icon → **Open settings and log folder** → `config.json`. Restart the ap
 | `keepConversationSeconds` | `20` | Reopening the bar sooner than this continues the conversation |
 | `maxSteps` | `20` | Most tool steps per request |
 | `rewritePresets` | Fix grammar, Make formal, Shorten | One-click choices under the toolbar's Rewrite button |
+| `translateLanguages` | none | Languages you typed under a translation in the toolbar, newest first, offered there as one-click choices (the last four) |
 
 `activity.log` in the same folder records each request, the tools that ran and the answers. It
 stays on your PC.

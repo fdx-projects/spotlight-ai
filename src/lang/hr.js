@@ -89,6 +89,12 @@ module.exports = {
 
   // Words for the instant controls and timers ("volume 30", "wifi off", "timer 10 min"). Regular-expression text.
 
+  calendars: {
+    calendar: ['kalendar'],
+    work: ['posao', 'poslu', 'poslovni', 'poslovnom', 'poslovnog', 'firma', 'firme', 'firmin', 'ured'],
+    private: ['privatni', 'privatnom', 'privatnog', 'privatno', 'osobni', 'osobnom', 'osobnog', 'kucni'],
+  },
+
   controls: {
 
     volume: ['glasnoca', 'zvuk'],
@@ -113,6 +119,10 @@ module.exports = {
 
     lock: ['zakljucaj', 'zakljucaj racunalo'],
 
+    play: ['pusti', 'nastavi', 'pusti glazbu'],
+    pause: ['pauza', 'pauziraj'],
+    next: ['sljedeca', 'sljedeca pjesma'],
+    previous: ['prethodna', 'prethodna pjesma'],
     timer: ['timer', 'tajmer', 'odbrojavanje'],
 
     hours: ['h', 'sata?', 'sati'],

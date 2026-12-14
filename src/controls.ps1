@@ -1,7 +1,7 @@
-# System controls for Spotlight AI: volume, mute, brightness, dark or light mode, Wi-Fi, Bluetooth.
+# System controls for Spotlight AI: volume, mute, brightness, dark or light mode, Wi-Fi, Bluetooth, media playback.
 # What to do comes in two environment variables, so nothing typed ends up in a command line:
-#   SPOT_CONTROL = status | volume | mute | brightness | theme | wifi | bluetooth
-#   SPOT_VALUE   = 0-100 | true/false | dark/light | on/off
+#   SPOT_CONTROL = status | volume | mute | brightness | theme | wifi | bluetooth | media
+#   SPOT_VALUE   = 0-100 | true/false | dark/light | on/off | play/pause/toggle/next/previous/stop
 # The answer is one line of JSON.
 $ErrorActionPreference = 'Stop'
 $control = $env:SPOT_CONTROL
@@ -118,6 +118,14 @@ function Get-Radios {
     return @(Wait-Async ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]))
 }
 
+# The player Windows shows in its own media flyout (a music app, a browser tab with a video), or nothing.
+# Only its state is read here, never the title: a title comes from a web page or a file, not from the user.
+function Get-MediaSession {
+    [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime] | Out-Null
+    $manager = Wait-Async ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+    return $manager.GetCurrentSession()
+}
+
 $themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $answer = @{ ok = $true }
 try {
@@ -129,6 +137,23 @@ try {
             $answer.brightness = if ($null -ne $laptop) { @($laptop) } else { @([SpotMonitors]::Brightness(-1)) }
             $answer.theme = if ((Get-ItemProperty $themeKey).AppsUseLightTheme -eq 0) { 'dark' } else { 'light' }
             $answer.radios = @(Get-Radios | ForEach-Object { @{ kind = [string]$_.Kind; state = [string]$_.State } })
+            $answer.media = ''
+            try { $session = Get-MediaSession; if ($session) { $answer.media = [string]$session.GetPlaybackInfo().PlaybackStatus } } catch { }
+        }
+        'media' {
+            $session = Get-MediaSession
+            if (-not $session) { $answer.ok = $false; $answer.error = 'Nothing that plays music or video is open right now.' }
+            else {
+                $done = $false
+                if ($value -eq 'play') { $done = Wait-Async ($session.TryPlayAsync()) ([bool]) }
+                elseif ($value -eq 'pause') { $done = Wait-Async ($session.TryPauseAsync()) ([bool]) }
+                elseif ($value -eq 'toggle') { $done = Wait-Async ($session.TryTogglePlayPauseAsync()) ([bool]) }
+                elseif ($value -eq 'next') { $done = Wait-Async ($session.TrySkipNextAsync()) ([bool]) }
+                elseif ($value -eq 'previous') { $done = Wait-Async ($session.TrySkipPreviousAsync()) ([bool]) }
+                elseif ($value -eq 'stop') { $done = Wait-Async ($session.TryStopAsync()) ([bool]) }
+                if (-not $done) { $answer.ok = $false; $answer.error = 'The player did not take that.' }
+                else { Start-Sleep -Milliseconds 300; $answer.playing = [string]$session.GetPlaybackInfo().PlaybackStatus }
+            }
         }
         'volume' { [SpotAudio]::SetVolume([int]$value); $answer.volume = [SpotAudio]::GetVolume() }
         'mute' { [SpotAudio]::SetMute($value -eq 'true'); $answer.muted = [SpotAudio]::GetMute() }

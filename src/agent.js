@@ -238,6 +238,8 @@ class Agent {
       return `ERROR: there is no tool named "${call.name}".`;
     }
 
+    // Some checks need a look first (which calendar entry is meant): the app does it here, so the user is shown the real thing.
+    if (this.safetyCtx.prepare) { try { await this.safetyCtx.prepare(call.name, args); } catch { /* the check below then shows what was asked, and the tool refuses */ } }
     const verdict = classify(call.name, args, this.safetyCtx);
     const step = { id, tool: call.name, title: verdict.title, detail: verdict.detail };
 

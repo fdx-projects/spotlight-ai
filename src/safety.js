@@ -609,12 +609,33 @@ function classify(tool, args, ctx) {
     }
     case 'check_mail':
       // Inboxes are only read. What they hold stays on this PC unless the model is somewhere else.
-      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your mail', 'The model server is not on this PC, so your unread mail would leave it.', 'Sends mail from your inboxes over the network');
-      return out('allow', 'Mail', args.read ? `reading number ${args.read}` : 'unread mail');
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your mail', `The model server is not on this PC, so ${args.search ? `the mail found for "${String(args.search).slice(0, 60)}"` : 'your unread mail'} would leave it.`, 'Sends mail from your inboxes over the network');
+      return out('allow', 'Mail', args.read ? `reading number ${args.read}` : args.search ? `search: ${String(args.search).slice(0, 60)}` : 'unread mail');
     case 'list_events':
       // The calendar is only read. It stays on this PC unless the model is somewhere else.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your calendar', 'The model server is not on this PC, so your calendar entries would leave it.', 'Sends calendar entries over the network');
       return out('allow', 'Calendar', `${String(args.from || 'today')}${Number(args.days) > 1 ? `, ${Math.round(Number(args.days))} days` : ''}`);
+    case 'add_event': {
+      // Something is written outside this PC, into a calendar other people may see: always shown first, with the
+      // calendar it would go into. The app works that out (main.js planEvent); the same plan is what gets added.
+      const plan = ctx.eventPlan ? ctx.eventPlan(args) : null;
+      if (plan && plan.error) return out('allow', 'Add to the calendar', 'nothing is added: something is missing');
+      if (plan && plan.ask) return out('allow', 'Add to the calendar', 'nothing is added: asks which calendar first');
+      if (!plan) return guardElevated(out('confirm', 'Add to your calendar', `${String(args.title || '').slice(0, 120)}\n${String(args.day || '')} ${String(args.start || '')}`, 'Adds an entry to your calendar'));
+      const lines = [plan.title.slice(0, 120), plan.when, ...(plan.place ? [plan.place.slice(0, 120)] : []), `${plan.label} calendar (${plan.account.address})`];
+      return guardElevated(out('confirm', 'Add to your calendar', lines.join('\n'), `Adds an entry to your ${plan.label} calendar`));
+    }
+    case 'change_event':
+    case 'delete_event': {
+      // The app has looked the entry up (main.js prepareEvent): the user is shown that entry, as it is and as it
+      // would be, and the tool acts only on what was shown. Without a looked-up entry the tool changes nothing.
+      const gone = tool === 'delete_event';
+      const plan = ctx.changePlan ? ctx.changePlan(tool, args) : null;
+      if (plan && plan.error) return out('allow', gone ? 'Delete a calendar entry' : 'Change a calendar entry', 'nothing is changed: the entry was not found or may not be changed');
+      if (!plan) return guardElevated(out('confirm', gone ? 'Delete a calendar entry' : 'Change a calendar entry', `${String(args.which || '').slice(0, 120)}\n${String(args.day || '')}`, 'Changes your calendar'));
+      const lines = [plan.title.slice(0, 120), ...(gone ? [plan.was] : [`was: ${plan.was}`, ...plan.changes.map((c) => c.slice(0, 160))]), `${plan.label} calendar (${plan.account.address})`];
+      return guardElevated(out('confirm', gone ? 'Delete this calendar entry' : 'Change this calendar entry', lines.join('\n'), gone ? `Deletes the entry from your ${plan.label} calendar` : `Changes an entry in your ${plan.label} calendar`));
+    }
     case 'list_tasks':
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your task list', 'The model server is not on this PC, so your tasks (taken from your mail) would leave it.', 'Sends your task list over the network');
       return out('allow', 'Task list', '');
@@ -630,7 +651,7 @@ function classify(tool, args, ctx) {
     }
     case 'set_reminder':
       // A notification at a later time, from the app's own list.
-      return out('allow', 'Set a reminder', `${String(args.text || '')}${args.at ? ` at ${args.at}` : args.in_minutes ? ` in ${args.in_minutes} min` : ''}`);
+      return out('allow', 'Set a reminder', `${String(args.text || '')}${args.day ? ` on ${args.day}` : ''}${args.at ? ` at ${args.at}` : args.in_minutes ? ` in ${args.in_minutes} min` : ''}${args.repeat ? `, ${args.repeat}` : ''}`);
     case 'list_reminders':
       return out('allow', 'List reminders', '');
     case 'cancel_reminder':

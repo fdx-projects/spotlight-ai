@@ -374,6 +374,7 @@ function control(text) {
   if (is('dark')) return { control: 'theme', value: 'dark' };
   if (is('light')) return { control: 'theme', value: 'light' };
   if (is('lock')) return { control: 'lock', value: '' };
+  for (const key of ['pause', 'play', 'next', 'previous']) if (is(key)) return { control: 'media', value: key };
   for (const radio of ['wifi', 'bluetooth']) {
     for (const state of ['on', 'off']) {
       // "wifi off" and, where the verb comes first, "ugasi wifi"

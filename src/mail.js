@@ -158,19 +158,59 @@ class MailWatch {
           }
         }
         fresh.sort((a, b) => b.uid - a.uid);
-        const mails = [];
-        for (const m of fresh.slice(0, most)) {
-          const one = await client.fetchOne(String(m.uid), { uid: true, source: { maxLength: 24000 } }, { uid: true });
-          if (!one || !one.source) continue;
-          const message = await readMessage(one.source);
-          mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text });
-        }
+        const mails = await this.readFor(client, fresh.slice(0, most));
         out.push({ account: account.address, more: Math.max(0, fresh.length - mails.length), mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });
       }
     }
     return out;
+  }
+
+  /**
+   * The mail of every watched inbox, read or unread, old or new, that holds all the words (in its sender, subject or
+   * text), newest first. The server does the looking, one word at a time; only the inbox, the one folder that is open.
+   * @param {string} words
+   * @param {{days?: number, most?: number}} [o]   days: only mail of the last so many days
+   */
+  async search(words, { days = 0, most = 8 } = {}) {
+    const list = String(words || '').replace(/["\\]/g, ' ').split(/\s+/).filter((w) => w.length > 1).slice(0, 5);
+    const since = days > 0 ? new Date(Date.now() - days * 86400000) : null;
+    const accounts = new Map(this.accounts().map((a) => [a.id, a]));
+    const out = [];
+    for (const [id, run] of this.running) {
+      const account = accounts.get(id);
+      if (!account) continue;
+      const client = run.client;
+      if (run.status !== 'connected' || !client || !client.mailbox) { out.push({ account: account.address, error: run.error || 'not connected right now', mails: [] }); continue; }
+      try {
+        let uids = list.length ? null : [];
+        for (const word of list) {
+          const found = await client.search({ text: word, ...(since ? { since } : {}) }, { uid: true });
+          const has = new Set(found || []);
+          uids = uids ? uids.filter((uid) => has.has(uid)) : [...has];
+          if (!uids.length) break;
+        }
+        uids.sort((a, b) => b - a);
+        const mails = await this.readFor(client, uids.slice(0, most).map((uid) => ({ uid })));
+        out.push({ account: account.address, more: Math.max(0, uids.length - mails.length), mails });
+      } catch (err) {
+        out.push({ account: account.address, error: err.message, mails: [] });
+      }
+    }
+    return out;
+  }
+
+  /** These messages as the model gets them: the first 24 kB of each, read without marking anything. */
+  async readFor(client, picks) {
+    const mails = [];
+    for (const m of picks) {
+      const one = await client.fetchOne(String(m.uid), { uid: true, source: { maxLength: 24000 } }, { uid: true });
+      if (!one || !one.source) continue;
+      const message = await readMessage(one.source);
+      mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text });
+    }
+    return mails;
   }
 
   client(account, pass) {

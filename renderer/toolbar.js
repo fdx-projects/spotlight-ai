@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const root = $('root');
 const thread = $('thread');
-const LABELS = { summarize: 'Summarizing', translate: 'Translating to English', ask: 'Thinking', replace: 'Rewriting' };
+const LABELS = { summarize: 'Summarizing', translate: 'Translating', ask: 'Thinking', replace: 'Rewriting' };
 let answerNode = null; // the answer currently being written
 let rewriting = false; // the thread shows a Rewrite: the box underneath changes the pasted text again
 
@@ -33,6 +33,25 @@ function reset() {
   $('ask').placeholder = 'Ask a follow-up';
   $('replace').hidden = false;
   $('presets').hidden = true;
+  $('langs').hidden = true;
+  $('langs').replaceChildren();
+}
+
+// Under a translation: the same text into another language, one click for the user's own and the ones typed before.
+function fillLanguages(names, current) {
+  const box = el('input');
+  box.id = 'language';
+  box.type = 'text';
+  box.placeholder = 'Other language';
+  box.autocomplete = 'off';
+  box.spellcheck = false;
+  box.setAttribute('aria-label', 'Translate into another language');
+  $('langs').replaceChildren(...names.map((name) => {
+    const button = el('button', null, name);
+    button.setAttribute('aria-pressed', String(name === current));
+    button.addEventListener('click', () => tb.act('translate', name));
+    return button;
+  }), box);
 }
 
 function scrollDown() {
@@ -76,6 +95,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') tb.close();
   else if (e.key === 'Enter' && document.activeElement === $('ask')) sendQuestion();
   else if (e.key === 'Enter' && document.activeElement === $('instruction')) sendInstruction();
+  else if (e.key === 'Enter' && document.activeElement && document.activeElement.id === 'language' && document.activeElement.value.trim()) tb.act('translate', document.activeElement.value.trim());
 });
 
 tb.on('tb-show', (d) => {
@@ -100,12 +120,13 @@ tb.on('tb-hide', () => {
     stopBackdrop();
   }, 200);
 });
-tb.on('tb-start', ({ kind, question, follow, before }) => {
+tb.on('tb-start', ({ kind, question, follow, before, label, languages, language }) => {
   if (kind === 'ask' || (kind === 'replace' && follow)) {
     thread.append(el('div', 'q', question)); // a follow-up continues the thread
   } else {
     reset(); // Summarize / Translate / Rewrite start over
     setPressed(kind);
+    if (kind === 'translate') fillLanguages(languages || [], language || '');
     if (kind === 'replace') {
       // Rewrite: what was selected, what was asked, then (below) what it became
       rewriting = true;
@@ -119,7 +140,7 @@ tb.on('tb-start', ({ kind, question, follow, before }) => {
   $('output').hidden = false;
   $('foot').hidden = true;
   $('status').hidden = false;
-  $('status').lastChild.textContent = `${LABELS[kind] || 'Working'}…`;
+  $('status').lastChild.textContent = `${label || LABELS[kind] || 'Working'}…`;
   scrollDown();
 });
 tb.on('tb-text', ({ text, done, note }) => {
@@ -134,6 +155,7 @@ tb.on('tb-text', ({ text, done, note }) => {
     answerNode = null;
     $('note').textContent = note || '';
     $('note').hidden = !note;
+    $('langs').hidden = !$('langs').childElementCount;
     $('foot').hidden = false;
     if (document.hasFocus()) $('ask').focus();
   }
@@ -147,6 +169,7 @@ tb.on('tb-error', ({ text }) => {
   thread.append(el('div', 'a error', text));
   answerNode = null;
   $('foot').hidden = thread.querySelectorAll('.a:not(.error)').length === 0;
+  $('langs').hidden = !$('langs').childElementCount;
   scrollDown();
 });
 

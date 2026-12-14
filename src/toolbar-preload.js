@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const EVENTS = ['tb-show', 'tb-hide', 'tb-start', 'tb-text', 'tb-error', 'tb-note'];
 
 contextBridge.exposeInMainWorld('tb', {
-  act: (kind) => ipcRenderer.send('tb-act', kind),
+  act: (kind, language) => ipcRenderer.send('tb-act', kind, language),
   close: () => ipcRenderer.send('tb-close'),
   backdropFrozen: () => ipcRenderer.send('backdrop-frozen'),
   copy: () => ipcRenderer.send('tb-copy'),

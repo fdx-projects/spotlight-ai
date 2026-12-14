@@ -104,6 +104,37 @@ test('a wrong password is said plainly and not tried again', async () => {
   await server.close();
 });
 
+test('old mail is found by its words, read or unread, without marking anything', async () => {
+  const ago = (days) => new Date(Date.now() - days * 86400000).toUTCString();
+  const server = await fakeImap({ user: 'me@example.org', pass: 'pw', messages: [
+    { raw: rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Lease renewal', text: 'The new lease starts in March.', date: ago(40) }), flags: ['\\Seen'] },
+    { raw: rawMail({ from: 'Tom Baker <tom@example.org>', subject: 'Lunch', text: 'Shall we talk about the lease over lunch?', date: ago(2) }), flags: ['\\Seen'] },
+    { raw: rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Figures', text: 'Totals attached.', date: ago(1) }) },
+  ] });
+  const account = { id: 'a1', address: 'me@example.org', host: '127.0.0.1', port: server.port, secure: false };
+  const watch = new MailWatch({ accounts: () => [account], password: () => 'pw', stateFile: stateFile(), onMail: () => {}, retryMs: 50, noopMs: 60000 });
+  const subjects = (boxes) => boxes[0].mails.map((x) => x.subject);
+  try {
+    watch.refresh();
+    assert.match((await watch.search('lease'))[0].error || 'not connected', /connect/);
+    await until(() => watch.status()[0].status === 'connected');
+    const found = await watch.search('lease');
+    assert.strictEqual(found[0].account, 'me@example.org');
+    assert.deepStrictEqual(subjects(found), ['Lunch', 'Lease renewal']); // newest first, both long read
+    assert.match(found[0].mails[1].text, /starts in March/);
+    assert.deepStrictEqual(subjects(await watch.search('Ann "lease"')), ['Lease renewal']); // every word, wherever it stands
+    assert.deepStrictEqual(subjects(await watch.search('lease', { days: 7 })), ['Lunch']);
+    assert.strictEqual((await watch.search('lease', { most: 1 }))[0].more, 1);
+    assert.deepStrictEqual(subjects(await watch.search('nothing-like-this')), []);
+    assert.deepStrictEqual(subjects(await watch.search('a')), []); // a single letter is no search
+    assert.ok(server.commands.includes('UID SEARCH'));
+    assert.deepStrictEqual(server.writes, []); // nothing was marked, moved or deleted
+  } finally {
+    watch.stop();
+    await server.close();
+  }
+});
+
 test('the unread mail of an inbox is listed for the model, newest first, without marking anything', async () => {
   const server = await fakeImap({ user: 'me@example.org', pass: 'pw', messages: [
     { raw: rawMail({ from: 'Old Friend <old@example.org>', subject: 'Read long ago' }), flags: ['\\Seen'] },

@@ -203,3 +203,183 @@ test('the unread mail of a Microsoft inbox is listed for the model, newest first
     await ms.close();
   }
 });
+
+test('old mail of a Microsoft inbox is found by its words, read or unread', async () => {
+  const { ms, account } = await signedIn();
+  try {
+    const { GraphWatch } = require('../src/msgraph');
+    const watch = new GraphWatch({ clientId: () => CLIENT, accounts: () => [account], token: (a) => a.token, saveToken: (a, t) => { a.token = t; }, stateFile: path.join(os.tmpdir(), `spot-search-${process.pid}.json`), onMail: () => {}, whyNoCard: () => '' });
+    const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
+    ms.add({ from: 'Ann Lee', address: 'ann@example.org', subject: 'Lease renewal', text: 'The new lease starts in March.', isRead: true, at: ago(40) });
+    ms.add({ from: 'Tom Baker', subject: 'Lunch', text: 'Shall we talk about the lease over lunch?', isRead: true, at: ago(2) });
+    ms.add({ from: 'Ann Lee', address: 'ann@example.org', subject: 'Figures', text: 'Totals attached.', at: ago(1) });
+    const subjects = (boxes) => boxes[0].mails.map((x) => `${x.from}: ${x.subject}`);
+    const found = await watch.search('lease');
+    assert.deepStrictEqual(subjects(found), ['Tom Baker: Lunch', 'Ann Lee: Lease renewal']);
+    assert.match(found[0].mails[1].text, /starts in March/);
+    assert.deepStrictEqual(subjects(await watch.search('ann "lease" (zebra:')), []); // the search's own signs are taken out, the words stay: no mail has all three
+    assert.deepStrictEqual(subjects(await watch.search('ann: "lease"')), ['Ann Lee: Lease renewal']);
+    assert.deepStrictEqual(subjects(await watch.search('lease', { days: 7 })), ['Tom Baker: Lunch']);
+    assert.strictEqual((await watch.search('lease', { most: 1 }))[0].more, 1);
+    assert.ok(ms.calls.every((x) => /^(GET|POST \/login\/token)/.test(x)));
+  } finally {
+    await ms.close();
+  }
+});
+
+test('which calendar an entry goes into: the one the user names, else they are asked', () => {
+  const { chooseCalendar, namedIn, labelOf } = require('../src/calendar');
+  const lang = require('../src/lang');
+  lang.use(['en', 'hr', 'de']);
+  const groups = lang.calendars();
+  const work = { id: 'w', address: 'ann@company.example', write: true };
+  const home = { id: 'p', address: 'ann.lee@outlook.example', write: true };
+  const both = [work, home];
+  assert.deepStrictEqual([labelOf(work), labelOf(home), labelOf({ address: 'x@y.example', label: ' Family! ' })], ['work', 'private', 'family']);
+  const pick = (userText, said = '', accounts = both, earlier = '') => { const c = chooseCalendar({ accounts, said, userText, earlier, groups }); return c.account ? `${c.account.id}:${c.how}` : c.ask ? 'ask' : `error: ${c.error}`; };
+  // said by the user: that one, whatever the model gave
+  assert.strictEqual(pick('put the dentist on friday at 3 in my private calendar', 'work'), 'p:named');
+  assert.strictEqual(pick('Add a review tomorrow at 10 to the work calendar'), 'w:named');
+  assert.strictEqual(pick('stavi sastanak sutra u 10 u poslovni kalendar'), 'w:named');
+  assert.strictEqual(pick('zubar u petak u 15, privatni kalendar', 'work'), 'p:named');
+  assert.strictEqual(pick('Trag das Meeting morgen um 10 in meinen Arbeitskalender ein'), 'w:named');
+  assert.strictEqual(pick('add it to ann.lee@outlook.example please'), 'p:named');
+  // a short answer to "which calendar?"
+  assert.strictEqual(pick('work'), 'w:named');
+  assert.strictEqual(pick('the personal one', 'work'), 'p:named');
+  // "work" as an ordinary word names no calendar
+  assert.deepStrictEqual(namedIn('lunch with Tom after work on friday at one, add it to my calendar', both, groups), []);
+  assert.strictEqual(pick('lunch with Tom after work on friday at one, add it to my calendar'), 'ask');
+  assert.strictEqual(pick('block friday 14 to 15 for a call'), 'ask');
+  assert.strictEqual(pick('put it in both my work calendar and my private calendar'), 'ask');
+  // not said: the model's own choice is not taken, however sure it sounds
+  assert.strictEqual(pick('dentist on friday at 3', 'private'), 'ask');
+  assert.strictEqual(pick('dentist on friday at 3', 'personal calendar'), 'ask');
+  assert.strictEqual(pick('dentist on friday at 3', 'my calendar'), 'ask');
+  assert.strictEqual(pick('dentist on friday at 3', 'holidays'), 'ask');
+  // said earlier in the conversation, and the model kept to it
+  assert.strictEqual(pick('at 15:00', 'private', both, 'add a dentist appointment to my private calendar on friday'), 'p:named');
+  // one calendar only: no question
+  assert.strictEqual(pick('dentist on friday at 3', '', [home]), 'p:only');
+  // a calendar that may only be read
+  const readOnly = [work, { ...home, write: false }];
+  assert.match(pick('put it in my private calendar', '', readOnly), /^error: The private calendar \(ann\.lee@outlook\.example\) is read-only/);
+  assert.strictEqual(pick('dentist on friday at 3', '', readOnly), 'ask');
+  assert.match(pick('dentist', '', [{ ...work, write: false }]), /^error: No calendar can be added to yet/);
+  // a name of the user's own
+  const named = [work, { ...home, label: 'family' }];
+  assert.strictEqual(pick('add the school play on friday at 18 to the family calendar', '', named), 'p:named');
+  assert.strictEqual(pick('add it to my private calendar', '', named), 'ask');
+});
+
+test('an entry\'s times come from the day and the clock times as said', () => {
+  const { eventTimes, whenLine, eventBody } = require('../src/calendar');
+  const day = new Date(2026, 11, 18);
+  const hm = (t) => (t.error ? t.error : `${whenLine(t)}`);
+  assert.strictEqual(hm(eventTimes({ day, start: '14:00', end: '15:30' })), 'Friday, 18 December 2026, 14:00–15:30');
+  assert.strictEqual(hm(eventTimes({ day, start: '9' })), 'Friday, 18 December 2026, 09:00–10:00'); // an hour when no end is given
+  assert.strictEqual(hm(eventTimes({ day, start: '3pm', minutes: 30 })), 'Friday, 18 December 2026, 15:00–15:30');
+  assert.strictEqual(hm(eventTimes({ day, start: '22:00', end: '01:00' })), 'Friday, 18 December 2026, 22:00–01:00 the next day');
+  assert.strictEqual(hm(eventTimes({ day, allDay: true })), 'Friday, 18 December 2026, all day');
+  assert.match(hm(eventTimes({ day })), /start time is missing/);
+  assert.match(hm(eventTimes({ day, start: 'afternoon' })), /is not a time/);
+  assert.match(hm(eventTimes({ day: null, start: '10:00' })), /day is missing/);
+  const body = eventBody({ title: ' Dentist ', ...eventTimes({ day, start: '14:00' }), place: 'Main Street 4', zone: 'Europe/Zagreb' });
+  assert.deepStrictEqual(body, { subject: 'Dentist', start: { dateTime: '2026-12-18T14:00:00', timeZone: 'Europe/Zagreb' }, end: { dateTime: '2026-12-18T15:00:00', timeZone: 'Europe/Zagreb' }, isAllDay: false, location: { displayName: 'Main Street 4' } });
+  assert.strictEqual(body.attendees, undefined); // nobody is ever invited
+  const whole = eventBody({ title: 'Day off', ...eventTimes({ day, allDay: true }), zone: 'UTC' });
+  assert.deepStrictEqual([whole.start.dateTime, whole.end.dateTime, whole.isAllDay], ['2026-12-18T00:00:00', '2026-12-19T00:00:00', true]);
+});
+
+test('an entry is added only to an account that was signed in for it', async () => {
+  const ms = await fakeMicrosoft({ clientId: CLIENT, users: [{ address: 'ann@example.org', name: 'Ann Lee' }, { address: 'ann.lee@outlook.example', name: 'Ann Lee' }] });
+  process.env.SPOTLIGHT_AI_MS_LOGIN_URL = ms.loginUrl;
+  process.env.SPOTLIGHT_AI_GRAPH_URL = ms.graphUrl;
+  const msgraph = require('../src/msgraph');
+  const { CalendarWatch, eventTimes } = require('../src/calendar');
+  const open = (url) => fetch(url).then((r) => r.text());
+  const first = await msgraph.signIn({ clientId: CLIENT, openUrl: open });
+  const second = await msgraph.signIn({ clientId: CLIENT, openUrl: open });
+  assert.deepStrictEqual([first.address, second.address], ['ann@example.org', 'ann.lee@outlook.example']);
+  const work = { id: 'w', address: first.address, token: first.refreshToken, write: false };
+  const home = { id: 'p', address: second.address, token: second.refreshToken, write: false };
+  const access = msgraph.tokenSource({ clientId: () => CLIENT, token: (a) => a.token, saveToken: (a, t) => { a.token = t; }, scopes: (a) => (a.write ? msgraph.SCOPES_WRITE : msgraph.SCOPES) });
+  const watch = new CalendarWatch({ clientId: () => CLIENT, accounts: () => [work, home], access, onDue: () => {} });
+  const entry = { title: 'Dentist', ...eventTimes({ day: new Date(2026, 11, 18), start: '14:00' }), place: 'Main Street 4' };
+  // signed in to read only: Microsoft refuses, and the message says what to do
+  await assert.rejects(watch.create(home, entry), /covers reading only\. Allow adding entries for it under \/mail/);
+  assert.strictEqual(ms.created.length, 0);
+  // the user allows it for the private account: the same account signs in again, asking for the calendar as well
+  const again = await msgraph.signIn({ clientId: CLIENT, openUrl: open, scopes: msgraph.SCOPES_WRITE, hint: home.address });
+  assert.strictEqual(again.address, home.address);
+  home.token = again.refreshToken;
+  home.write = true;
+  access.forget(home.id);
+  await watch.create(home, entry);
+  assert.deepStrictEqual(ms.created.map((e) => [e.account, e.subject, e.start.dateTime, e.end.dateTime, e.location.displayName, e.attendees]), [['ann.lee@outlook.example', 'Dentist', '2026-12-18T14:00:00', '2026-12-18T15:00:00', 'Main Street 4', undefined]]);
+  // the other account still cannot be written to, and its mail permission was not touched
+  await assert.rejects(watch.create(work, entry), /covers reading only/);
+  assert.strictEqual(ms.created.length, 1);
+  assert.strictEqual(ms.calls.filter((c) => c.startsWith('POST /graph')).length, 3);
+  await ms.close();
+});
+
+test('the entry a change means is found by its title words, and keeps what was not asked to change', () => {
+  const { findEntries, movedTimes, whenLine, changeBody, timesOf } = require('../src/calendar');
+  const at = (h, m = 0) => new Date(2026, 11, 15, h, m).getTime();
+  const entry = (title, h, o = {}) => ({ event: { title, start: at(h), end: at(h + 1), allDay: false, ...o }, account: { id: 'w' } });
+  const day = [entry('Budget review', 14), entry('Dentist', 10), entry('Dentist check-up for Mia', 16), entry('Zubar – kontrola', 18)];
+  const titles = (which, time) => findEntries(day, which, time).map((e) => e.event.title);
+  assert.deepStrictEqual(titles('budget review'), ['Budget review']);
+  assert.deepStrictEqual(titles('the review'), ['Budget review']);
+  assert.deepStrictEqual(titles('reviews'), ['Budget review']); // a plural still finds it
+  assert.deepStrictEqual(titles('dentist'), ['Dentist', 'Dentist check-up for Mia']); // two: the user is asked
+  assert.deepStrictEqual(titles('dentist', '16:00'), ['Dentist check-up for Mia']);
+  assert.deepStrictEqual(titles('dentist check-up'), ['Dentist check-up for Mia']); // more words in common wins
+  assert.deepStrictEqual(titles('zubar'), ['Zubar – kontrola']);
+  assert.deepStrictEqual(titles('lunch'), []);
+  assert.strictEqual(titles('').length, 4); // no words: everything that day, so a day with one entry needs none
+  const review = day[0].event;
+  const line = (o) => { const t = movedTimes(review, o); return t.error || whenLine(t); };
+  assert.strictEqual(line({ start: '15:00' }), 'Tuesday, 15 December 2026, 15:00–16:00'); // same day, same length
+  assert.strictEqual(line({ day: new Date(2026, 11, 18) }), 'Friday, 18 December 2026, 14:00–15:00'); // same time
+  assert.strictEqual(line({ day: new Date(2026, 11, 18), start: '9', end: '11:30' }), 'Friday, 18 December 2026, 09:00–11:30');
+  assert.strictEqual(line({ minutes: 30 }), 'Tuesday, 15 December 2026, 14:00–14:30');
+  assert.match(line({ start: 'later' }), /is not a time/);
+  const dayOff = { title: 'Day off', start: Date.UTC(2026, 11, 15), end: Date.UTC(2026, 11, 16), allDay: true };
+  assert.strictEqual(whenLine(timesOf(dayOff)), 'Tuesday, 15 December 2026, all day');
+  assert.strictEqual(whenLine(movedTimes(dayOff, { day: new Date(2026, 11, 18) })), 'Friday, 18 December 2026, all day');
+  assert.deepStrictEqual(changeBody({ title: 'Budget review Q1' }), { subject: 'Budget review Q1' }); // only what changes is sent
+  assert.deepStrictEqual(Object.keys(changeBody({ times: movedTimes(review, { start: '15:00' }), zone: 'UTC' })), ['start', 'end', 'isAllDay']);
+});
+
+test('an entry is changed and deleted only in an account that allows it', async () => {
+  const ms = await fakeMicrosoft({ clientId: CLIENT });
+  process.env.SPOTLIGHT_AI_MS_LOGIN_URL = ms.loginUrl;
+  process.env.SPOTLIGHT_AI_GRAPH_URL = ms.graphUrl;
+  const msgraph = require('../src/msgraph');
+  const { CalendarWatch, movedTimes } = require('../src/calendar');
+  const open = (url) => fetch(url).then((r) => r.text());
+  const start = new Date(2026, 11, 15, 14, 0);
+  ms.addEvent({ subject: 'Budget review', start, own: true });
+  const account = { id: 'w', address: 'ann@example.org', token: (await msgraph.signIn({ clientId: CLIENT, openUrl: open })).refreshToken, write: false };
+  const access = msgraph.tokenSource({ clientId: () => CLIENT, token: (a) => a.token, saveToken: (a, t) => { a.token = t; }, scopes: (a) => (a.write ? msgraph.SCOPES_WRITE : msgraph.SCOPES) });
+  const watch = new CalendarWatch({ clientId: () => CLIENT, accounts: () => [account], access, onDue: () => {} });
+  const dayStart = new Date(2026, 11, 15).getTime();
+  const read = async () => (await watch.entries(dayStart, dayStart + 86400000)).entries;
+  const [found] = await read();
+  assert.deepStrictEqual([found.event.title, found.event.others, found.event.byMe, found.account.id], ['Budget review', [], true, 'w']);
+  await assert.rejects(watch.alter(account, found.event.id, { title: 'Other' }), /covers reading only/);
+  await assert.rejects(watch.alter(account, found.event.id), /covers reading only/);
+  account.token = (await msgraph.signIn({ clientId: CLIENT, openUrl: open, scopes: msgraph.SCOPES_WRITE, hint: account.address })).refreshToken;
+  account.write = true;
+  access.forget(account.id);
+  await watch.alter(account, found.event.id, { title: 'Budget review Q1', times: movedTimes(found.event, { start: '15:00' }) });
+  assert.deepStrictEqual([ms.altered[0].changed, ms.altered[0].subject, ms.altered[0].start.dateTime, ms.altered[0].end.dateTime], ['Budget review', 'Budget review Q1', '2026-12-15T15:00:00', '2026-12-15T16:00:00']);
+  assert.strictEqual((await read())[0].event.title, 'Budget review Q1');
+  await watch.alter(account, found.event.id);
+  assert.deepStrictEqual(ms.altered[1], { account: 'ann@example.org', deleted: 'Budget review Q1' });
+  assert.deepStrictEqual(await read(), []);
+  await assert.rejects(watch.alter(account, 'event-999'), /not found/);
+  await ms.close();
+});

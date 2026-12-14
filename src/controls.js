@@ -1,6 +1,7 @@
 'use strict';
 /*
- * System controls: volume, mute, brightness, dark or light mode, Wi-Fi, Bluetooth, lock.
+ * System controls: volume, mute, brightness, dark or light mode, Wi-Fi, Bluetooth, lock, and what is playing
+ * (play, pause, next, previous: asked of the player through Windows, so "pause" never starts anything).
  * The work is done by controls.ps1; this side checks what is asked and words the answer.
  */
 const { spawn, execFile } = require('child_process');
@@ -9,6 +10,8 @@ const path = require('path');
 
 const SCRIPT = path.join(__dirname, 'controls.ps1');
 const ON_OFF = new Set(['on', 'off']);
+const MEDIA = { play: 'play', resume: 'play', pause: 'pause', toggle: 'toggle', playpause: 'toggle', next: 'next', skip: 'next', previous: 'previous', prev: 'previous', back: 'previous', stop: 'stop' };
+const MEDIA_WORDS = { play: 'Resume what was playing', pause: 'Pause what is playing', toggle: 'Play or pause', next: 'Skip to the next track', previous: 'Go back to the previous track', stop: 'Stop what is playing' };
 
 /** What may be asked: { control, value } in a fixed form, or { error }. */
 function check(control, value) {
@@ -30,7 +33,11 @@ function check(control, value) {
     return ON_OFF.has(s) ? { control: c, value: s } : { error: `${c} takes on or off.` };
   }
   if (c === 'lock') return { control: 'lock', value: '' };
-  return { error: 'Unknown control. Use volume, mute, brightness, theme, wifi, bluetooth or lock.' };
+  if (c === 'media' || c === 'music' || c === 'playback') {
+    const m = MEDIA[String(v ?? '').replace(/[^a-z]/g, '')];
+    return m ? { control: 'media', value: m } : { error: 'media takes play, pause, toggle, next, previous or stop.' };
+  }
+  return { error: 'Unknown control. Use volume, mute, brightness, theme, wifi, bluetooth, lock or media.' };
 }
 
 /** A few words for a row or a confirmation. */
@@ -43,6 +50,7 @@ function describe({ control, value }) {
     case 'wifi': return `Turn Wi-Fi ${value}`;
     case 'bluetooth': return `Turn Bluetooth ${value}`;
     case 'lock': return 'Lock the PC';
+    case 'media': return MEDIA_WORDS[value] || 'Media';
     default: return String(control);
   }
 }
@@ -87,13 +95,18 @@ async function apply(asked) {
     case 'mute': return { ok: true, text: res.muted ? 'Sound is muted.' : 'Sound is on.' };
     case 'brightness': return { ok: true, text: `Brightness is at ${[].concat(res.brightness).join('% and ')}%.` };
     case 'theme': return { ok: true, text: `Windows is in ${res.theme} mode.` };
+    case 'media': {
+      const now = String(res.playing || '').toLowerCase();
+      if (value === 'next' || value === 'previous') return { ok: true, text: `Went to the ${value} track${now ? `; the player is ${now}` : ''}.` };
+      return { ok: true, text: `The player is ${now || 'done'}.` };
+    }
     default: return { ok: true, text: `${control === 'wifi' ? 'Wi-Fi' : 'Bluetooth'} is ${String(res.state).toLowerCase()}.` };
   }
 }
 
-/** Where things stand now: { volume, muted, brightness: number[], theme, radios: [{kind, state}] }. */
+/** Where things stand now: { volume, muted, brightness: number[], theme, radios: [{kind, state}], media: 'Playing' | 'Paused' | … | '' }. */
 async function status() {
-  if (dry) return { ok: true, volume: 50, muted: false, brightness: [70], theme: 'dark', radios: [{ kind: 'WiFi', state: 'On' }, { kind: 'Bluetooth', state: 'Off' }] };
+  if (dry) return { ok: true, volume: 50, muted: false, brightness: [70], theme: 'dark', radios: [{ kind: 'WiFi', state: 'On' }, { kind: 'Bluetooth', state: 'Off' }], media: 'Paused' };
   const res = await script('status', '');
   return res.ok ? { ...res, brightness: [].concat(res.brightness === undefined ? [] : res.brightness), radios: [].concat(res.radios || []) } : res;
 }

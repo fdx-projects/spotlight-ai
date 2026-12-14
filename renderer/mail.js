@@ -43,6 +43,24 @@ function drawMail(info) {
       pick.addEventListener('change', async () => { drawMail(await api.mail('calendar', { id: a.id, mode: pick.value })); });
       label.append(pick);
       text.append(label);
+      // what the calendar is called ("put it in my work calendar"), and whether entries may be added to it
+      const named = el('label', 'mail-cal', 'Calendar name');
+      const name = el('input');
+      name.value = a.label;
+      name.maxLength = 24;
+      name.spellcheck = false;
+      name.title = 'How you call this calendar when asking: work, private, family…';
+      name.addEventListener('change', async () => { drawMail(await api.mail('label', { id: a.id, label: name.value })); });
+      name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); name.blur(); } });
+      named.append(name);
+      if (a.write) named.append(el('span', 'mail-status ok', 'entries can be added and changed'));
+      else {
+        const allow = el('button', 'btn', 'Allow adding entries'); // covers changing and deleting too
+        allow.title = 'Opens Microsoft\'s sign-in page once more, to also allow adding, changing and deleting entries in this calendar';
+        allow.addEventListener('click', async (e) => { e.preventDefault(); allow.disabled = true; say('Your browser is opening Microsoft\'s sign-in page. Finish there, then come back.'); const info = await api.mail('calendar-write', { id: a.id }); say(''); drawMail(info); });
+        named.append(allow);
+      }
+      text.append(named);
     }
     const remove = el('button', 'btn', 'Remove');
     remove.addEventListener('click', async () => { drawMail(await api.mail('remove', { id: a.id })); });
@@ -116,4 +134,4 @@ for (const id of ['mail-address', 'mail-pass', 'mail-server']) {
   });
 }
 // keep the list's status fresh while the panel is open
-setInterval(async () => { if (!$('mail').hidden && !$('mail-add').disabled && !$('mail-ms').disabled && !(document.activeElement && document.activeElement.closest('#mail-list select'))) drawMail(await api.mail('list')); }, 3000);
+setInterval(async () => { if (!$('mail').hidden && !$('mail-add').disabled && !$('mail-ms').disabled && !(document.activeElement && document.activeElement.closest('#mail-list select, #mail-list input, #mail-list button'))) drawMail(await api.mail('list')); }, 3000);
