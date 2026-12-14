@@ -457,6 +457,33 @@ subject. `/today` shows it whenever you ask.
   mail part.
 - `briefingTime` in the settings file sets the time (`"07:30"`); an empty text turns the card off.
 
+### Watch a web page for you
+
+Some pages matter only now and then: a list of planned power cuts for your region, service notices for your
+bus line, a schedule that changes. A watcher reads such a page by itself at the times you choose and shows a
+card only when the page mentions you.
+
+- **Set it up** in `/watchers`, or ask: "let me know when this page lists Elm Street". You give the page, the
+  words that matter (your street, your place, a line number; several separated by commas) and your question
+  ("Is Elm Street 12 on the list? When?"). A watcher the model sets up is shown to you before it is saved.
+- **Only your part of the page reaches the model.** The page is cut into its entries and only the ones
+  containing your words are passed on, with your question. Most days nothing matches: then no model is asked
+  and no card is shown. The model answers in a fixed shape, yes or no plus the card's text, and has no tools.
+- **A house number is checked by the app, not the model.** Give the number as its own field (or say "Elm Street
+  12" and the app splits it), and the street the page lists it after as the words. The app looks for the number
+  on that street's list, alone or inside a range, odd or even ranges included ("177-185 odd"). An entry that
+  does not list it never reaches the model. A small model asked the same thing tends to say yes whenever the
+  street is listed.
+- **What is over gets no card.** An entry on today's page whose times have all passed ("11:00 - 12:00" read at
+  12:30) is left out by the app. The model is also told the current time, for questions of your own.
+- **Once per entry:** the same notice does not come again at the next look. `Check now` reads the page at once
+  and asks again.
+- **Days ahead:** when the page links to its own other days (`?day=15.12.2026`), the app finds that form by
+  itself and reads today and the next few days. You can also write it into the address: `{date:DD.MM.YYYY}`
+  (or `{date}` for 2026-12-15).
+- Only public https pages, read the way a browser would get them. A page that builds its content with scripts
+  after loading shows nothing to a watcher.
+
 ### Ask about an area of the screen
 
 Press **Alt+A** (or type `/snip`). The screen freezes and dims; drag a rectangle around what you
@@ -602,6 +629,7 @@ to the model.
 | `/clipboard` | Text you copied recently; Enter copies it again |
 | `/mail` | Mail accounts to watch and calendars to read: add or remove one, and choose what gets a card |
 | `/card` | Preview of the corner card with a made-up mail |
+| `/watchers` | Web pages read by themselves: add, change, check now, turn off or remove one |
 | `/cards` | The cards of the last week; Enter shows one again |
 | `/today` | Your day on a card: calendar, tasks due, reminders, unread mail |
 | `/clear` | Start a new conversation |
@@ -662,6 +690,7 @@ what you ask.
 | You download the engine or a model, or use speech for the first time | A download request | GitHub, Hugging Face |
 | A question needs the web | The search words, and requests for the pages the app reads | The search service you chose, or news feeds and Wikipedia without a key |
 | You add a mail account | Sign-in and read requests | That account's own mail server, or Microsoft for Hotmail, Outlook.com and Microsoft 365 |
+| You set up a watcher | A request for that page at the times you chose | The site of the page |
 | You click a search button under an answer | Whatever that page receives from your browser | Your browser opens it |
 | You point the app at a model server on another machine | Your requests, since that is where the model then runs | The server you set |
 
@@ -738,6 +767,7 @@ task or a note you asked for, change volume or brightness.
 - Saving a note or adding a task while the conversation contains text from outside (a web page, a file,
   the screen, a mail). That way a page cannot quietly plant something in the model's memory.
 - A web search that would carry something from your files or screen.
+- Setting up or removing a watcher (a page the app then reads by itself).
 - Switching Wi-Fi or Bluetooth off.
 - Any command it does not recognise.
 
@@ -937,6 +967,7 @@ encrypted for your Windows user and would not work elsewhere, so on another PC y
 | `mailTasks` | `true` | List what each mail that gets a card asks of you (`/tasks`) |
 | `taskCheckIns` | `true` | Ask how the tasks are going with a card; the answer updates the list |
 | `briefingTime` | `08:00` | When the card with your day comes (calendar, tasks due, reminders, unread mail), once a day. Empty for none; `/today` shows it at any time |
+| `watchers` | `[]` | The pages read by themselves (`/watchers`): name, address, words, house number, question, times and days ahead |
 | `calendarCards` | `meetings` | What a newly added Microsoft account starts with for cards before calendar entries: `meetings` (with other people, or online), `all`, or `off`. Each account's own choice is in `/mail` |
 | `calendarLeadMinutes` | `10` | How long before the start the card comes, for entries without a reminder of their own |
 | `mailCards` | `people` | Which new mail gets a card: `people` (no newsletters, lists or automatic senders), `all`, or `off` |

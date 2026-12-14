@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('api', {
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
   command: (name, arg) => ipcRenderer.invoke('command', name, arg),
   mail: (action, data) => ipcRenderer.invoke('mail', action, data),
+  watchers: (action, data) => ipcRenderer.invoke('watchers', action, data),
   instant: (text) => ipcRenderer.invoke('instant', text),
   instantRun: (id) => ipcRenderer.invoke('instant-run', id),
   instantPreview: (id) => ipcRenderer.invoke('instant-preview', id),

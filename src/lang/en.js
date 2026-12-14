@@ -120,5 +120,7 @@ module.exports = {
     seconds: ['s', 'secs?', 'seconds?'],
   },
 
+  // how an address list marks a range of only even or only odd house numbers ("4-10 even"); watchers check a number against it
+  numbers: { even: ['even', 'even numbers'], odd: ['odd', 'odd numbers'] },
   silence: ['you', 'thank you', 'thanks', 'thanks for watching', 'bye'],
 };

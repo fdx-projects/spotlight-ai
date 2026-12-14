@@ -243,6 +243,7 @@ function closeConfirm() {
 function closeSheets() {
   $('settings').hidden = true;
   $('mail').hidden = true;
+  $('watch').hidden = true;
 }
 
 function toggleSettings(force) {
@@ -424,7 +425,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
     if (busy) api.stop();
-    else if (!$('settings').hidden || !$('mail').hidden) { closeSheets(); prompt.focus(); }
+    else if (!$('settings').hidden || !$('mail').hidden || !$('watch').hidden) { closeSheets(); prompt.focus(); }
     else api.hide();
   } else if (e.key === 'Enter') {
     if (!$('settings').hidden) saveSettings();
@@ -544,7 +545,7 @@ api.on('confirm-closed', closeConfirm);
 new ResizeObserver(() => {
   // The window grows to at most 72% of the screen's height (main.js): a panel longer than what is left scrolls inside itself.
   const room = Math.round(window.screen.availHeight * 0.72);
-  for (const id of ['settings', 'mail']) {
+  for (const id of ['settings', 'mail', 'watch']) {
     const panel = $(id);
     if (panel.hidden) continue;
     const limit = `${Math.max(180, room - (root.offsetHeight - panel.offsetHeight))}px`;

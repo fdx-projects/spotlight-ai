@@ -41,6 +41,7 @@ const mailLib = require('./mail');
 const msgraph = require('./msgraph');
 const calendarLib = require('./calendar');
 const tasksLib = require('./tasks');
+const watchersLib = require('./watchers');
 const profiles = require('./profiles');
 const quickLib = require('./quick');
 const engineLib = require('./engine');
@@ -99,6 +100,7 @@ const DEFAULTS = {
   explorerMenu: true, // "Ask Spotlight AI" in File Explorer's right-click menu
   calendars: [], // calendars read by their private iCal address (Google, iCloud and others; /mail): { id, name, urlEnc, calendar }; the address is encrypted like a password
   mailAccounts: [], // inboxes watched for new mail (/mail): { id, address, host, port, secure, passEnc }; the password is encrypted like the keys
+  watchers: [], // web pages looked at by themselves (/watchers): { id, name, url, words, question, times, days, on }; a card when the user's words are on the page and the model finds something to tell
   microsoftClientId: '', // empty: the app's own registration with Microsoft is used; an application ID here replaces it (/mail)
   calendarCards: 'meetings', // a card shortly before a calendar entry starts (Microsoft accounts): 'meetings' (with other people, or online), 'all' or 'off'
   calendarLeadMinutes: 10, // how long before the start, for entries without a reminder of their own
@@ -143,6 +145,7 @@ let calendarWatch = null; // the calendars of the Microsoft accounts (calendar.j
 let microsoftAccess = null; // the one place that renews the Microsoft accounts' access (msgraph.tokenSource)
 let cardHistory = null; // the cards of the last week, for /cards (cardhistory.js)
 let tasks = null; // the task list (tasks.js)
+let watchState = null; // what each watcher last found and which entries it has asked about (watchers.js)
 let graphWatch = null; // the same for Microsoft accounts (msgraph.js)
 let signingIn = false;
 let clipHistory = null;
@@ -827,6 +830,7 @@ function systemPrompt() {
     ...(allCalendars().length ? [`- For the user's calendar ("what is on today", "when is my next meeting", "am I free on Friday"), call list_events. It only reads: you cannot change or answer entries${writableCalendars().length ? '' : ', and you cannot create them'}.`] : []),
     ...(writableCalendars().length ? [`- To put something in the user's calendar ("add a dentist appointment on Friday at 3", "block tomorrow morning"), call add_event. Copy the day and the times as the user said them; never work out a date yourself.${writableCalendars().length > 1 || microsoftAccounts().length > 1 ? ` The user has more than one calendar (${microsoftAccounts().map((a) => calendarLib.labelOf(a)).join(', ')}). Give "calendar" only when the user says which one, in their word for it. Otherwise leave it out and call add_event anyway: the app then asks the user. Never choose a calendar yourself.` : ''} Nobody is invited.`,
     '- To move, rename or remove an entry that is already in the calendar ("move tomorrow\'s review to 15:00", "delete the dentist on Friday"), call change_event or delete_event with a few words of its title and the day it is on now. Do not call list_events first: the app finds the entry itself and shows it to the user. Entries with other people in them cannot be changed from here.'] : []),
+    '- When the user wants to be told by itself whenever a web page says something ("let me know when the power company plans work in my street", "watch this page for …"), call add_watcher with the page, the words to look for and their question. list_watchers and remove_watcher show and remove watchers. For a single look now, use read_web_page instead.',
     '- The user has a task list, filled from what their mail asks of them, and the app checks in on each task with a card by itself: list_tasks shows it ("what do I have to do", "what is due this week"), complete_task ticks one off by its number, add_task adds one the user dictates. For a notification at a set time use set_reminder instead.',
     '- For volume, mute, screen brightness, dark or light mode, Wi-Fi, Bluetooth, locking the PC, and pausing, resuming or skipping the music or video that is playing, call system_control. For "what is playing", "what song is this", call it with control "playing". Do not use commands or open Settings for these.',
     '- When the user refers to something they copied ("the link I copied earlier"), call clipboard_history. To put text on the clipboard for them, call copy_to_clipboard.',
@@ -1710,6 +1714,196 @@ function arrived(item) {
   if (!background || !background.add(item)) return;
   // look for a game now rather than at the watch's next turn, so the card is not held up for nothing
   if (gameWatch) gameWatch.tick().catch(() => {}).then(() => background.kick().catch(() => {}));
+}
+
+// ---------------------------------------------------------------- watchers (src/watchers.js)
+
+const watcherList = () => (Array.isArray(config.watchers) ? config.watchers : []);
+let watchBusy = false;
+let watchServer = null; // the model without tools; set when the background queue starts
+const watchFailed = new Map(); // watcher id -> when its model request last failed, so a broken model is not asked every half minute
+
+/** May a watcher ask the model now? Not while a request is being answered or a game runs, like the mail cards. */
+function modelFree() {
+  return !!config.model && !!agent && !agent.busy && (config.ejectForGames === false || (!!gameWatch && gameWatch.looked && !gameWatch.playing));
+}
+
+async function watchAsk(messages) {
+  try {
+    return await modelRequest(watchServer, messages, { maxTokens: 300, format: watchersLib.ANSWER_FORMAT });
+  } catch (err) {
+    if (!/\b(400|422)\b|response_format|schema|grammar/i.test(err.message)) throw err;
+    return modelRequest(watchServer, messages, { maxTokens: 300 }); // a server that does not know the fixed shape
+  }
+}
+
+/** One look at one watcher, and a card when it found something to tell. */
+async function lookAt(watcher, force = false) {
+  const state = watchState.of(watcher.id);
+  const res = await watchersLib.look(watcher, { state: watchState, ask: watchAsk, force });
+  delete state.first;
+  watchState.save();
+  logLine(`WATCH ${watcher.name}${force ? ' (check now)' : ''}: ${res.pages} page${res.pages === 1 ? '' : 's'}, ${res.matched} ${res.matched === 1 ? 'entry' : 'entries'} with the words, ${res.fresh} new -> ${res.result}${res.problems.length ? `\n  problems: ${res.problems.join('; ')}` : ''}`);
+  if (res.relevant) {
+    const card = watchersLib.cardFor(watcher, res);
+    logLine(`CARD Watcher ${watcher.name}\n  -> ${card.summary}`);
+    showCard(card);
+  }
+  return res;
+}
+
+/** Called every half minute: the watchers whose time has come (or that were just added), one after another. */
+async function checkWatchers() {
+  if (watchBusy || !watchState || !watchServer || !notices) return;
+  const now = new Date();
+  const list = watcherList().filter((w) => w.on !== false && (watchState.of(w.id).first || watchersLib.due(w, watchState.of(w.id).last, now)) && !(now - (watchFailed.get(w.id) || 0) < 600000));
+  if (!list.length || !modelFree()) return;
+  watchBusy = true;
+  try {
+    for (const w of list) {
+      if (!modelFree()) break;
+      try {
+        await lookAt(w);
+        watchFailed.delete(w.id);
+      } catch (err) {
+        watchFailed.set(w.id, Date.now()); // tried again in ten minutes
+        logLine(`[${new Date().toISOString()}] watcher ${w.name}: ${err.message}`);
+      }
+    }
+  } finally {
+    watchBusy = false;
+  }
+}
+
+/**
+ * Add a watcher, or change one (input.id). Asked for days ahead of a page without {date}, the page's own day links give
+ * the dated address. @returns {{watcher?: object, error?: string, dated?: boolean}}
+ */
+async function saveWatcher(input) {
+  const list = watcherList();
+  const old = input.id ? list.find((w) => w.id === String(input.id)) : null;
+  if (input.id && !old) return { error: 'That watcher is no longer there.' };
+  const { watcher, error } = watchersLib.clean({ ...input, id: old ? old.id : undefined, on: old ? old.on : true }, list);
+  if (error) return { error };
+  let dated = /\{date/i.test(watcher.url);
+  const wanted = Math.max(0, Math.min(7, Math.round(Number(input.days) || 0)));
+  if (!dated && wanted > 0) {
+    try {
+      const template = watchersLib.dateTemplate(watcher.url, await watchersLib.fetchHtml(watcher.url));
+      if (template) { watcher.url = template; watcher.days = wanted; dated = true; }
+    } catch { /* the page is looked at as it is */ }
+  }
+  config.watchers = old ? list.map((w) => (w.id === old.id ? watcher : w)) : [...list, watcher];
+  if (old && (old.url !== watcher.url || old.words !== watcher.words || old.question !== watcher.question)) watchState.forget(old.id);
+  watchState.of(watcher.id).first = true; // looked at within half a minute, not only at its next time
+  watchState.save();
+  saveConfig();
+  logLine(`[${new Date().toISOString()}] watcher ${old ? 'changed' : 'added'}: ${watcher.name} · ${watcher.url} · words "${watcher.words}"${watcher.number ? ` number ${watcher.number}` : ''} · ${watcher.times.join(', ')}${watcher.days ? ` · ${watcher.days} day${watcher.days === 1 ? '' : 's'} ahead` : ''}`);
+  return { watcher, dated, wanted };
+}
+
+function removeWatcher(id) {
+  const gone = watcherList().find((w) => w.id === String(id));
+  if (!gone) return null;
+  config.watchers = watcherList().filter((w) => w !== gone);
+  watchState.forget(gone.id);
+  saveConfig();
+  logLine(`[${new Date().toISOString()}] watcher removed: ${gone.name}`);
+  return gone;
+}
+
+/** What the /watchers panel shows. */
+function watchInfo(text = '') {
+  return {
+    text,
+    watchers: watcherList().map((w) => {
+      const s = watchState ? watchState.of(w.id) : {};
+      return { ...w, looked: s.when || '', result: s.result || '' };
+    }),
+  };
+}
+
+/** How a saved watcher will be looked at, in words. */
+function watchPlan(w, dated, wanted) {
+  const days = w.days ? `for today and the next ${w.days === 1 ? 'day' : `${w.days} days`}` : 'as it is';
+  const lost = wanted > 0 && !dated ? ' The page does not link to its other days, so only the page as it is is read.' : '';
+  return `The page is read ${days} at ${w.times.join(' and ')}, and once now.${lost}`;
+}
+
+async function watchAction(action, data = {}) {
+  if (!watchState) return watchInfo('Watchers are not ready yet.');
+  const find = () => watcherList().find((w) => w.id === String(data.id || ''));
+  if (action === 'save') {
+    const res = await saveWatcher(data);
+    if (res.error) return { ...watchInfo(res.error), ok: false };
+    return { ...watchInfo(`Saved "${res.watcher.name}". ${watchPlan(res.watcher, res.dated, res.wanted)}`), ok: true, id: res.watcher.id };
+  }
+  if (action === 'remove') { const gone = removeWatcher(data.id); return watchInfo(gone ? `Removed "${gone.name}".` : ''); }
+  if (action === 'toggle') {
+    const w = find();
+    if (w) { w.on = !!data.on; saveConfig(); }
+    return watchInfo();
+  }
+  if (action === 'check') {
+    const w = find();
+    if (!w) return watchInfo();
+    if (!config.model) return watchInfo('Choose a model first: a watcher asks it about what it finds.');
+    try {
+      const res = await lookAt(w, true);
+      return watchInfo(res.relevant ? `${w.name}: the card is at the top right.` : `${w.name}: ${res.result}`);
+    } catch (err) {
+      return watchInfo(`${w.name}: ${err.message}`);
+    }
+  }
+  return watchInfo();
+}
+
+const ADD_WATCHER_SPEC = {
+  type: 'function',
+  function: {
+    name: 'add_watcher',
+    description: 'Set up a watcher: the app reads a web page by itself at set times and shows a card when the user\'s words are on the page and it says something the user asked to be told (planned power cuts in their street, a notice about their bus line, a new date on an event page). Use it when the user asks to be told whenever a page says something. The user approves it before it is saved.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'A short name for the card, e.g. "Power cuts".' },
+        url: { type: 'string', description: 'The https address of the page, as the user gave it.' },
+        words: { type: 'string', description: 'What must be on the page for it to matter: the place, street or name as the page would write it. Several, separated by commas: any one is enough.' },
+        number: { type: 'string', description: 'When the user names a house number (or a line number): only that number, e.g. "12" or "12A", and only the street or place in words. The app checks it against the page\'s listed numbers and ranges itself.' },
+        question: { type: 'string', description: 'What the user wants to know, in their words, with details such as a house number ("Is Elm Street 12 on the list? When?").' },
+        times: { type: 'string', description: 'When to read the page, 24-hour local times separated by commas. Default "07:00".' },
+        days_ahead: { type: 'number', description: 'Also read the page for this many coming days (0 to 7), when the page lists things by day. Default 0.' },
+      },
+      required: ['url', 'words', 'question'],
+    },
+  },
+};
+
+async function addWatcherTool(args) {
+  const res = await saveWatcher({ name: args.name, url: args.url, words: args.words, number: args.number, question: args.question, times: args.times, days: args.days_ahead });
+  if (res.error) return { isError: true, text: `ERROR: ${res.error}` };
+  return { isError: false, detail: res.watcher.name, text: `Watcher "${res.watcher.name}" is set. ${watchPlan(res.watcher, res.dated, res.wanted)} A card appears when the words ${res.watcher.words ? `"${res.watcher.words}" ` : ''}are on the page and it answers the question. The user can see and change it with /watchers.` };
+}
+
+const LIST_WATCHERS_SPEC = {
+  type: 'function',
+  function: { name: 'list_watchers', description: 'List the user\'s watchers (pages the app reads by itself) with what each found last.', parameters: { type: 'object', properties: {} } },
+};
+
+async function listWatchersTool() {
+  const list = watchInfo().watchers;
+  if (!list.length) return { isError: false, text: 'There are no watchers. The user can add one with /watchers, or ask you to.' };
+  return { isError: false, detail: `${list.length}`, text: list.map((w, i) => `${i + 1}. ${w.name} (id ${w.id})${w.on === false ? ' [off]' : ''}: words "${w.words}"${w.number ? ` number ${w.number}` : ''}, at ${w.times.join(', ')}${w.days ? `, ${w.days} days ahead` : ''}. Last look: ${w.result || 'not yet'}`).join('\n') };
+}
+
+const REMOVE_WATCHER_SPEC = {
+  type: 'function',
+  function: { name: 'remove_watcher', description: 'Remove one of the user\'s watchers by its id from list_watchers.', parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+};
+
+async function removeWatcherTool(args) {
+  const gone = removeWatcher(args.id);
+  return gone ? { isError: false, detail: gone.name, text: `Removed the watcher "${gone.name}".` } : { isError: true, text: 'ERROR: there is no watcher with that id. Use list_watchers.' };
 }
 
 const SAMPLE_MAIL = {
@@ -3047,6 +3241,7 @@ function wireIpc() {
     logLine(`[${new Date().toISOString()}] screenshot mode: ${w === win ? 'the bar' : /notice\.html/.test(e.sender.getURL()) ? 'the cards' : 'the toolbar'} can be photographed until it closes`);
   });
   ipcMain.handle('mail', (_e, action, data) => mailAction(String(action), data && typeof data === 'object' ? data : {}));
+  ipcMain.handle('watchers', (_e, action, data) => watchAction(String(action), data && typeof data === 'object' ? data : {}));
   ipcMain.handle('save-settings', async (_e, s) => {
     if (typeof s.baseUrl === 'string' && /^https?:\/\/[^\s]+$/.test(s.baseUrl.trim())) config.baseUrl = s.baseUrl.trim().replace(/\/+$/, '');
     if (typeof s.apiKey === 'string' && s.apiKey !== '') setApiKey(s.apiKey.trim());
@@ -3131,6 +3326,9 @@ app.whenReady().then(() => {
   reminders.start();
   cardHistory = new CardHistory({ file: path.join(app.getPath('userData'), 'cards.json'), log: (text) => logLine(`[${new Date().toISOString()}] ${text}`) });
   cardHistory.start();
+  watchState = new watchersLib.WatchState(path.join(app.getPath('userData'), 'watchers.json'));
+  watchState.tidy(watcherList().map((w) => w.id));
+  watchState.save();
   controls.setDry(isTestCopy()); // a test copy never changes the volume, the screen, the colours or the radios
   startClipHistory();
   if (dataMigration !== 'none' && dataMigration !== 'already') {
@@ -3171,6 +3369,9 @@ app.whenReady().then(() => {
   localTools.register(CONTROL_SPEC, systemControlTool);
   localTools.register(CLIPS_SPEC, clipboardHistoryTool, () => config.clipboardHistory !== false);
   localTools.register(COPY_SPEC, copyToClipboardTool);
+  localTools.register(ADD_WATCHER_SPEC, addWatcherTool);
+  localTools.register(LIST_WATCHERS_SPEC, listWatchersTool);
+  localTools.register(REMOVE_WATCHER_SPEC, removeWatcherTool);
   agent = new Agent({
     settings: () => ({ ...modelServer(), model: config.model, maxSteps: config.maxSteps }),
     ensureModel: () => ensureModelForRequest((text) => send('status', { text })),
@@ -3241,6 +3442,7 @@ app.whenReady().then(() => {
     },
   });
   background.start();
+  watchServer = plainServer; // watchers ask the model the same way, without tools
   // Task check-ins: a card that asks how the tasks whose moment has come are going. Answering needs the model, so not during a game.
   const checkTasks = () => {
     if (config.taskCheckIns === false || !tasks || !config.model) return;
@@ -3253,7 +3455,7 @@ app.whenReady().then(() => {
     logLine(`CARD Tasks: ${card.title}\n  -> ${card.summary.replace(/\n/g, '\n     ')}`);
     showCard(card);
   };
-  const checkTimer = setInterval(() => { checkTasks(); checkBriefing(); }, 30000);
+  const checkTimer = setInterval(() => { checkTasks(); checkBriefing(); checkWatchers(); }, 30000);
   if (checkTimer.unref) checkTimer.unref();
   setTimeout(checkTasks, 12000);
   mailWatch = new mailLib.MailWatch({

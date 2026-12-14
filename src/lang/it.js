@@ -132,5 +132,7 @@ module.exports = {
   },
 
 
+  // how an address list marks a range of only even or only odd house numbers ("4-10 even"); watchers check a number against it
+  numbers: { even: ['pari'], odd: ['dispari'] },
   silence: ['grazie', 'grazie mille', 'grazie a tutti', 'grazie per la visione', 'sottotitoli\\b.*', 'ciao'],
 };

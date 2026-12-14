@@ -1,5 +1,5 @@
 'use strict';
-/* global api, $, el, prompt, busy, state, confirmReq, startTurn, setStatus, renderAnswer, syncBar, newChat, toggleSettings, toggleMail, closeSheets, turn */
+/* global api, $, el, prompt, busy, state, confirmReq, startTurn, setStatus, renderAnswer, syncBar, newChat, toggleSettings, toggleMail, toggleWatch, closeSheets, turn */
 /**
  * Slash commands. Typing "/" in the bar lists them; they act on the app, the built-in engine
  * or LM Studio directly and are never sent to the model.
@@ -23,6 +23,7 @@ const COMMANDS = [
   { name: 'clipboard', hint: 'Text you copied recently; Enter copies it again', run: () => showList('/clipboard ') },
   { name: 'mail', hint: 'Mail accounts to watch and calendars to read; what gets a card', run: () => { finish(); toggleMail(true); } },
   { name: 'card', hint: 'Show a sample of the corner card (a made-up mail, summarized)', run: () => { finish(); api.command('card').then((res) => { if (res && res.text) note('/card', res.text); }); } },
+  { name: 'watchers', hint: 'Web pages read by themselves; a card when they mention your words', run: () => { finish(); toggleWatch(true); } },
   { name: 'cards', hint: 'The cards of the last week; Enter shows one again', run: () => showList('/cards ') },
   { name: 'backup', hint: 'Save your settings, notes, reminders and tasks to a file', run: () => { finish(); api.command('backup').then((res) => { if (res && res.text) note('/backup', res.text); }); } },
   { name: 'restore', hint: 'Put a backup file in place of what is here; the app starts again', run: () => { finish(); api.command('restore').then((res) => { if (res && res.text) note('/restore', res.text); }); } },

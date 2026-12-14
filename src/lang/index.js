@@ -140,6 +140,8 @@ module.exports = {
   dates: () => current().dates,
   controls: () => current().controls,
   calendars: () => current().calendars,
+  // every language's words for even and odd house numbers: a page is written in its own language, not the user's
+  parity: () => ({ even: new Set(Object.values(FILES).flatMap((x) => (x.numbers || {}).even || [])), odd: new Set(Object.values(FILES).flatMap((x) => (x.numbers || {}).odd || [])) }),
   monthOf, weekdayOf, monthSpellings, alternatives, otherWords, stem, variants, isSilence, fold,
   FILES,
 };

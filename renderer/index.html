@@ -116,6 +116,51 @@
           </div>
         </section>
 
+        <section id="watch" hidden>
+          <div id="watch-list"></div>
+          <div class="mail-form">
+            <div class="mail-fields">
+              <label>Name
+                <input id="watch-name" type="text" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Power cuts">
+              </label>
+              <label>Words to look for
+                <input id="watch-words" type="text" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Elm Street, Millbrook">
+              </label>
+            </div>
+            <label>Number on the list (optional)
+              <input id="watch-number" type="text" autocomplete="off" spellcheck="false" maxlength="12" placeholder="12">
+            </label>
+            <label>Page address
+              <input id="watch-url" type="text" autocomplete="off" spellcheck="false" placeholder="https://…">
+            </label>
+            <label>What do you want to know?
+              <textarea id="watch-question" maxlength="400" spellcheck="false" placeholder="Is Elm Street 12 on the list? When will the power be off?"></textarea>
+            </label>
+            <div class="mail-fields">
+              <label>When to look
+                <input id="watch-times" type="text" autocomplete="off" spellcheck="false" placeholder="07:00, 18:00">
+              </label>
+              <label>Which days
+                <select id="watch-days">
+                  <option value="0">The page as it is</option>
+                  <option value="1">Today and tomorrow</option>
+                  <option value="2">Today and 2 more days</option>
+                  <option value="3">Today and 3 more days</option>
+                  <option value="5">Today and 5 more days</option>
+                  <option value="7">Today and the next week</option>
+                </select>
+              </label>
+            </div>
+            <p class="help">The page is read at these times. Only the parts that contain one of your words go to the model, with your question; when it finds something to tell you, a card appears at the top right, once for each new entry. With a number, a page counts only when that number is on the list after your words, alone or inside a range (odd or even ranges too): give the street the numbers follow as the words. Days ahead work when the page links to its own other days, or when the address holds {date:DD.MM.YYYY}.</p>
+          </div>
+          <div id="watch-msg" class="help mail-msg" hidden></div>
+          <div class="actions">
+            <button id="watch-close" class="btn">Close</button>
+            <button id="watch-cancel" class="btn" hidden>Cancel changes</button>
+            <button id="watch-save" class="btn primary">Add watcher</button>
+          </div>
+        </section>
+
         <section id="feed" aria-live="polite"></section>
 
         <section id="confirm" class="confirm" hidden>
@@ -140,6 +185,7 @@
   <script src="renderer.js"></script>
   <script src="commands.js"></script>
   <script src="mail.js"></script>
+  <script src="watch.js"></script>
   <script src="instant.js"></script>
   <script src="voice.js"></script>
 </body>

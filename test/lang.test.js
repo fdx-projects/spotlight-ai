@@ -24,6 +24,7 @@ test('every language file has every part, in lower case without accents', () => 
     for (const kind of ['day', 'week', 'month', 'year']) assert.ok(file.dates.spans[kind].length, `${where} dates.spans.${kind}`);
     assert.deepStrictEqual(Object.keys(file.controls).sort(), Object.keys(english.controls).sort(), `${where} controls`);
     assert.deepStrictEqual(Object.keys(file.calendars).sort(), Object.keys(english.calendars).sort(), `${where} calendars`);
+    assert.deepStrictEqual(Object.keys(file.numbers).sort(), ['even', 'odd'], `${where} numbers`);
     for (const [key, words] of Object.entries(file.calendars)) assert.ok(words.length && words.every((w) => /^[a-z]+$/.test(w)), `${where} calendars.${key}`);
     for (const [key, words] of Object.entries(file.controls)) assert.ok(words.length && words.every((w) => w === w.toLowerCase() && w === w.normalize('NFD').replace(/\p{M}+/gu, '')), `${where} controls.${key}`);
     assert.ok(file.dates.holidays.every(([names, month, day]) => typeof names === 'string' && month >= 0 && month < 12 && day >= 1 && day <= 31), `${where} holidays`);

@@ -656,6 +656,14 @@ function classify(tool, args, ctx) {
       return out('allow', 'List reminders', '');
     case 'cancel_reminder':
       return out('allow', 'Cancel a reminder', `number ${args.id}`);
+    case 'add_watcher':
+      // A standing rule: the app reads this page by itself from now on and shows cards about it. Always shown first, since
+      // the model could have been talked into it by a page or a document.
+      return out('confirm', 'Watch a web page', [`Page: ${String(args.url || '')}`, `Words: ${String(args.words || '')}${args.number ? `, number ${String(args.number)}` : ''}`, `Question: ${String(args.question || '')}`, `When: ${String(args.times || '07:00')}${Number(args.days_ahead) > 0 ? `, and ${Number(args.days_ahead)} days ahead` : ''}`].join('\n'), 'Reads this page by itself at these times from now on and shows a card when it finds your words');
+    case 'list_watchers':
+      return out('allow', 'List watchers', '');
+    case 'remove_watcher':
+      return out('confirm', 'Remove a watcher', String(args.id || ''), 'Stops watching this page for good');
     case 'system_control': {
       const control = String(args.control || '').toLowerCase();
       const value = String(args.value ?? '').toLowerCase();
@@ -717,7 +725,7 @@ function ownWords(call) {
   return !READS_PLAYER.test(String((args && args.control) || '').toLowerCase().replace(/[^a-z]/g, ''));
 }
 
-const OWN_WORDS = new Set(['remember', 'forget', 'set_reminder', 'list_reminders', 'cancel_reminder', 'system_control', 'copy_to_clipboard', 'open_app', 'open_file', 'search_links', 'add_task']);
+const OWN_WORDS = new Set(['remember', 'forget', 'set_reminder', 'list_reminders', 'cancel_reminder', 'system_control', 'copy_to_clipboard', 'open_app', 'open_file', 'search_links', 'add_task', 'add_watcher', 'remove_watcher']); // not list_watchers: its result holds card text taken from the pages
 
 /**
  * Does the conversation hold text that is not the user's or the model's: a tool result that read a file, the

@@ -313,3 +313,16 @@ test('notes, reminders, controls and the clipboard', () => {
   assert.strictEqual(classify('clipboard_history', {}, { ...ctx, modelIsLocal: () => true }).level, 'allow');
   assert.strictEqual(classify('clipboard_history', {}, { ...ctx, modelIsLocal: () => false }).level, 'confirm');
 });
+
+test('a watcher is a standing rule: adding or removing one is always shown first', () => {
+  const add = classify('add_watcher', { url: 'https://example.org/outages', words: 'Elm Street', question: 'Is number 12 listed?', times: '07:00, 18:00', days_ahead: 2 }, ctx);
+  assert.strictEqual(add.level, 'confirm');
+  assert.match(add.detail, /example\.org\/outages[\s\S]*Elm Street[\s\S]*number 12[\s\S]*07:00, 18:00, and 2 days ahead/);
+  assert.strictEqual(classify('remove_watcher', { id: 'w1' }, ctx).level, 'confirm');
+  assert.strictEqual(classify('list_watchers', {}, ctx).level, 'allow');
+  // what the watchers found came from web pages, so a listed watcher counts as outside text; adding one does not
+  const { outsideText } = require('../src/safety');
+  const after = (name) => [{ role: 'user', content: 'my watchers?' }, { role: 'assistant', content: '', tool_calls: [{ id: 'a', function: { name, arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'a', content: 'done' }];
+  assert.strictEqual(outsideText(after('list_watchers')), true);
+  assert.strictEqual(outsideText(after('add_watcher')), false);
+});
