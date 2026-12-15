@@ -8,7 +8,7 @@ const fs = require('fs');
   if (!page) throw new Error('page not found: ' + part);
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
-  let id = 0;
+  let id = 0, crop = null;
   const send = (method, params) => new Promise((resolve) => { const my = ++id; const on = (e) => { const m = JSON.parse(e.data); if (m.id === my) { ws.removeEventListener('message', on); resolve(m.result); } }; ws.addEventListener('message', on); ws.send(JSON.stringify({ id: my, method, params })); });
   const evaluate = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); return r.exceptionDetails ? 'EXCEPTION ' + JSON.stringify(r.exceptionDetails).slice(0, 300) : r.result.value; };
   for (const step of steps) {
@@ -23,7 +23,9 @@ const fs = require('fs');
       const size = JSON.parse(await evaluate('JSON.stringify([window.innerWidth, document.body.scrollHeight > 40 ? Math.max(window.innerHeight, 0) : window.innerHeight])'));
       await send('Emulation.setDeviceMetricsOverride', { width: size[0] + 2 * px, height: size[1] + 2 * py, deviceScaleFactor: 2, mobile: false });
       console.log('GRAD', await evaluate(`(() => { const h = document.documentElement; h.style.setProperty('background', ${JSON.stringify(css)}, 'important'); document.body.style.setProperty('background', 'transparent', 'important'); h.style.setProperty('padding', '${py}px ${px}px', 'important'); h.style.setProperty('box-sizing', 'border-box', 'important'); h.style.setProperty('min-height', '100vh', 'important'); for (const k of document.querySelectorAll('.backdrop canvas')) k.style.visibility = 'hidden'; if (document.getElementById('cards')) { for (const k of [h, document.body, document.getElementById('cards')]) k.style.setProperty('overflow', 'visible', 'important'); } else h.style.setProperty('overflow', 'hidden', 'important'); return window.innerWidth + 'x' + window.innerHeight; })()`));
-    } else if (step.startsWith('shot:')) { const r = await Promise.race([send('Page.captureScreenshot', { format: 'png' }), new Promise((res) => setTimeout(() => res(null), 8000))]); if (r && r.data) { fs.writeFileSync(step.slice(5), Buffer.from(r.data, 'base64')); console.log('SHOT', step.slice(5)); } else console.log('SHOT failed'); }
+    } else if (step.startsWith('crop:')) { // crop:<x>,<y>,<w>,<h> in page pixels, for the shots after it; crop: alone clears it
+      if (step === 'crop:') crop = null; else { const [x, y, width, height] = step.slice(5).split(',').map(Number); crop = { x, y, width, height, scale: 1 }; }
+    } else if (step.startsWith('shot:')) { const r = await Promise.race([send('Page.captureScreenshot', crop ? { format: 'png', clip: crop } : { format: 'png' }), new Promise((res) => setTimeout(() => res(null), 8000))]); if (r && r.data) { fs.writeFileSync(step.slice(5), Buffer.from(r.data, 'base64')); console.log('SHOT', step.slice(5)); } else console.log('SHOT failed'); }
     else if (step.startsWith('wait:')) await new Promise((r) => setTimeout(r, Number(step.slice(5))));
   }
   ws.close();

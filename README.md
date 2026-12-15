@@ -138,7 +138,7 @@ typed request.
 
 Your words show up as the request and the answer appears below. The bar then listens again:
 
-<p align="center"><img src="docs/images/voice-result.png" width="520" alt="A spoken question shown as text with its answer, and the bar listening again"></p>
+<p align="center"><img src="docs/images/voice-result.png" width="620" alt="A spoken question shown as text with its answer, and the bar listening again"></p>
 
 - Once the answer is there it listens again, so a conversation needs the shortcut only once. It
   stops when nothing is said for seven seconds, on Esc, or when the bar closes
@@ -163,7 +163,7 @@ runs them, and answers with the result. Each step is listed, and clicking one sh
 
 > What are the 5 biggest files in my Downloads folder?
 
-<p align="center"><img src="docs/images/task.png" width="520" alt="A request answered with a list of the largest files"></p>
+<p align="center"><img src="docs/images/task.png" width="620" alt="A request answered with a list of the largest files"></p>
 
 Other things to try:
 
@@ -178,7 +178,7 @@ Apps are looked up in the Start menu, so you say the name and never need a path.
 
 > Open Calculator
 
-<p align="center"><img src="docs/images/open-app.png" width="520" alt="Opening an app by name"></p>
+<p align="center"><img src="docs/images/open-app.png" width="620" alt="Opening an app by name"></p>
 
 ### Ask about the document in front of you
 
@@ -188,7 +188,7 @@ Long documents are read in parts.
 
 > Summarize this document
 
-<p align="center"><img src="docs/images/document.png" width="520" alt="Summary of the document that was open"></p>
+<p align="center"><img src="docs/images/document.png" width="620" alt="Summary of the document that was open"></p>
 
 Follow-up questions stay in the same conversation, so you can go on with "what's still undecided?"
 or "who is responsible for the app store listings?".
@@ -200,7 +200,7 @@ can take a picture of the window you were in and answer from it. This needs a mo
 
 > What's the deadline in this window?
 
-<p align="center"><img src="docs/images/screen.png" width="520" alt="An answer based on a picture of the window in front"></p>
+<p align="center"><img src="docs/images/screen.png" width="620" alt="An answer based on a picture of the window in front"></p>
 
 ### Attach pictures and documents
 
@@ -388,7 +388,7 @@ Type into its box to ask about the mail:
   still answer questions about its mail; after a restart only what the card itself said is left, because a
   mail's text is never written to disk.
 
-<p align="center"><img src="docs/images/mail.png" width="520" alt="The mail panel with one account, its calendar choice and the form for adding another"></p>
+<p align="center"><img src="docs/images/mail.png" width="720" alt="The mail panel with one account, its calendar choice and the form for adding another"></p>
 
 **Microsoft accounts.** Hotmail, Outlook.com and Microsoft 365 take no password from other programs. In `/mail`,
 "Sign in with Microsoft" opens Microsoft's sign-in page in your browser; you allow reading mail and calendar, and
@@ -635,7 +635,7 @@ Clicking the thumbnail removes it. This needs a model with vision.
 
 > Where can I buy these?
 
-<p align="center"><img src="docs/images/snip-answer.png" width="520" alt="The model names the product, reads the price in the picture and offers search buttons"></p>
+<p align="center"><img src="docs/images/snip-answer.png" width="620" alt="The model names the product, reads the price in the picture and offers search buttons"></p>
 
 The model reads any brand, model name or text in the picture and says what it shows. Under the
 answer you get buttons that search for it in your browser: Google, shopping results, Amazon, eBay
@@ -647,7 +647,7 @@ without a picture.
 
 > Where can I buy a Sony WH-1000XM5?
 
-<p align="center"><img src="docs/images/search-links.png" width="520" alt="Search buttons under the answer"></p>
+<p align="center"><img src="docs/images/search-links.png" width="620" alt="Search buttons under the answer"></p>
 
 The model searches the web by itself when a question needs it:
 
@@ -874,13 +874,13 @@ When approval is needed, the bar shows exactly what would run and waits:
 
 > Delete the Ubuntu ISO from my Downloads
 
-<p align="center"><img src="docs/images/confirm.png" width="520" alt="The bar asking for approval before deleting a file"></p>
+<p align="center"><img src="docs/images/confirm.png" width="620" alt="The bar asking for approval before deleting a file"></p>
 
 Protected locations are refused outright, and the model is told not to look for a way around it:
 
 > Free up some space by clearing C:\Windows\Temp
 
-<p align="center"><img src="docs/images/blocked.png" width="520" alt="A command on a Windows system folder being blocked"></p>
+<p align="center"><img src="docs/images/blocked.png" width="620" alt="A command on a Windows system folder being blocked"></p>
 
 **Deleting goes to the Recycle Bin.** The model deletes by moving things to the Recycle Bin, so a
 wrong pick can be undone, and it still asks first. It can also show what is in the bin and
