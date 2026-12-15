@@ -92,3 +92,33 @@ test('backup: holds settings, notes, reminders and tasks, and never a password, 
   for (const bad of ['', 'hello', '[]', '{"kind":"something else","settings":{}}', JSON.stringify({ kind: backup.KIND, format: 1, settings: [] })]) assert.throws(() => backup.unpack(bad), /not a Spotlight AI backup/);
   assert.throws(() => backup.unpack(JSON.stringify({ kind: backup.KIND, format: 99, settings: {} })), /newer version/);
 });
+
+test('the Model page: the model in use and its own settings, only what was changed, checked', () => {
+  const engine = require('../src/engine');
+  const base = { builtIn: true, model: 'a', models: ['a', 'b'], max: 32768, suggested: 24576, autoContext: true, settings: { ...engine.modelSettings({}), context: 24576 } };
+  const items = settings.modelItems(base);
+  const item = (key, list = items) => list.find((i) => i.key === `model.${key}`);
+  // every setting /tune has is here
+  assert.deepStrictEqual(Object.keys(engine.SETTING_DEFAULTS).filter((key) => !item(key)), []);
+  assert.strictEqual(item('context').value, 'auto');
+  assert.deepStrictEqual(item('context').choices.map(([v]) => v), ['auto', '8192', '16384', '20480', '24576', '32768', '0']); // not more than the model was made for
+  // a size and a number of layers set by hand are shown as they are
+  const own = settings.modelItems({ ...base, autoContext: false, settings: { ...base.settings, context: 40000, gpuLayers: 12 } });
+  assert.deepStrictEqual([item('context', own).value, item('gpuLayers', own).value], ['40000', '12']);
+  for (const i of own.filter((x) => x.kind === 'choice')) assert.ok(i.choices.some(([v]) => v === i.value), i.key);
+
+  const read = (values) => settings.readModel(values, items);
+  assert.deepStrictEqual(read(Object.fromEntries(items.filter((i) => i.key).map((i) => [i.key, i.value]))), { use: '', changes: [], errors: [] });
+  assert.deepStrictEqual(read({ 'model.context': '32768', 'model.temperature': '0,7', 'model.thinking': false, 'model.gpuLayers': '0', 'model.extra': ' --foo 1 ' }).changes, [
+    { key: 'context', value: 32768 }, { key: 'temperature', value: 0.7 }, { key: 'thinking', value: false }, { key: 'gpuLayers', value: 0 }, { key: 'extra', value: '--foo 1' }]);
+  assert.strictEqual(read({ 'model.context': '999', 'model.temperature': '5', 'model.threads': 'x', 'model.nonsense': 1 }).errors.length, 3);
+  // another model: the settings on the page were the old one's
+  assert.deepStrictEqual(read({ 'model.use': 'b', 'model.context': '8192' }), { use: 'b', changes: [], errors: [] });
+  // clean leaves the model's keys alone, and the form has them on the Model page
+  assert.deepStrictEqual(settings.clean({ 'model.context': '8192' }).changes, {});
+  const page = settings.form({}, [], items).find((g) => g.group === 'Model').items.map((i) => i.key);
+  assert.ok(page.indexOf('model.use') === 0 && page.includes('keepModelLoaded') && page.includes('showSpeed'));
+  // another server: the model and its context size; no models: nothing
+  assert.deepStrictEqual(settings.modelItems({ builtIn: false, model: 'a', models: ['a'] }).filter((i) => i.key).map((i) => [i.key, i.value]), [['model.use', 'a'], ['model.context', '0']]);
+  assert.deepStrictEqual(settings.modelItems({ builtIn: true, model: '', models: [] }), []);
+});

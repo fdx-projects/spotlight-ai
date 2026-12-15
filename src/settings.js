@@ -23,7 +23,9 @@ const FORM = [
     { key: 'voiceKeepListening', kind: 'check', label: 'Listen again after each answer' },
     { key: 'voiceDevice', kind: 'choice', label: 'The speech model runs on', choices: [['auto', 'The graphics card, else the processor'], ['gpu', 'The graphics card'], ['cpu', 'The processor']] },
   ] },
-  { group: 'Model', items: [
+  { group: 'Model', items: [ // before these come the model in use and its own settings (modelItems)
+    { key: 'keepModelLoaded', kind: 'check', label: 'Keep the model loaded (makes way for games)' },
+    { key: 'showSpeed', kind: 'check', label: 'Show the speed under each answer (tokens per second)' },
     { key: 'ejectForGames', kind: 'check', label: 'Unload the model when a game starts' },
     { key: 'modelIdleSeconds', kind: 'number', label: 'Unload the model after this many minutes unused (0: never)', min: 0, max: 1440, scale: 60 },
     { key: 'keepConversationSeconds', kind: 'number', label: 'Reopening the bar continues the conversation for this many seconds', min: 0, max: 3600 },
@@ -89,11 +91,71 @@ function shortcut(text) {
   return TAKEN.has(out) ? null : out;
 }
 
-/** The form with the current values filled in, for the page. */
-function form(config, languages = []) {
+const CONTEXT_SIZES = [8192, 16384, 20480, 24576, 32768, 49152, 65536, 131072];
+const tokens = (n) => `${n.toLocaleString('en-US')} tokens`;
+
+/**
+ * The model in use and its own settings, for the top of the Model page: what /models, /context and /tune hold. Their keys
+ * start with "model." and they are stored per model, so they are checked by readModel, not by clean.
+ * @param {object} o   builtIn, model, models (ids), max (the longest context the model was made for, 0: not known), and
+ *   settings (engine.modelSettings), autoContext, suggested for the built-in engine, or context for another server
+ */
+function modelItems({ builtIn, model, models = [], max = 0, settings = {}, autoContext = false, suggested = 0, context = 0 }) {
+  if (!models.length) return [];
+  const use = { key: 'model.use', kind: 'choice', label: 'Model in use', value: model || '', choices: [...(models.includes(model) ? [] : [[model || '', model ? `${model} (not found)` : 'None chosen']]), ...models.map((id) => [id, id])] };
+  if (!models.includes(model)) return [use, { kind: 'heading', label: 'Every model' }];
+  const now = builtIn ? settings.context : context;
+  const sizes = [...new Set([...CONTEXT_SIZES.filter((n) => !max || n <= max), ...(now > 0 ? [now] : [])])].sort((a, b) => a - b).map((n) => [String(n), tokens(n)]);
+  const size = {
+    key: 'model.context', kind: 'choice', label: 'Context size', value: builtIn && autoContext ? 'auto' : String(now || 0),
+    choices: [...(builtIn ? [['auto', `Automatic (${tokens(suggested)})`]] : []), ...sizes, ['0', builtIn ? 'As large as fits in memory' : 'The server\'s own setting']],
+    help: 'How much conversation, documents and tool results fit. Automatic goes by your graphics card; larger takes more graphics memory. For any other number type /context and the number in the bar.',
+  };
+  const own = !builtIn ? [size] : [
+    size,
+    { key: 'model.temperature', kind: 'number', label: 'Temperature', min: 0, max: 2, value: settings.temperature, help: 'How freely it words its answers, 0 to 2. Low is steady and best for using tools; 0.2 is the usual.' },
+    { key: 'model.thinking', kind: 'check', label: 'Think before answering (models that can; off answers sooner)', value: settings.thinking },
+    { key: 'model.gpuLayers', kind: 'choice', label: 'Runs on', value: String(settings.gpuLayers), choices: [['auto', 'Graphics card, what fits'], ['0', 'Processor only'], ...(Number(settings.gpuLayers) > 0 ? [[String(settings.gpuLayers), `${settings.gpuLayers} layers on the card`]] : [])] },
+    { key: 'model.cacheType', kind: 'choice', label: 'Conversation memory', value: settings.cacheType, choices: [['f16', 'Exact'], ['q8_0', 'Smaller (8-bit)'], ['q4_0', 'Smallest (4-bit)']], help: 'Smaller saves graphics memory and is a little less exact.' },
+    { key: 'model.flashAttention', kind: 'choice', label: 'Flash attention', value: settings.flashAttention, choices: [['auto', 'Automatic'], ['on', 'On'], ['off', 'Off']] },
+    { key: 'model.threads', kind: 'number', label: 'Processor threads (0: automatic)', min: 0, max: 512, whole: true, value: settings.threads },
+    { key: 'model.keepInMemory', kind: 'check', label: 'Stop Windows from moving the model to disk', value: settings.keepInMemory },
+    { key: 'model.extra', kind: 'text', label: 'Extra engine options', value: settings.extra, help: 'llama-server options, written as on a command line.' },
+  ];
+  return [use, { kind: 'heading', label: 'This model', own: true }, ...own.map((item) => ({ ...item, own: true })), { kind: 'heading', label: 'Every model' }];
+}
+
+/**
+ * What the page sent about the model, checked against the items it was shown.
+ * @returns {{ use: string, changes: {key: string, value: any}[], errors: string[] }}   use: another model to switch to; the
+ *   settings on the page were then the old model's, so none of them is taken
+ */
+function readModel(values, items) {
+  const out = { use: '', changes: [], errors: [] };
+  for (const item of items) {
+    const given = item.key && values ? values[item.key] : undefined;
+    if (given === undefined || String(given).trim() === String(item.value)) continue;
+    const key = item.key.slice('model.'.length);
+    const n = Number(String(given).trim().replace(',', '.'));
+    if (item.kind === 'check') {
+      if (typeof given === 'boolean') out.changes.push({ key, value: given });
+    } else if (item.kind === 'choice') {
+      if (!item.choices.some(([value]) => value === given)) out.errors.push(`${item.label}: not one of the choices.`);
+      else if (key === 'use') out.use = given;
+      else out.changes.push({ key, value: /^\d+$/.test(given) ? Number(given) : given });
+    } else if (item.kind === 'number') {
+      if (String(given).trim() === '' || !Number.isFinite(n) || n < item.min || n > item.max) out.errors.push(`${item.label}: a number from ${item.min} to ${item.max}.`);
+      else out.changes.push({ key, value: item.whole ? Math.round(n) : Math.round(n * 100) / 100 });
+    } else out.changes.push({ key, value: String(given).trim().slice(0, 2000) });
+  }
+  return out.use ? { use: out.use, changes: [], errors: [] } : out;
+}
+
+/** The form with the current values filled in, for the page. ownItems: what modelItems gave. */
+function form(config, languages = [], ownItems = []) {
   return FORM.map((g) => ({
     group: g.group,
-    items: g.items.map((item) => {
+    items: [...(g.group === 'Model' ? ownItems : []), ...g.items.map((item) => {
       const raw = config[item.key];
       let value = raw;
       if (item.kind === 'check') value = raw !== false;
@@ -101,7 +163,7 @@ function form(config, languages = []) {
       else if (item.kind === 'languages') value = Array.isArray(raw) ? raw : ['en'];
       else value = raw == null ? '' : String(raw);
       return { ...item, value, ...(item.kind === 'languages' ? { languages } : {}) };
-    }),
+    })],
   }));
 }
 
@@ -159,4 +221,4 @@ function clean(values, config = {}, languageCodes = ['en']) {
   return { changes, errors };
 }
 
-module.exports = { FORM, SHORTCUTS, form, clean, shortcut };
+module.exports = { modelItems, readModel, FORM, SHORTCUTS, form, clean, shortcut };

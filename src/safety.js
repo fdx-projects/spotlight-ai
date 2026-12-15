@@ -614,6 +614,10 @@ function classify(tool, args, ctx) {
       // Inboxes are only read. What they hold stays on this PC unless the model is somewhere else.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your mail', `The model server is not on this PC, so ${args.search ? `the mail found for "${String(args.search).slice(0, 60)}"` : 'your unread mail'} would leave it.`, 'Sends mail from your inboxes over the network');
       return out('allow', 'Mail', args.read ? `reading number ${args.read}` : args.search ? `search: ${String(args.search).slice(0, 60)}` : 'unread mail');
+    case 'read_mails':
+      // check_mail and reading attachments in one step, so the same rule
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your mail', `The model server is not on this PC, so the mails found for "${String(args.search || '').slice(0, 60)}" and their attachments would leave it.`, 'Sends mail to another computer');
+      return out('allow', 'Read mails', `search: ${String(args.search || '').slice(0, 60)}`);
     case 'mail_attachment': {
       // Fetches a file from a mail the model has listed. The tool itself opens only kinds that do no more than display
       // (opensSafely): the file's name is known only once the mail has been read.
@@ -671,6 +675,8 @@ function classify(tool, args, ctx) {
     case 'set_reminder':
       // A notification at a later time, from the app's own list.
       return out('allow', 'Set a reminder', `${String(args.text || '')}${args.day ? ` on ${args.day}` : ''}${args.at ? ` at ${args.at}` : args.in_minutes ? ` in ${args.in_minutes} min` : ''}${args.repeat ? `, ${args.repeat}` : ''}`);
+    case 'calculate': // adds up numbers it is given, reads and changes nothing
+      return out('allow', 'Calculate', String(args.expression || [].concat(args.lists || []).map((l) => (l && l.name) || '').filter(Boolean).join(', ')).slice(0, 80));
     case 'list_reminders':
       return out('allow', 'List reminders', '');
     case 'cancel_reminder':

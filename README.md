@@ -355,6 +355,12 @@ Type into its box to ask about the mail:
 - **In all your languages:** a mail is in its sender's language, so the app also searches for what the words are called
   in your other languages (the `languages` setting): "my last gas bill" finds a German supplier's "Gasrechnung" too. The
   model on your PC does the translating, in under half a second; names are searched as they are.
+- **Several at once:** "compare my last 5 gas bills", "a chart of my payslips for 2026" or "October this year against last
+  year" finds the mails, reads the attached file of each and sorts the figures by the month they are for. A month without a
+  document is named, not guessed.
+- **Exact sums:** totals, averages and the difference between two years are worked out by the app, not by the model. The
+  model can also hand it numbers you type, and an answer with an amount the model worked out by itself is sent back to be
+  calculated ("Checking the sums").
 - **Attached files:** "find my last gas bill", then "open it" shows the attached PDF in its usual app, and "how much is
   it?" reads it and answers. Works for PDF, Word, Excel, PowerPoint, text and pictures. The file is a temporary copy,
   removed after a day: save it from the program it opened in to keep it. Windows is told it came from the internet, so
@@ -493,6 +499,16 @@ Left and Right step through them, Esc closes, and "Open page" opens the page it 
   compares the small pictures themselves and shows each only once. Ask for more in the same conversation and
   the pictures you have already seen are left out, as long as enough new ones are found.
 - The model does not see the pictures; it is only told how many were shown.
+
+### Charts
+
+> Draw my electricity use: January 310, February 290, March 240, April 180 kWh
+
+> Now make it a bar chart
+
+The answer can hold a line chart, a bar chart or a pie chart, drawn by the app itself from the figures in your
+request, a document, your mail or a web page. Point at a line chart to read the figures at that place. Up to six
+lines or groups of bars fit one chart, and a pie shows the five largest parts and the rest together when there are many.
 
 ### Add to your calendar, change it, delete from it
 
@@ -1047,7 +1063,8 @@ The bar opens empty unless you reopen it within 20 seconds of closing it.
 ## Settings
 
 Type `/settings` in the bar: shortcuts (click a field and press the keys), your languages, voice, when the
-model unloads, what is indexed, and the mail, calendar and task cards. Changes take effect when you
+model unloads, what is indexed, and the mail, calendar and task cards. The Model page also has the model in
+use and everything `/tune` holds for it (context size, temperature and the rest). Changes take effect when you
 press Save. A few settings are only in the file: Tray icon → **Open settings and log folder** →
 `config.json`; restart the app after editing it.
 

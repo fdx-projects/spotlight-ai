@@ -205,10 +205,10 @@ class MailWatch {
    * The mail of every watched inbox, read or unread, old or new, that holds all the words (in its sender, subject or
    * text), newest first. The server does the looking, one word at a time; only the inbox, the one folder that is open.
    * @param {string} words
-   * @param {{days?: number, most?: number}} [o]   days: only mail of the last so many days; also: the same words in other languages,
+   * @param {{days?: number, before?: Date, most?: number}} [o]   days: only mail of the last so many days; before: only mail from before this day; also: the same words in other languages,
    *   each of which finds mail by itself
    */
-  async search(words, { days = 0, most = 8, also = [] } = {}) {
+  async search(words, { days = 0, before = null, most = 30, also = [] } = {}) {
     // The server looks for a piece of text, so a word goes without its ending: "struja" has to find "struju" too
     const lists = [words, ...also].map((text) => String(text || '').replace(/["\\]/g, ' ').split(/\s+/).filter((w) => w.length > 1).slice(0, 5).map((w) => lang.stem(w.toLowerCase()))).filter((list) => list.length);
     const since = days > 0 ? new Date(Date.now() - days * 86400000) : null;
@@ -224,7 +224,7 @@ class MailWatch {
         for (const list of lists) {
           let uids = null;
           for (const word of list) {
-            const found = await client.search({ text: word, ...(since ? { since } : {}) }, { uid: true });
+            const found = await client.search({ text: word, ...(since ? { since } : {}), ...(before ? { before } : {}) }, { uid: true });
             const has = new Set(found || []);
             uids = uids ? uids.filter((uid) => has.has(uid)) : [...has];
             if (!uids.length) break;
@@ -245,8 +245,11 @@ class MailWatch {
   async readFor(client, picks, account = {}) {
     const mails = [];
     const validity = String(client.mailbox.uidValidity);
+    if (!picks.length) return mails;
+    const got = new Map(); // all of them in one request: a long list would otherwise wait for the server once per mail
+    for await (const one of client.fetch(picks.map((m) => m.uid).join(','), { uid: true, bodyStructure: true, source: { maxLength: 24000 } }, { uid: true })) got.set(one.uid, one);
     for (const m of picks) {
-      const one = await client.fetchOne(String(m.uid), { uid: true, bodyStructure: true, source: { maxLength: 24000 } }, { uid: true });
+      const one = got.get(m.uid);
       if (!one || !one.source) continue;
       const message = await readMessage(one.source);
       // `auto`: why this one would get no card of its own (a newsletter, an automatic sender), or ''

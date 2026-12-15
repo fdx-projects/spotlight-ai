@@ -302,10 +302,11 @@ test('notes, reminders, controls and the clipboard', () => {
   assert.strictEqual(classify('system_control', { control: 'bluetooth' }, ctx).level, 'confirm'); // no value is not "on"
 
   // the calendar and the task list are read freely on this PC and asked about when the model is elsewhere
-  for (const tool of ['list_events', 'list_tasks', 'check_mail', 'check_teams']) {
+  for (const tool of ['list_events', 'list_tasks', 'check_mail', 'read_mails', 'check_teams']) {
     assert.strictEqual(classify(tool, {}, { ...ctx, modelIsLocal: () => true }).level, 'allow', tool);
     assert.strictEqual(classify(tool, {}, { ...ctx, modelIsLocal: () => false }).level, 'confirm', tool);
   }
+  assert.strictEqual(classify('calculate', { lists: [{ name: '2025', values: ['1'] }] }, { ...ctx, modelIsLocal: () => false }).level, 'allow'); // reads nothing, changes nothing
   // searching old mail is reading too: free on this PC, asked about when what is found would leave it
   const mailSearch = classify('check_mail', { search: 'lease' }, { ...ctx, modelIsLocal: () => true });
   assert.deepStrictEqual([mailSearch.level, mailSearch.detail], ['allow', 'search: lease']);

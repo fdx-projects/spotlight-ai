@@ -26,6 +26,8 @@ test('every language file has every part, in lower case without accents', () => 
     assert.deepStrictEqual(Object.keys(file.calendars).sort(), Object.keys(english.calendars).sort(), `${where} calendars`);
     assert.deepStrictEqual(Object.keys(file.numbers).sort(), ['even', 'odd'], `${where} numbers`);
     assert.deepStrictEqual(Object.keys(file.codes).sort(), ['not', 'phrases', 'word'], `${where} codes`);
+    assert.deepStrictEqual(Object.keys(file.progress).sort(), ['ahead', 'and', 'finished', 'small'], `${where} progress`);
+    for (const [key, words] of Object.entries(file.progress)) assert.ok(words.length && words.every((w) => /^[a-z]+$/.test(w)), `${where} progress.${key}`);
     for (const [key, words] of Object.entries(file.codes)) assert.ok(words.length && words.every((w) => w === w.toLowerCase() && w === w.normalize('NFD').replace(/\p{M}+/gu, '')), `${where} codes.${key}`);
     for (const [key, words] of Object.entries(file.calendars)) assert.ok(words.length && words.every((w) => /^[a-z]+$/.test(w)), `${where} calendars.${key}`);
     for (const [key, words] of Object.entries(file.controls)) assert.ok(words.length && words.every((w) => w === w.toLowerCase() && w === w.normalize('NFD').replace(/\p{M}+/gu, '')), `${where} controls.${key}`);

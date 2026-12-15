@@ -194,6 +194,8 @@ function forModel(m) {
   return { from: r.from, address: r.address, subject: r.subject || '(no subject)', date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, text: r.text, attachments: [], hasAttachments: r.hasAttachments };
 }
 
+const SEARCH_PAGES = 6; // of 100 mails each, for one wording of a search
+
 class GraphWatch {
   /**
    * @param {object} o
@@ -308,25 +310,48 @@ class GraphWatch {
 
   /**
    * The mail of every Microsoft inbox, read or unread, old or new, that holds all the words, newest first.
-   * Graph's own search does the looking. @param {{days?: number, most?: number, also?: string[]}} [o]
-   *   also: the same words in other languages, each of which finds mail by itself
+   * Graph's own search does the looking. @param {{days?: number, before?: Date, most?: number, also?: string[]}} [o]
+   *   before: only mail from before this day; also: the same words in other languages, each of which finds mail by itself
+   * The list comes with the first lines of each mail only; `body()` fetches the whole text of one.
    */
-  async search(words, { days = 0, most = 8, also = [] } = {}) {
+  async search(words, { days = 0, before = null, most = 30, also = [] } = {}) {
     const phrases = [words, ...also].map((text) => String(text || '').replace(/["\\:()]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean); // plain words only: none of the search's own signs
     const since = days > 0 ? Date.now() - days * 86400000 : 0;
     const out = [];
     for (const account of this.inboxes()) {
       try {
-        // A search takes neither a filter nor an order with it, so the days are cut and the list is ordered here
-        const pages = await Promise.all(phrases.map(async (clean) => graphGet(`/me/mailFolders/inbox/messages?${new URLSearchParams({ $search: `"${clean}"`, $top: '25', $select: 'id,subject,from,receivedDateTime,isRead,hasAttachments,body' })}`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' })));
-        const found = [...new Map(pages.flatMap((page) => page.value || []).map((m) => [m.id, m])).values()].filter((m) => !since || new Date(m.receivedDateTime).getTime() >= since).sort((a, b) => String(b.receivedDateTime).localeCompare(String(a.receivedDateTime)));
-        const mails = found.slice(0, most).map((m) => ({ ...forModel(m), files: () => this.files(account, m.id) }));
-        out.push({ account: account.address, more: Math.max(0, found.length - mails.length) || (pages.some((page) => page['@odata.nextLink']) ? 1 : 0), mails });
+        // A search takes neither a filter nor an order with it, so the days are cut and the list is ordered here.
+        // Microsoft gives the newest first; pages are read until the list is full, so mail from before a day can be reached too.
+        const fits = (m) => { const at = new Date(m.receivedDateTime).getTime(); return at >= since && (!before || at < before.getTime()); };
+        let unread = false; // is there a page nobody looked at?
+        const lists = await Promise.all(phrases.map(async (clean) => {
+          const got = [];
+          let next = `/me/mailFolders/inbox/messages?${new URLSearchParams({ $search: `"${clean}"`, $top: '100', $select: 'id,subject,from,receivedDateTime,isRead,hasAttachments,bodyPreview' })}`;
+          for (let pages = 0; next && pages < SEARCH_PAGES; pages++) {
+            const page = await graphGet(next, await this.access(account));
+            const value = page.value || [];
+            got.push(...value.filter(fits));
+            next = String(page['@odata.nextLink'] || '');
+            if (next && !next.startsWith(`${GRAPH()}/`)) next = ''; // the sign-in goes along, so only ever to Microsoft
+            if (since && value.length && new Date(value[value.length - 1].receivedDateTime).getTime() < since) next = ''; // the rest is older still
+            if (got.length > most) break;
+          }
+          if (next && got.length <= most) unread = true;
+          return got;
+        }));
+        const found = [...new Map(lists.flat().map((m) => [m.id, m])).values()].sort((a, b) => String(b.receivedDateTime).localeCompare(String(a.receivedDateTime)));
+        const mails = found.slice(0, most).map((m) => ({ ...forModel({ ...m, body: { content: m.bodyPreview } }), files: () => this.files(account, m.id), body: () => this.body(account, m.id) }));
+        out.push({ account: account.address, more: Math.max(0, found.length - mails.length) || (unread ? 1 : 0), mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });
       }
     }
     return out;
+  }
+
+  /** The whole text of one message. */
+  async body(account, id) {
+    return forModel(await graphGet(`/me/messages/${encodeURIComponent(id)}?$select=id,body`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' })).text;
   }
 
   /**

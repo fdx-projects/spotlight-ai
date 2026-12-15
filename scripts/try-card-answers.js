@@ -14,12 +14,13 @@ const KEY = process.env.SPOTLIGHT_AI_TRY_KEY || '';
 const server = { ensureModel: async () => {}, settings: () => ({ baseUrl: process.env.SPOTLIGHT_AI_TRY_URL || 'http://127.0.0.1:18240/v1', model: 'x', idleSeconds: 0, builtIn: true }), headers: () => ({ 'content-type': 'application/json', ...(KEY ? { authorization: `Bearer ${KEY}` } : {}) }) };
 const NOW = new Date(2026, 11, 15, 10, 0); // Tuesday 15 December 2026
 
-// day: the day the check-in must move to (YYYY-MM-DD); none: nothing on the list may change; done: ticked off; removed: off the list
+// day: the day the check-in must move to (YYYY-MM-DD); none: nothing on the list may change; done: ticked off; removed: off the list; open: still to do
 const answers = {
   sendFriday: { said: 'Ill send by friday', day: '2026-12-18' },
   doThursday: { said: "I'll do it on Thursday", day: '2026-12-17' },
   getMonday: { said: 'will get to it monday', day: '2026-12-21' },
   readyWednesday: { said: "I'll have the estimate ready by Wednesday", day: '2026-12-16' },
+  croatianReady: { said: 'bit će gotovo do srijede', day: '2026-12-16' },
   croatianFriday: { said: 'poslat ću to u petak', day: '2026-12-18' },
   remindTomorrow: { said: 'remind me about it tomorrow', day: '2026-12-16' },
   draftFriday: { said: "draft a reply saying I'll send it by Friday", none: true },
@@ -31,6 +32,9 @@ const answers = {
   // the older kinds of answer, so a change for the ones above is seen to leave them alone
   done: { said: 'already sent it, done', done: true },
   doneCroatian: { said: 'to je gotovo', done: true },
+  doneTell: { said: "it's done, I'll call her about it on Friday", done: true },
+  sentMonday: { said: 'I sent it on Monday', done: true },
+  notDone: { said: 'nije još gotovo', open: true },
   remove: { said: 'remove that task, it is not mine', removed: true },
   removeCroatian: { said: 'makni to s liste', removed: true },
   notYet: { said: 'not yet, ask me tomorrow at 9', day: '2026-12-16' },
@@ -57,7 +61,7 @@ const answers = {
       const after = tasks.get(task.id);
       const day = after && after.check ? after.check.slice(0, 10) : '';
       const localDay = after && after.check ? new Date(after.check).toLocaleDateString('sv-SE') : '';
-      const ok = a.removed ? !after : a.done ? !!(after && after.done) : a.none ? !parsed.says && after && !after.done && after.check === before : parsed.says && after && !after.done && localDay === a.day;
+      const ok = a.removed ? !after : a.open ? !!(after && !after.done) : a.done ? !!(after && after.done) : a.none ? !parsed.says && after && !after.done && after.check === before : parsed.says && after && !after.done && localDay === a.day;
       runs++;
       if (!ok) bad++;
       marks.push(ok ? 'ok' : 'WRONG');

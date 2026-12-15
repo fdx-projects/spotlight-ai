@@ -127,8 +127,15 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
         if (url.searchParams.get('$filter') || url.searchParams.get('$orderby')) return json(res, 400, { error: { message: 'The query parameter $search is not supported with $filter or $orderby.' } });
         const words = url.searchParams.get('$search').replace(/"/g, ' ').toLowerCase().split(/\s+/).filter(Boolean);
         const hits = inbox.filter((m) => words.every((w) => `${m.subject} ${m.from.emailAddress.name} ${m.from.emailAddress.address} ${m.body.content}`.toLowerCase().includes(w)));
-        return json(res, 200, { value: hits.sort((a, b) => b.receivedDateTime.localeCompare(a.receivedDateTime)).slice(0, Number(url.searchParams.get('$top')) || 10) });
+        const top = Math.min(state.pageSize || 1000, Number(url.searchParams.get('$top')) || 10);
+        const skip = Number(url.searchParams.get('$skiptoken')) || 0;
+        const next = new URL(url);
+        next.searchParams.set('$skiptoken', skip + top);
+        const list = hits.sort((a, b) => b.receivedDateTime.localeCompare(a.receivedDateTime));
+        return json(res, 200, { value: list.slice(skip, skip + top).map((m) => ({ ...m, body: undefined, bodyPreview: m.body.content.slice(0, 255) })), ...(list.length > skip + top ? { '@odata.nextLink': `http://${req.headers.host}${next.pathname}${next.search}` } : {}) });
       }
+      const whole = /^\/graph\/me\/messages\/([^/]+)$/.exec(url.pathname);
+      if (whole && req.method === 'GET') { const mail = inbox.find((m) => m.id === decodeURIComponent(whole[1])); return mail ? json(res, 200, { id: mail.id, body: mail.body }) : json(res, 404, { error: { message: 'not found' } }); }
       if (url.pathname === '/graph/me/mailFolders/inbox/messages') {
         const since = (url.searchParams.get('$filter') || '').match(/receivedDateTime ge (\S+)/);
         const from = since ? since[1] : '';

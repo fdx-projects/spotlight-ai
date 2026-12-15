@@ -363,6 +363,22 @@ function checkInMessages(list, thread, answer, now = new Date()) {
 // "User will send it on Friday." -> without the full stop, or the day is not read
 const plainNote = (note) => String(note || '').replace(/[.,;:!?]+/g, ' ');
 
+// the user's words in pieces, one a statement: "it is done, but I will tell them Friday" is two
+const wordsOf = (text) => lang.fold(text).replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+function statements(said) {
+  const { and } = lang.progress();
+  const out = [[]];
+  for (const piece of String(said || '').split(/[,;:.!?\n]+/)) {
+    for (const w of wordsOf(piece)) { if (and.has(w)) out.push([]); else out[out.length - 1].push(w); }
+    out.push([]);
+  }
+  return out.filter((s) => s.length);
+}
+/** Does one statement say something is finished, and not that it will be ("done", "sent it Monday"; not "done by Friday")? */
+const saysFinished = (said) => { const p = lang.progress(); return statements(said).some((s) => s.some((w) => p.finished.has(w)) && !s.some((w) => p.ahead.has(w))); };
+/** Is being finished all the answer says ("it is done", "to je gotovo")? Any other word ("not", a name) and it is not. */
+const onlyFinished = (said) => { const p = lang.progress(); const all = wordsOf(said); return !/\?\s*$/.test(String(said)) && all.some((w) => p.finished.has(w)) && all.every((w) => p.finished.has(w) || p.small.has(w) || p.and.has(w)); };
+
 function parseCheckIn(answer, ids, said = '', now = new Date()) {
   const text = String(answer || '');
   let data = null;
@@ -384,6 +400,23 @@ function parseCheckIn(answer, ids, said = '', now = new Date()) {
   const moment = (o) => ({ again: String((o && o.again) || '').slice(0, 60), time: String((o && o.time) || '').slice(0, 10), hours: Number(o && o.hours) || 0, minutes: Number(o && o.minutes) || 0 });
   const given = (o) => !!(o.again || o.time || o.hours > 0 || o.minutes > 0);
   const rest = given(moment(data.rest)) ? moment(data.rest) : null;
+  let reply = String(data.reply || '').trim().slice(0, 600);
+  // "I'll have the estimate ready by Wednesday" came back as done in 14 of 25 tries (Qwen3.5-9B Q4, 2026-12-15), so a task
+  // still to do left the list. An answer that names a day ahead and nowhere says that something is finished ticks nothing off.
+  const ahead = daysIn(said, now).filter((d) => d >= today(now));
+  if (ahead.length && !saysFinished(said)) {
+    for (const u of updates) {
+      if (!u.done || !(ids.length === 1 || daysIn(`${u.again} ${plainNote(u.note)}`, now).length)) continue;
+      u.done = false;
+      reply = ''; // it says the task was ticked off
+      if (data.writing !== true && !given(u) && ahead.length === 1 && ahead[0] > today(now)) u.again = ahead[0];
+    }
+  }
+  // "to je gotovo" reported nothing in 9 of 25 tries (Q6): on a card with one task, an answer that says only this is about that task.
+  if (ids.length === 1 && onlyFinished(said) && !updates.some((u) => u.done || u.remove)) {
+    updates.splice(0, updates.length, { id: Number(ids[0]), done: true, remove: false, again: '', time: '', hours: 0, minutes: 0, note: '' });
+    reply = '';
+  }
   // says: does the answer report anything (something done or to remove, or a moment to ask again)? A note alone does not count,
   // except a note that names a day the user's own words name too: "I'll send by Friday" came back as the note "User will send
   // estimate by Friday" with no moment, and the mail card drafted a reply and moved nothing (2026-12-15). The day must be in
@@ -392,7 +425,7 @@ function parseCheckIn(answer, ids, said = '', now = new Date()) {
   // card would move the task instead of drafting (12 of 15 such answers before `writing` was in the answer's shape).
   // Nor for a question ("what do they need by Friday?" moved the check-in once in three).
   const dayNote = (u) => data.writing !== true && !/\?\s*$/.test(String(said)) && !!u.note && !!whenAgain({ again: plainNote(u.note) }, now) && daysIn(said, now).length > 0;
-  return { reply: String(data.reply || '').trim().slice(0, 600), updates, rest, says: !!rest || updates.some((u) => u.done || u.remove || given(u) || dayNote(u)) };
+  return { reply, updates, rest, says: !!rest || updates.some((u) => u.done || u.remove || given(u) || dayNote(u)) };
 }
 
 /**
@@ -543,4 +576,4 @@ class Tasks {
   }
 }
 
-module.exports = { Tasks, TASKS_PROMPT, TASKS_FORMAT, RULES, taskFormat, taskMessages, parseTasks, splitQuoted, whyNoTasks, dueDate, dueText, planCheck, whenAgain, checkInCard, checkInMessages, parseCheckIn, applyCheckIn, CHECKIN_FORMAT, MOST_UNANSWERED };
+module.exports = { Tasks, TASKS_PROMPT, TASKS_FORMAT, RULES, taskFormat, taskMessages, parseTasks, splitQuoted, whyNoTasks, dueDate, daysIn, dueText, planCheck, whenAgain, checkInCard, checkInMessages, parseCheckIn, applyCheckIn, CHECKIN_FORMAT, MOST_UNANSWERED };

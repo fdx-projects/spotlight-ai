@@ -19,6 +19,7 @@ const { BrowserWindow, clipboard, ClipboardItem, ipcMain, screen } = require('el
 const path = require('path');
 const { spawn } = require('child_process');
 const { stripThinking, explainHttp, explainNetwork, FriendlyError } = require('./agent');
+const { comesBack } = require('./asked');
 
 const PAD = 48; // invisible margin around the glass, for its shadow (must match toolbar.css)
 const WIDTH = 440 + PAD * 2;
@@ -268,7 +269,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
         if (delta?.content) {
           raw += delta.content;
           const visible = stripThinking(raw);
-          if (visible && !(echo && echo.startsWith(visible.trim()))) send('tb-text', { text: visible, done: false });
+          if (visible && !(echo && (echo.startsWith(visible.trim()) || comesBack(visible, echo)))) send('tb-text', { text: visible, done: false });
         }
       }
     }
@@ -349,7 +350,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
       // "Into English, or Croatian when it is English already" is one request, and the model is not left to reason about it
       // (that took up to a minute). Without reasoning Qwen hands most English texts back as they are, so the code looks:
       // a text that came back unchanged was already in the first language and is asked for again in the second.
-      kind === 'translate' && second ? { echoOf: input, again: (first) => (sameText(first, input) ? (log(`came back unchanged: already in ${own1}, translating into ${second}`), [{ role: 'system', content: translatePrompt(second, '') }, { role: 'user', content: input }]) : null) } : {}
+      kind === 'translate' && second ? { echoOf: input, again: (first) => (sameText(first, input) || comesBack(first, input) ? (log(`came back unchanged: already in ${own1}, translating into ${second}`), [{ role: 'system', content: translatePrompt(second, '') }, { role: 'user', content: input }]) : null) } : {}
     );
     if (answer && typed) rememberLanguage(typed);
     // Keep the text and what was made of it, so follow-up questions have something to stand on.

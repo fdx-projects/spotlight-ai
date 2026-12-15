@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+require('../src/lang').use(['en', 'hr']);
 const { wordings, parse, format } = require('../src/mailwords');
 
 const two = ['English', 'Croatian'];
@@ -9,6 +10,9 @@ const said = (o) => JSON.stringify({ given: 'words', names: [], English: [], Cro
 test('the words in the other languages are searched too, without joining words or what was already given', () => {
   assert.deepStrictEqual(parse(said({ English: ['gas bill'], Croatian: ['račun za plin'] }), 'Gas bill', two), ['račun plin']);
   assert.deepStrictEqual(parse(said({ English: ['dentist'], Croatian: ['zubar', 'stomatolog'] }), 'dentist', two), ['zubar', 'stomatolog']);
+  assert.deepStrictEqual(parse(said({ English: ['bill invoice'], Croatian: ['račun', 'račun za plin'] }), 'gas bill', two), ['račun plin']); // a wording of document words only would find every shop's mail
+  assert.deepStrictEqual(parse(said({ English: ['gas bill', 'energy bill'], Croatian: ['račun za plin', 'račun za struju'] }), 'gas bill', two), ['račun plin']); // one wording of a phrase in each language
+  assert.deepStrictEqual(parse(said({ English: ['invoice'], Croatian: ['račun'] }), 'bill', two), ['invoice', 'račun']); // unless that is all that was asked
   assert.deepStrictEqual(parse(said({ English: ['flight'], Croatian: ['let'] }), 'flight', two), ['let']); // short, but all there is
 });
 

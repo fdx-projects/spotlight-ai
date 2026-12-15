@@ -293,6 +293,28 @@ test('the answer on a check-in card changes only the tasks on that card, and the
     assert.strictEqual(parseCheckIn(asked, ids, 'tell them Friday works for me', mon).says, false, 'a request to write something moves nothing');
     assert.strictEqual(parseCheckIn(fridayNote.replace('Friday', 'Friday.'), ids, 'Ill send by friday', mon).says, true, 'a full stop after the day');
 
+    // a task that will be ready on a day is not done, whatever the model says (2026-12-15)
+    const came = (o) => JSON.stringify({ writing: false, tasks: [{ id: 1, done: true, again: '', time: '', hours: 0, minutes: 0, note: '', ...o }], rest: { again: '', time: '', hours: 0, minutes: 0 }, reply: 'Ticked off!' });
+    const one = [a.id];
+    const read = (said, o = {}, on = one) => parseCheckIn(came(o), on, said, mon);
+    for (const said of ["I'll have the estimate ready by Wednesday", 'ready by Wednesday', 'done by Wednesday', 'it will be finished on Wednesday', 'can have it done Wednesday']) {
+      const p = read(said);
+      assert.deepStrictEqual([p.updates[0].done, p.updates[0].again, p.says, p.reply], [false, '2026-12-16', true, ''], said);
+    }
+    for (const said of ['done', 'sent it on Friday', 'it is done, I will tell them Friday', "done and I'll call them Friday", 'already sent it', 'no longer needed, we meet Friday instead']) assert.strictEqual(read(said).updates[0].done, true, said);
+    assert.strictEqual(parseCheckIn(came({}).replace('"writing":false', '"writing":true'), one, "tell them I'll have it ready Wednesday", mon).says, false, 'a draft moves nothing');
+    // with more tasks on the card only the entry that names the day itself is held back
+    assert.strictEqual(read('the form, and the slides I will have ready Friday', {}, ids).updates[0].done, true);
+    assert.strictEqual(read('the slides I will have ready Friday', { note: 'Ready by Friday.' }, ids).updates[0].done, false);
+    // "it is done" ticks off the one task of a card also when the model reports nothing
+    const nothing = JSON.stringify({ writing: false, tasks: [], rest: { again: '', time: '', hours: 0, minutes: 0 }, reply: '' });
+    lang.use(['en', 'hr']);
+    for (const said of ['to je gotovo', 'Gotovo!', 'već poslano', "it's done", 'all done', 'done and sent']) assert.deepStrictEqual(parseCheckIn(nothing, one, said, mon).updates.map((u) => [u.id, u.done]), [[a.id, true]], said);
+    for (const said of ['nije gotovo', 'not done', 'done?', 'is it done?', 'ok', 'to je to', 'bit će gotovo']) assert.strictEqual(parseCheckIn(nothing, one, said, mon).says, false, said);
+    assert.strictEqual(parseCheckIn(nothing, ids, 'to je gotovo', mon).says, false, 'which of three is not known');
+    assert.strictEqual(parseCheckIn(came({}), one, 'bit će gotovo do srijede', mon).updates[0].done, false);
+    lang.use(['en']);
+
     const lines = applyCheckIn(list, ids, parsed, SUNDAY);
     assert.deepStrictEqual(lines, ['Ticked off: Send Ann the signed form', 'I will ask again about "Book the meeting room" on Thu 17 Dec 09:00', 'Also 1 still open; I will ask again Thu 17 Dec 10:00']);
     assert.ok(list.get(a.id).done);

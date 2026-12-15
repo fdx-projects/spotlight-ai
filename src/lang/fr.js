@@ -134,6 +134,7 @@ module.exports = {
 
   // how an address list marks a range of only even or only odd house numbers ("4-10 even"); watchers check a number against it
   numbers: { even: ['pairs', 'pair'], odd: ['impairs', 'impair'] },
+  progress: { finished: ['fait', 'fini', 'finie', 'termine', 'terminee', 'envoye', 'envoyee', 'regle', 'paye'], small: ['c', 'est', 'cest', 'deja', 'tout', 'ca', 'oui', 'ok', 'je', 'l', 'ai'], ahead: ['vais', 'va', 'allons', 'sera', 'serai', 'aurai', 'ferai', 'enverrai', 'peux', 'dois', 'devrait', 'pour', 'avant', 'd', 'ici'], and: ['et', 'mais', 'puis'] },
   // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
   // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
   codes: { word: ['code'], phrases: ['code de verification', 'code de securite', 'code a usage unique', 'code de connexion', 'code de confirmation', 'mot de passe a usage unique', 'otp', 'votre code', 'ton code'], not: ['promo', 'reduction', 'remise', 'coupon', 'bon d achat', 'suivi', 'postal'] },

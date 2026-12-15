@@ -22,12 +22,10 @@ function fakeImap({ user, pass, messages = [] }) {
     socket.announce = () => { if (idleTag && box.length > known) { known = box.length; send(`* ${box.length} EXISTS`); } };
     send('* OK [CAPABILITY IMAP4rev1 IDLE AUTH=PLAIN] stand-in ready');
     const fetch = (tag, set, items, byUid) => {
-      const [from, to] = set.split(':');
-      const lo = Number(from);
-      const hi = to === undefined ? lo : to === '*' ? Infinity : Number(to);
+      const ranges = set.split(',').map((part) => { const [from, to] = part.split(':'); return [Number(from), to === undefined ? Number(from) : to === '*' ? Infinity : Number(to)]; });
       box.forEach((m, i) => {
         const n = byUid ? m.uid : i + 1;
-        if (n < lo || n > hi) return;
+        if (!ranges.some(([lo, hi]) => n >= lo && n <= hi)) return;
         const parts = [`UID ${m.uid}`];
         if (/FLAGS/i.test(items)) parts.push(`FLAGS (${m.flags.join(' ')})`);
         if (/INTERNALDATE/i.test(items)) { // an hour ago: a fixed day would stop counting as recent mail once it was over
@@ -90,12 +88,14 @@ function fakeImap({ user, pass, messages = [] }) {
         } else if (cmd === 'FETCH') {
           const sp = rest.indexOf(' ');
           fetch(tag, rest.slice(0, sp), rest.slice(sp + 1), !!uid);
-        } else if (cmd === 'SEARCH') { // TEXT word, with or without SINCE day-Mon-year
+        } else if (cmd === 'SEARCH') { // TEXT word, with or without SINCE and BEFORE day-Mon-year
           const word = rest.match(/\bTEXT (?:"((?:[^"\\]|\\.)*)"|(\S+))/i) || [];
           const needle = String(word[1] !== undefined ? word[1] : word[2] || '').toLowerCase();
           const since = rest.match(/\bSINCE "?(\d{1,2})-([A-Za-z]{3})-(\d{4})"?/i);
           const from = since ? Date.parse(`${since[1]} ${since[2]} ${since[3]} 00:00:00 UTC`) : 0;
-          const hits = box.filter((m) => m.raw.toLowerCase().includes(needle) && (!from || Date.parse((m.raw.match(/^Date: (.*)$/m) || [])[1] || '') >= from));
+          const until = rest.match(/\bBEFORE "?(\d{1,2})-([A-Za-z]{3})-(\d{4})"?/i);
+          const to = until ? Date.parse(`${until[1]} ${until[2]} ${until[3]} 00:00:00 UTC`) : Infinity;
+          const hits = box.filter((m) => m.raw.toLowerCase().includes(needle) && (!from || Date.parse((m.raw.match(/^Date: (.*)$/m) || [])[1] || '') >= from) && (to === Infinity || Date.parse((m.raw.match(/^Date: (.*)$/m) || [])[1] || '') < to));
           send(`* SEARCH ${hits.map((m) => m.uid).join(' ')}`.trimEnd()); // in this stand-in a message's number is its uid
           send(`${tag} OK SEARCH done`);
         } else if (cmd === 'IDLE') { idleTag = tag; send('+ idling'); socket.announce(); }

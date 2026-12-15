@@ -209,7 +209,7 @@ function startTurn(question, items) {
   answer.hidden = true;
   node.append(q, status, steps, answer);
   feed.append(node);
-  turn = { node, steps, status, answer, stepNodes: new Map() };
+  turn = { node, steps, status, answer, question, stepNodes: new Map() };
   pinTurn(node);
 }
 
@@ -245,15 +245,20 @@ function ask() {
   let text = prompt.value.trim();
   if (!text && attached.length) text = attached.every((item) => item.kind === 'picture') ? (attached.length === 1 ? 'What is this? Tell me what it is and what you know about it.' : 'What are these? Tell me what they show.') : 'Summarize what I attached.';
   if (!text || busy) return;
-  closeSheets();
-  lastError = false;
   past.unshift(text);
   pastIndex = -1;
   prompt.value = '';
-  if (!document.body.classList.contains('chat')) beginWork();
-  startTurn(text, attached);
-  api.ask(text, { withAttachments: attached.length > 0 });
+  submit(text, attached);
   setAttachments([]);
+}
+
+/** Send a request: what was typed, or one that failed and is tried again. */
+function submit(text, items) {
+  closeSheets();
+  lastError = false;
+  if (!document.body.classList.contains('chat')) beginWork();
+  startTurn(text, items);
+  api.ask(text, { withAttachments: items.length > 0 });
 }
 
 // What the model did, as one small badge under the ring: an icon per kind of step, how many, and the last thing it
@@ -350,6 +355,15 @@ function renderStep(s) {
 function renderAnswer(d, isError) {
   const { text, done, muted, still } = d;
   if (!turn) startTurn('');
+  if (d.withdrawn) { // the draft held sums of the model's own: it goes away and the ring is back until the checked one comes
+    clearTimeout(turn.settle);
+    clearTimeout(turn.again);
+    turn.answer.hidden = true;
+    turn.answer.innerHTML = '';
+    turn.born = [];
+    turn.status.hidden = false;
+    return;
+  }
   openCard();
   turn.answer.hidden = false;
   turn.printing = true; // from here on the view stays where it is
@@ -432,8 +446,6 @@ function toggleSettings(force) {
   $('set-search').placeholder = state.hasSearchKey ? 'Saved. Leave blank to keep it' : 'Paste the key';
   $('set-service').value = state.searchService || 'brave';
   $('set-auto').checked = !!state.autostart;
-  $('set-speed').checked = !!state.showSpeed;
-  $('set-keep').checked = !!state.keepModelLoaded;
   drawSettingsForm(state.form || []);
   $('set-msg').textContent = '';
   panel.hidden = false;
@@ -461,7 +473,16 @@ function drawSettingsForm(groups) {
     const into = el('div', 'set-group'); // one page of the settings window
     into.dataset.group = group.group;
     box.append(into);
+    const ownRows = []; // settings of the model in use alone
     for (const item of group.items) {
+      if (item.kind === 'heading') {
+        const head = el('h3', 'sub', item.label);
+        into.append(head);
+        if (item.own) ownRows.push(head);
+        continue;
+      }
+      const before = into.childElementCount;
+      const readersBefore = settingReaders.length;
       if (item.kind === 'check') {
         const row = el('label', 'row');
         const input = document.createElement('input');
@@ -506,7 +527,7 @@ function drawSettingsForm(groups) {
           input.autocomplete = 'off';
           input.spellcheck = false;
           input.value = item.value;
-          if (item.kind !== 'shortcut') input.className = 'short';
+          if (item.kind !== 'shortcut' && item.kind !== 'text') input.className = 'short';
           if (item.kind === 'time') input.placeholder = '08:00';
         }
         if (item.kind === 'shortcut') {
@@ -534,6 +555,19 @@ function drawSettingsForm(groups) {
         settingReaders.push(() => [item.key, input.value]);
       }
       if (item.help) into.append(el('p', 'help', item.help));
+      if (String(item.key).startsWith('model.')) {
+        // Only what was changed here is sent, so a size set with /tune meanwhile is not put back
+        const [read] = settingReaders.splice(readersBefore);
+        settingReaders.push(() => { const pair = read(); return String(pair[1]) === String(item.value) ? null : pair; });
+      }
+      if (item.own) ownRows.push(...[...into.children].slice(before));
+      if (item.key === 'model.use') {
+        const note = el('p', 'help', 'Save to switch; that model\'s own settings show then.');
+        note.hidden = true;
+        into.append(note);
+        const pick = into.querySelector('select');
+        pick.addEventListener('change', () => { note.hidden = pick.value === item.value; for (const row of ownRows) row.hidden = pick.value !== item.value; });
+      }
     }
   }
   showGroup(); // the page that was showing, or the first
@@ -542,7 +576,7 @@ function drawSettingsForm(groups) {
 async function saveSettings() {
   $('set-save').disabled = true;
   $('set-msg').textContent = 'Checking connection…';
-  const next = await api.saveSettings({ baseUrl: $('set-url').value, apiKey: $('set-key').value, searchKey: $('set-search').value, searchService: $('set-service').value, autostart: $('set-auto').checked, showSpeed: $('set-speed').checked, keepModelLoaded: $('set-keep').checked, values: Object.fromEntries(settingReaders.map((read) => read())) });
+  const next = await api.saveSettings({ baseUrl: $('set-url').value, apiKey: $('set-key').value, searchKey: $('set-search').value, searchService: $('set-service').value, autostart: $('set-auto').checked, values: Object.fromEntries(settingReaders.map((read) => read()).filter(Boolean)) });
   $('set-save').disabled = false;
   applyState(next);
   if ((next.settingsErrors || []).length) {
@@ -749,6 +783,13 @@ api.on('tokens', (d) => { if (turn && d.speed) turn.speed = d; });
 api.on('error', (d) => {
   lastError = true;
   renderAnswer({ text: d.text, done: true }, true);
+  if (d.retry && turn && turn.question) {
+    const mine = turn;
+    const again = el('button', 'retry', 'Try again');
+    again.type = 'button';
+    again.addEventListener('click', () => { if (busy) return; again.remove(); submit(mine.question, []); });
+    mine.node.append(again);
+  }
   if (d.code === 'auth') toggleSettings(true);
   setMode();
 });

@@ -64,6 +64,7 @@ function use(codes) {
     dates,
     calendars: Object.fromEntries(Object.keys(FILES.en.calendars).map((key) => [key, [...new Set(all((f) => (f.calendars || {})[key] || []))]])),
     controls: Object.fromEntries(Object.keys(FILES.en.controls).map((key) => [key, [...new Set(all((f) => (f.controls || {})[key] || []))]])),
+    progress: Object.fromEntries(Object.keys(FILES.en.progress).map((key) => [key, new Set(all((f) => (f.progress || {})[key] || []))])),
     silence: new RegExp(`^(${[...new Set(all((f) => f.silence))].join('|')})$`),
   };
   version++;
@@ -140,8 +141,11 @@ module.exports = {
   dates: () => current().dates,
   controls: () => current().controls,
   calendars: () => current().calendars,
+  progress: () => current().progress,
   // every language's words for even and odd house numbers: a page is written in its own language, not the user's
   parity: () => ({ even: new Set(Object.values(FILES).flatMap((x) => (x.numbers || {}).even || [])), odd: new Set(Object.values(FILES).flatMap((x) => (x.numbers || {}).odd || [])) }),
+  // does this word name a kind of document (an invoice, an offer)? Pictures are not one: those are looked for on the web as well
+  isPaper: (word) => current().files.some((f) => Object.entries(f.documents || {}).some(([concept, words]) => concept !== 'picture' && words.some((x) => word.startsWith(x) && word.length - x.length <= 2))), // an ending, not another word (racun, not racunalo)
   monthOf, weekdayOf, monthSpellings, alternatives, otherWords, stem, variants, isSilence, fold,
   FILES,
 };

@@ -136,6 +136,7 @@ module.exports = {
 
   // how an address list marks a range of only even or only odd house numbers ("4-10 even"); watchers check a number against it
   numbers: { even: ['par', 'parni', 'parne'], odd: ['nep', 'neparni', 'neparne'] },
+  progress: { finished: ['gotovo', 'gotov', 'gotova', 'zavrseno', 'zavrsio', 'zavrsila', 'poslano', 'poslao', 'poslala', 'rijeseno', 'rijesio', 'rijesila', 'obavljeno', 'obavio', 'obavila', 'placeno', 'otkazano'], small: ['to', 'je', 'ovo', 'sve', 'vec', 'da', 'sam', 'ok', 'sad'], ahead: ['cu', 'ce', 'cemo', 'bit', 'bude', 'budem', 'trebam', 'moram', 'mogu', 'planiram', 'do', 'prije'], and: ['i', 'a', 'ali', 'pa'] },
   // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
   // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
   codes: { word: ['kod'], phrases: ['kod za prijavu', 'verifikacijski kod', 'sigurnosni kod', 'jednokratni kod', 'jednokratna lozinka', 'kod za potvrdu', 'potvrdni kod', 'pristupni kod', 'otp', 'vas kod', 'tvoj kod', 'kod je'], not: ['promo', 'popust', 'kupon', 'vaucer', 'poklon bon', 'pracenje', 'postanski'] },

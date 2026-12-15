@@ -222,6 +222,27 @@ test('the unread mail of a Microsoft inbox is listed for the model, newest first
   }
 });
 
+test('a search of a Microsoft inbox reads on until the list is full, and from before a day', async () => {
+  const { ms, account } = await signedIn();
+  try {
+    const { GraphWatch } = require('../src/msgraph');
+    const watch = new GraphWatch({ clientId: () => CLIENT, accounts: () => [account], token: (a) => a.token, saveToken: (a, t) => { a.token = t; }, stateFile: path.join(os.tmpdir(), `spot-far-${process.pid}.json`), onMail: () => {}, whyNoCard: () => '' });
+    for (let back = 0; back < 20; back++) for (const kind of ['Gas', 'Power']) ms.add({ from: 'Utility', subject: `${kind} bill ${back}`, text: `Your bill is attached. ${'x'.repeat(300)} the end`, isRead: true, at: new Date(Date.UTC(2026, 11 - back, kind === 'Gas' ? 10 : 12, 9)).toISOString() });
+    ms.state.pageSize = 12; // Microsoft gives a search in pages
+    const [box] = await watch.search('bill');
+    assert.deepStrictEqual([box.mails.length, box.mails[0].subject, box.mails[29].subject], [30, 'Power bill 0', 'Gas bill 14']);
+    assert.ok(box.more > 0);
+    assert.ok(!/the end/.test(box.mails[0].text)); // the list has the first lines only
+    assert.match(await box.mails[0].body(), /the end$/);
+    const [old] = await watch.search('bill', { before: new Date(Date.UTC(2025, 9, 1)) });
+    assert.deepStrictEqual([old.mails.length, old.mails[0].subject, old.more], [10, 'Power bill 15', 0]);
+    const [recent] = await watch.search('bill', { days: 36500 });
+    assert.strictEqual(recent.mails.length, 30);
+  } finally {
+    await ms.close();
+  }
+});
+
 test('old mail of a Microsoft inbox is found by its words, read or unread', async () => {
   const { ms, account } = await signedIn();
   try {

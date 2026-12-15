@@ -134,6 +134,7 @@ module.exports = {
 
   // how an address list marks a range of only even or only odd house numbers ("4-10 even"); watchers check a number against it
   numbers: { even: ['gerade'], odd: ['ungerade'] },
+  progress: { finished: ['fertig', 'erledigt', 'gesendet', 'geschickt', 'abgeschlossen', 'bezahlt'], small: ['es', 'ist', 'das', 'alles', 'schon', 'bereits', 'ja', 'ok', 'habe', 'ich'], ahead: ['werde', 'wird', 'werden', 'will', 'soll', 'sollte', 'kann', 'muss', 'bis', 'vor'], and: ['und', 'aber', 'dann'] },
   // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
   // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
   codes: { word: ['code'], phrases: ['bestatigungscode', 'sicherheitscode', 'verifizierungscode', 'einmalcode', 'einmalpasswort', 'anmeldecode', 'zugangscode', 'otp', 'ihr code', 'dein code'], not: ['promo', 'rabatt', 'gutschein', 'rabattcode', 'gutscheincode', 'sendungsverfolgung', 'postleitzahl'] },

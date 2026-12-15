@@ -6,6 +6,7 @@
  * filled this in: 0 of about 70 searches with Qwen3.5-9B, 2026-12-15.)
  */
 const { fold } = require('./lang');
+const { isPaper } = require('./asked');
 
 const MOST = 6; // wordings searched besides the user's own
 const COMPOUNDS = new Set(['German']); // one word there can be a whole phrase elsewhere ("Mieterhöhung")
@@ -35,16 +36,21 @@ function parse(answer, words, names) {
   const bare = (text) => { const all = String(text || '').slice(0, 80).split(/\s+/).filter(Boolean); const long = all.filter((w) => w.length > 3); return (long.length ? long : all).join(' '); };
   const people = (Array.isArray(got.names) ? got.names : []).map((x) => String(x).trim()).filter((x) => x && fold(words).split(/\s+/).includes(fold(x)));
   const phrases = String(words).trim().split(/\s+/).length;
+  // "gas bill" came back as "bill invoice" as well, which finds every shop's mail: a wording of document words only says nothing
+  const onlyPaper = (text) => fold(text).split(/\s+/).every(isPaper);
+  const special = !onlyPaper(words);
   const seen = new Set([fold(words), fold(bare(words))]);
   const out = [];
   for (const language of names) {
     let list = (Array.isArray(got[language]) ? got[language] : []).map(bare).filter(Boolean);
     // "order confirmation" sometimes comes back as "narudžba" and "potvrda": two halves, not two wordings
     if (phrases - people.length > 1 && list.length > 1 && !COMPOUNDS.has(language) && list.every((x) => !x.includes(' '))) list = [list.join(' ')];
+    // a second wording of a phrase is mostly a neighbour: "gas bill" brought "energy bill" and "račun struju", and the power bills were compared
+    if (phrases - people.length > 1 && !COMPOUNDS.has(language)) list = list.some((x) => fold(x) === fold(bare(words))) ? [] : list.filter((x) => !(special && onlyPaper(x))).slice(0, 1);
     for (const found of list) {
       // a name the model dropped goes back in, or "Ann lease" would find everybody's rent
       const text = [...people.filter((p) => !fold(found).includes(fold(p))), found].join(' ');
-      if (text.split(' ').length > 5 || seen.has(fold(text))) continue;
+      if (text.split(' ').length > 5 || seen.has(fold(text)) || (special && onlyPaper(text))) continue;
       seen.add(fold(text));
       out.push(text);
     }

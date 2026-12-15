@@ -144,6 +144,30 @@ test('old mail is found by its words, read or unread, without marking anything',
   }
 });
 
+test('a search reaches far back: a long list, and what is from before a day', async () => {
+  const at = (back) => new Date(Date.UTC(2026, 11 - back, 10, 9)).toUTCString(); // one gas bill and one power bill a month, 20 months back
+  const messages = [];
+  for (let back = 19; back >= 0; back--) for (const kind of ['Gas', 'Power']) messages.push({ raw: rawMail({ from: 'Utility <bills@example.org>', subject: `${kind} bill ${back}`, text: 'Your bill is attached.', date: at(back) }), flags: ['\\Seen'] });
+  const server = await fakeImap({ user: 'me@example.org', pass: 'pw', messages });
+  const account = { id: 'a1', address: 'me@example.org', host: '127.0.0.1', port: server.port, secure: false };
+  const watch = new MailWatch({ accounts: () => [account], password: () => 'pw', stateFile: stateFile(), onMail: () => {} });
+  try {
+    watch.refresh();
+    await until(() => watch.status()[0].status === 'connected');
+    const [box] = await watch.search('bill');
+    assert.strictEqual(box.mails.length, 30);
+    assert.strictEqual(box.mails[0].subject, 'Power bill 0');
+    assert.strictEqual(box.mails[29].subject, 'Gas bill 14');
+    assert.strictEqual(box.more, 10);
+    const [old] = await watch.search('bill', { before: new Date(Date.UTC(2025, 9, 1)) });
+    assert.deepStrictEqual([old.mails.length, old.mails[0].subject, old.more], [10, 'Power bill 15', 0]);
+    assert.deepStrictEqual(server.writes, []);
+  } finally {
+    watch.stop();
+    await server.close();
+  }
+});
+
 test('a search in two languages finds the mail of either, newest first, each once', async () => {
   const ago = (days) => new Date(Date.now() - days * 86400000).toUTCString();
   const server = await fakeImap({ user: 'me@example.org', pass: 'pw', messages: [

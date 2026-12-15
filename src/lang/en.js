@@ -122,6 +122,9 @@ module.exports = {
 
   // how an address list marks a range of only even or only odd house numbers ("4-10 even"); watchers check a number against it
   numbers: { even: ['even', 'even numbers'], odd: ['odd', 'odd numbers'] },
+  // how people say a task is finished (src/tasks.js): 'finished' says it is; 'small' may stand around it in an answer that says
+  // nothing else ("it is done"); 'ahead' says it is still to come ("will be done", "done by Friday"); 'and' starts a new statement.
+  progress: { finished: ['done', 'finished', 'completed', 'sorted', 'sent', 'handled', 'paid', 'cancelled', 'needed'], small: ['it', 'its', 'is', 'this', 'that', 'thats', 'all', 'already', 'now', 'just', 'yes', 'ok', 'i', 'ive', 'have'], ahead: ['ill', 'will', 'itll', 'well', 'going', 'gonna', 'should', 'can', 'hope', 'plan', 'need', 'by', 'until', 'till', 'before'], and: ['and', 'but', 'then'] },
   // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
   // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
   codes: { word: ['code'], phrases: ['verification code', 'security code', 'sign in code', 'login code', 'log in code', 'one time code', 'one time password', 'one time passcode', 'confirmation code', 'authentication code', 'access code', 'passcode', 'otp', '2fa', 'verify code', 'your code', 'code is'], not: ['promo', 'promo code', 'discount', 'coupon', 'voucher', 'gift card', 'referral', 'tracking', 'postal', 'zip'] },

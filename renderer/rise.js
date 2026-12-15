@@ -39,7 +39,7 @@ function riseIn(answer, born, wait = 0, done = true) {
         }
         child.replaceWith(parts);
       } else if (child.nodeType === 1) {
-        if (child.matches('pre, .table')) { units.push(child); continue; }
+        if (child.matches('pre, .table, .chart')) { units.push(child); continue; }
         if (child.tagName === 'LI') items.push([child, units.length]);
         walk(child);
       }
@@ -62,7 +62,7 @@ function riseIn(answer, born, wait = 0, done = true) {
     let j = i;
     while (j + 1 < units.length && topOf(j + 1) === topOf(i)) j++;
     if (seen[i] === undefined) seen[i] = now;
-    const block = units[i].matches('pre, .table');
+    const block = units[i].matches('pre, .table, .chart');
     const joins = i === old && lastTop !== null && topOf(i) === lastTop; // the rest of a row that already shows
     const whole = done || block || j < units.length - 1;
     if (!whole && !joins && now - seen[i] < PATIENCE_MS) break;

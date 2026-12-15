@@ -1,6 +1,7 @@
 'use strict';
 /* Shared by the Spotlight bar and the selection toolbar. */
 
+/* global chartHtml */
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** Tiny markdown: code blocks, inline code, bold, headings, bullet lists, tables, paragraphs. Input is escaped first. */
@@ -72,7 +73,15 @@ function markdown(src) {
   };
   return src
     .split(/```/)
-    .map((part, i) => {
+    .map((part, i, parts) => {
+      // A chart (chart.js, loaded on the bar's page): drawn once its block is closed; until then a quiet place for it.
+      if (i % 2 && typeof chartHtml === 'function') {
+        const open = i === parts.length - 1;
+        // Qwen sometimes calls the block "json": a chart by what is in it, then.
+        if (/^chart\s*\n/i.test(part) || /^(json)?\s*\n\s*\{\s*"type"\s*:\s*"(line|bar|pie)"\s*,\s*"(title|unit|labels|series)"/i.test(part)) return chartHtml(part.replace(/^[a-z]*\s*\n/i, ''), !open);
+        // only the beginning of the block is there yet: wait until it is clear what it is
+        if (open && ('chart'.startsWith(part.toLowerCase()) || /^(j|js|jso|json)?\s*(\n\s*(\{[^\n]{0,28})?)?$/i.test(part))) return '';
+      }
       if (i % 2) return `<pre><code>${escapeHtml(part.replace(/^[a-z0-9]*\n/i, '').replace(/\n$/, ''))}</code></pre>`;
       return part
         .split(/\n{2,}/)
