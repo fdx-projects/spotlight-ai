@@ -50,6 +50,7 @@ const profiles = require('./profiles');
 const quickLib = require('./quick');
 const engineLib = require('./engine');
 const modelStore = require('./modelstore');
+const phishingLib = require('./phishing');
 
 const APP_NAME = 'Spotlight AI';
 const FORMER_NAME = 'LM Spotlight'; // what the app was called before; its data folder and startup entry carry over
@@ -117,6 +118,7 @@ const DEFAULTS = {
   modelProfile: 'auto', // which family's wording the model gets: auto (from its name), qwen or general (src/profiles.js) // list what each mail that gets a card asks of the user (/tasks)
   mailCards: 'people', // which new mail gets a card: 'people' (no newsletters, lists, automatic replies or bounces; delivery and order notices do), 'all' or 'off'
   termQuestions: true, // a card may ask what one unknown code or capital-letter word of the message is; the answer is kept in glossary.md
+  phishingCheck: true, // every new mail is checked for phishing and scams before its card is written (src/phishing.js)
   codeCards: true, // a mail with a one-time sign-in code gets a card with the code and a Copy button, at once and without the model
   clipboardHistory: true, // keep the last pieces of copied text in memory (never on disk) for /clipboard and "what I copied earlier"
   ejectForGames: true, // when a game starts, unload the model and the speech model so the game has the whole graphics card
@@ -1676,6 +1678,29 @@ async function addTaskTool(args) {
 /** A request without tools (cards, tasks), with what the model's family needs: whether it may reason first (src/profiles.js). */
 function modelRequest(server, messages, o = {}) {
   return backgroundLib.plainChat(server, messages, { think: profiles.profileFor(config.model, config.modelProfile).think, ...o });
+}
+
+/**
+ * Is a new mail phishing or a scam (src/phishing.js)? Facts about its addresses and links are worked out in code, the model
+ * says what kind of mail it is, and the warning on the card is written in code. @returns the card's text, or '' when it is not
+ */
+async function phishingCheck(item, server) {
+  if (config.phishingCheck === false || String(item.source) !== 'Mail') return '';
+  const messages = phishingLib.checkMessages(item, backgroundLib.material);
+  let answer = '';
+  try {
+    answer = await modelRequest(server, messages, { maxTokens: 300, format: phishingLib.CHECK_FORMAT });
+  } catch (err) {
+    if (!/\b(400|422)\b|response_format|schema|grammar/i.test(err.message)) { logLine(`[${new Date().toISOString()}] phishing check of "${String(item.title || '').slice(0, 60)}" failed: ${err.message}`); return ''; }
+    try { answer = await modelRequest(server, messages, { maxTokens: 300 }); } catch { return ''; } // a server that does not know the fixed shape
+  }
+  const found = phishingLib.facts(item);
+  const check = phishingLib.parseCheck(answer, found);
+  if (!check.phishing) { logLine(`PHISHING check "${String(item.title || '').slice(0, 60)}": no (${check.asks || 'no answer'}; ${check.claims || '-'}; ${found.signs.length} warning facts)`); return ''; }
+  item.phishing = true;
+  const text = phishingLib.warning(item, check, found);
+  logLine(`PHISHING check "${String(item.title || '').slice(0, 60)}" from ${item.address || item.from}: likely phishing (${check.why})\n  ${text.split('\n').slice(1).join('\n  ')}`);
+  return text;
 }
 
 /** What a mail asks of the user goes on the task list. @returns how many were added; item.taskIds gets their numbers */
@@ -3759,6 +3784,8 @@ app.whenReady().then(() => {
     log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
     canRun: () => !!config.model && !agent.busy && (config.ejectForGames === false || (gameWatch.looked && !gameWatch.playing)),
     summarize: async (item) => {
+      const warned = await phishingCheck(item, plainServer);
+      if (warned) return warned; // no summary, no tasks and no word question for a mail that tries to trick the user
       prepareTerms(item);
       const summary = await modelRequest(plainServer, backgroundLib.summaryMessages(item), { maxTokens: 400 });
       try {

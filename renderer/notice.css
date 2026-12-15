@@ -31,6 +31,7 @@ body.notice { overflow: hidden; }
 .card .x:hover { background: rgba(255, 255, 255, 0.2); color: var(--text); }
 .card h2 { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* a long summary scrolls inside the card: the card once grew past the screen */
+.card.warn .summary { color: #ffb4a8; }
 .card .summary { max-height: 170px; overflow-y: auto; padding-right: 4px; white-space: pre-line; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.86); user-select: text; }
 .card .summary.none { color: var(--faint); }
 .card .code { display: flex; align-items: center; gap: 12px; margin-top: 2px; }

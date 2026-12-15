@@ -360,6 +360,15 @@ Type into its box to ask about the mail:
   to 1430". Code cards are not kept on the `/cards` list, and the code is not written to the log. Switch them off
   in `/settings` (`codeCards`); with mail cards off in `/mail` there are none either.
 
+- **Phishing and scams:** before a mail's card is written, the app checks it. It works out for itself where the
+  sender's address, the reply address and the links really point: a mail signed "Coinbase" from an address that is
+  not Coinbase's, a link whose text shows one address and leads to another, a Bitcoin address. The model only says
+  what the mail asks you to do (sign in, pay, buy gift cards…) and who it claims to be. A request like that together
+  with a warning sign gets a red card that says "Likely phishing or a scam", lists the signs, and adds no task. Gift
+  cards, cryptocurrency or an urgent transfer always do, also from a colleague's address, which can be forged. Real
+  notices from the service's own domain, newsletters and sales mail get their usual card. Switch it off in
+  `/settings` (`phishingCheck`).
+
 - **A card you missed:** `/cards` lists the cards of the last week (mail, meetings, task check-ins, the day's
   card). Enter on one puts it back at the top right. Until you quit the app a card that is shown again can
   still answer questions about its mail; after a restart only what the card itself said is left, because a
@@ -1080,6 +1089,7 @@ encrypted for your Windows user and would not work elsewhere, so on another PC y
 | `calendarLeadMinutes` | `10` | How long before the start the card comes, for entries without a reminder of their own |
 | `mailCards` | `people` | Which new mail gets a card: `people` (mail for you: no newsletters, lists, automatic replies or bounces), `all`, or `off` |
 | `termQuestions` | `true` | A card may ask what one unknown code or capital-letter name in the message is, and remembers the answer |
+| `phishingCheck` | `true` | Every new mail is checked for phishing and scams before its card; one that is gets a warning card and no tasks |
 | `codeCards` | `true` | A mail with a one-time sign-in code gets a card with the code and a Copy button, also from automatic senders |
 | `microsoftClientId` | (empty) | An application ID of your own for Microsoft sign-ins, in place of the app's built-in one. Set in `/mail` |
 | `keylessSearch` | `true` | Web search without a key (news and Wikipedia). The search words go to Bing News, Google News and Wikipedia; `false` turns it off |

@@ -151,7 +151,8 @@ function readGraphMessage(m) {
   const headers = new Map();
   for (const h of m.internetMessageHeaders || []) headers.set(String(h.name || '').toLowerCase(), String(h.value || ''));
   const text = String((m.body && m.body.content) || '').replace(/\r/g, '').split('\n').filter((line) => !/^\s*>/.test(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return { from: String(from.name || from.address || '').trim(), address: String(from.address || '').toLowerCase(), subject: String(m.subject || '').trim(), to: graphPeople(m.toRecipients), cc: graphPeople(m.ccRecipients), text, date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, attachments: [], hasAttachments: !!m.hasAttachments, headers };
+  const replyTo = String((((m.replyTo || [])[0] || {}).emailAddress || {}).address || '').toLowerCase();
+  return { from: String(from.name || from.address || '').trim(), address: String(from.address || '').toLowerCase(), replyTo, subject: String(m.subject || '').trim(), to: graphPeople(m.toRecipients), cc: graphPeople(m.ccRecipients), text, date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, attachments: [], hasAttachments: !!m.hasAttachments, headers };
 }
 
 /**
@@ -325,7 +326,7 @@ class GraphWatch {
       $filter: `receivedDateTime ge ${place.since}`,
       $orderby: 'receivedDateTime asc',
       $top: '25',
-      $select: 'id,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,hasAttachments,body,internetMessageHeaders',
+      $select: 'id,subject,from,replyTo,toRecipients,ccRecipients,receivedDateTime,isRead,hasAttachments,body,internetMessageHeaders',
     });
     const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, token, { Prefer: 'outlook.body-content-type="text"' });
     const known = new Set(place.seen);
@@ -353,6 +354,8 @@ class GraphWatch {
         source: 'Mail',
         account: account.address,
         from: message.from,
+        address: message.address,
+        replyTo: message.replyTo,
         to: message.to,
         cc: message.cc,
         title: message.subject || '(no subject)',

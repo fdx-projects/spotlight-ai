@@ -10,6 +10,7 @@ const dns = require('dns');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 const codes = require('./codes');
+const { linksFromHtml } = require('./phishing');
 
 const SOURCE_BYTES = 300000; // how much of one message is fetched: enough for its text, not for its attachments
 const CATCH_UP_HOURS = 12; // after a restart: unread mail newer than this still gets a card…
@@ -64,6 +65,7 @@ function people(field) {
 
 async function readMessage(source) {
   const mail = await simpleParser(source, { skipImageLinks: true, skipTextToHtml: true, skipTextLinks: true });
+  const replyTo = (mail.replyTo && mail.replyTo.value && mail.replyTo.value[0] && mail.replyTo.value[0].address) || '';
   const from = (mail.from && mail.from.value && mail.from.value[0]) || {};
   const headers = new Map();
   for (const h of mail.headerLines || []) headers.set(h.key, String(h.line).slice(h.key.length + 1).trim());
@@ -79,6 +81,8 @@ async function readMessage(source) {
     cc: people(mail.cc),
     attachments: (mail.attachments || []).map((a) => a.filename).filter(Boolean),
     headers,
+    links: linksFromHtml(mail.html), // where the HTML part's links really lead, for the phishing check
+    replyTo: String(replyTo).toLowerCase(),
   };
 }
 
@@ -354,6 +358,9 @@ class MailWatch {
         source: 'Mail',
         account: account.address,
         from: message.from,
+        address: message.address,
+        replyTo: message.replyTo,
+        links: message.links,
         to: message.to,
         cc: message.cc,
         title: message.subject || '(no subject)',

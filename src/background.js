@@ -31,7 +31,7 @@ const FOLLOW_PROMPT = [
 /** The message as the model sees it. */
 function material(item, maxChars = 8000) {
   const text = String(item.text || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
-  const head = [item.source && `Kind: ${item.source}`, item.account && `Received at: ${item.account}`, item.from && `From: ${item.from}`, item.to && `To: ${item.to}`, item.cc && `Cc: ${item.cc}`, item.title && `Subject: ${item.title}`, item.when && `When: ${item.when}`].filter(Boolean).join('\n');
+  const head = [item.source && `Kind: ${item.source}`, item.account && `Received at: ${item.account}`, item.from && `From: ${item.from}${item.address && item.address !== item.from ? ` <${item.address}>` : ''}`, item.to && `To: ${item.to}`, item.cc && `Cc: ${item.cc}`, item.title && `Subject: ${item.title}`, item.when && `When: ${item.when}`].filter(Boolean).join('\n');
   return `${head}\n\n${text.length > maxChars ? `${text.slice(0, maxChars)}\n… (cut here; ${text.length.toLocaleString()} characters in all)` : text}`;
 }
 

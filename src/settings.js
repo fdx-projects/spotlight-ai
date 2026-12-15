@@ -44,6 +44,7 @@ const FORM = [
   ] },
   { group: 'Mail, calendar and tasks', items: [
     { key: 'termQuestions', kind: 'check', label: 'Let a card ask what an unknown code or name in the message is, and remember the answer' },
+    { key: 'phishingCheck', kind: 'check', label: 'Check new mail for phishing and scams before its card' },
     { key: 'codeCards', kind: 'check', label: 'Show sign-in codes from mail on a card with a Copy button' },
     { key: 'mailTasks', kind: 'check', label: 'List what each mail asks of me (/tasks)' },
     { key: 'taskCheckIns', kind: 'check', label: 'Ask how the tasks are going' },

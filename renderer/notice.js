@@ -109,6 +109,7 @@ function fill(parts, card) {
   if (card.source) parts.src.append(card.source, card.from ? ' · ' : '');
   if (card.from) parts.src.append(el('b', '', card.from));
   parts.ask.placeholder = card.placeholder || 'Ask a follow-up';
+  parts.root.classList.toggle('warn', !!card.warn); // a mail the phishing check flagged
   parts.title.textContent = card.title;
   parts.title.hidden = !card.title;
   const sumText = card.summary || card.note || '';

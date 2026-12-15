@@ -27,7 +27,7 @@ function createNotices({ answer, copy = async () => {}, open = async () => {}, l
   const LEAVE_MS = 240; // the page's card-out animation (0.18 s) and a little more
   const aborts = new Map();
 
-  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', extra: c.item.extra || '', placeholder: c.item.placeholder || '', copy: c.item.copy || '', openLabel: c.item.open ? c.item.openLabel || 'Open' : '', noAsk: !!c.item.noAsk, question: c.item.question || '', learned: c.learned || '', terms: (c.item.terms || []).map((t) => ({ word: t.as || t.term, meaning: t.as ? `like ${t.term}: ${t.meaning}` : t.meaning })), thread: c.thread, busy: c.busy }));
+  const publicCards = () => cards.map((c) => ({ id: c.id, source: c.item.account || c.item.source || '', from: c.item.from || '', title: c.item.title || '', summary: c.summary, note: c.note || '', extra: c.item.extra || '', placeholder: c.item.placeholder || '', copy: c.item.copy || '', openLabel: c.item.open ? c.item.openLabel || 'Open' : '', noAsk: !!c.item.noAsk, warn: !!c.item.phishing, question: c.item.question || '', learned: c.learned || '', terms: (c.item.terms || []).map((t) => ({ word: t.as || t.term, meaning: t.as ? `like ${t.term}: ${t.meaning}` : t.meaning })), thread: c.thread, busy: c.busy }));
   const send = (channel, data) => { if (win && !win.isDestroyed() && ready) win.webContents.send(channel, data); };
 
   function place() {

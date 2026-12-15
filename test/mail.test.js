@@ -75,7 +75,7 @@ test('an inbox is watched read-only: old mail gets no card, new mail does, and t
   server.add(rawMail({ from: 'Ann Lee <ann@example.org>', subject: 'Figures by Friday', text: 'Please send the totals.' }));
   server.add(rawMail({ from: 'News <newsletter@shop.example>', subject: 'Deals', headers: ['List-Unsubscribe: <mailto:x@shop.example>'] }));
   await until(() => got.length === 1);
-  assert.deepStrictEqual({ ...got[0], when: '' }, { id: 'mail:a1:77:2', source: 'Mail', account: 'me@example.org', from: 'Ann Lee', to: 'me@example.org', cc: '', title: 'Figures by Friday', text: 'Please send the totals.', when: '' });
+  assert.deepStrictEqual({ ...got[0], when: '' }, { id: 'mail:a1:77:2', source: 'Mail', account: 'me@example.org', from: 'Ann Lee', address: 'ann@example.org', replyTo: '', links: [], to: 'me@example.org', cc: '', title: 'Figures by Friday', text: 'Please send the totals.', when: '' });
   await until(() => JSON.parse(fs.readFileSync(file, 'utf8')).a1.last === 3); // the newsletter was passed over, not forgotten
   // the connection breaks: it comes back by itself and picks up what arrived meanwhile
   server.drop();
