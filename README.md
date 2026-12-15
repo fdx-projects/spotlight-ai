@@ -965,12 +965,14 @@ mixed-language writing, a mail with a hidden instruction) that are read for task
 | Model | Size on disk | Speed | Tools | Pictures | Messy mails with a wrong result | Notes |
 |---|---|---|---|---|---|---|
 | **Qwen3.5-9B** (Q4_K_M) | 5.4 GB | 120-135 tokens/s | Yes | Yes | 1 to 2 of 25 | Occasionally drops a point from a very dense mail summary (complete in 5 of 6 tries) |
+| **Qwen3.5-9B** (Q6_K) | 6.9 GB | about 107 tokens/s | Yes | Yes | not run on all 25; 3 of them compared, see below | The same model at a higher quality: fewer slips on short everyday requests, about 20% slower, and about 1.3 GB more graphics memory |
 | gpt-oss-20b (MXFP4) | 11.5 GB | about 175 tokens/s | Yes | No | 3 of 25 | Complete summaries. The most literal reader: with an earlier wording of the rules it followed an instruction hidden in a mail |
 | Gemma 4 12B (QAT Q4_0) | 6.7 GB | about 70 tokens/s | Yes | Yes | 1 of 25 | Complete summaries and the most exact at following instructions, but noticeably slower in everyday use |
 | Ministral 3 14B (Q4_K_M) | 7.9 GB | about 65 tokens/s | Missed a call | Yes | not run | Ruled out after missing a tool call |
 | GLM 4.6V Flash (Q6_K) | 7.9 GB | | No | Yes | not run | Ruled out: filled its context instead of calling tools |
 
-**Qwen3.5-9B has been the most reliable so far**, and it is what the app is developed against. The reasons:
+**Qwen3.5-9B has been the most reliable so far**, and it is what the app is developed against (both files; see the
+comparison below). The reasons:
 
 - **It is fast where it counts.** At 120 tokens a second and more, answers in the bar feel instant, a
   mail is read for tasks in about half a second, and it loads in about four seconds.
@@ -979,6 +981,32 @@ mixed-language writing, a mail with a hidden instruction) that are read for task
 - **It is as accurate on messy mail as models twice its size**, and the mistakes it makes are mild: one
   request split into two tasks.
 - **It ignored the instruction hidden in a mail** every time, with every wording of the rules.
+
+**Q4_K_M or Q6_K?** Both files of Qwen3.5-9B were compared on the same PC, at a 32k context with the speech model
+loaded, mostly with 15 to 20 tries on the cases where they differed (five tries hid a slip that appears in about half
+of the runs). Q6_K is the one the author settled on.
+
+| | Q4_K_M | Q6_K |
+|---|---|---|
+| Graphics memory with speech loaded (of 16 GB) | 14.8 GB | 15.3 GB |
+| Speed | 131 tokens/s | 107 tokens/s |
+| Time to load | 3.4 s | 4 to 6 s |
+| Calendar requests (108 checks) | 103 right | 108 right |
+| Pictures | 70 of 70 | 70 of 70 |
+| First tool call (51 requests, 10 tries each) | 490 of 510 | 491 of 510 |
+| Phishing check (120 mails) | 0 wrong | 0 wrong |
+| Mail summaries (205 points) | 194 | 195 |
+| A forwarded mail made into a task of its own | 10 of 20 | 0 of 20 |
+| "I'll have it ready by Wednesday" ticked off as done | 14 of 25 | 0 of 25 |
+| "Make this formal" in a second language | 0 of 8 right | 8 of 8 right |
+
+Q6_K was worse in two places: a card answer that only says "it is done", typed in a second language, did nothing in 9 of 25
+tries (Q4_K_M 1 of 25), and it set light mode when asked for dark mode in 3 of 10. Several of the slips of both versions were then fixed in the app's own code,
+so they no longer count for either: the theme, "tomorrow" in a calendar question, a search of the web where the user's own
+files should come first, and a translation handed back unchanged. With those fixes and the checks on cards, the 22 test
+answers (15 tries each) came out with 0 wrong of 330 on Q4_K_M and 10 on Q6_K (all the same one, "I sent it on Monday",
+which is left as it is on purpose). Neither version corrects misspelled words or spells every word right in a second language: that is the
+model's limit. These are short checks on this PC, not a benchmark.
 
 **Rules that work across models.** The rules for reading mail were first tuned on Qwen alone, and another
 model then did badly with them (9 of 25 mails wrong on gpt-oss-20b). They were rewritten to lean on the
@@ -1175,6 +1203,10 @@ the words in it (lower case, accents left out), and add the file to the list at 
 - **Your data stays out of this folder.** Settings, token and log live in `%APPDATA%\Spotlight AI`.
   When sharing the folder, leave out `node_modules` and `models`; `Setup.cmd` recreates the first and the speech model is downloaded again on first use.
   An installed copy keeps the speech model in `%APPDATA%\Spotlight AI\models`; run from the source folder it is in `models` there.
+- **A long conversation can fill the model's context.** The app first puts away what is no longer needed (older mail lists,
+  documents already read, which stay as their key facts). If a request still does not fit, what was found so far is kept and
+  the error carries a **Try again** button that sends the same request once more, so nothing has to be retyped. `/context`
+  raises the size; a larger one costs only a little graphics memory.
 - **The model matters.** A model without tool-use training will struggle to run commands, and small
   models make more mistakes on multi-step tasks. See [Models](#models) for what was tested.
 - **Web pages** are fetched without your browser's login, so pages behind a sign-in cannot be read.
