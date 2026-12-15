@@ -468,7 +468,7 @@ body.history #below > section { flex: none; }
 body.history #feed { flex: 1 1 auto; min-height: 0; max-height: none; }
 body.history #feed:empty { display: grid; place-items: center; }
 body.history #feed:empty::before { content: 'Pick a chat on the left, or ask something new.'; color: var(--faint); font-size: 13.5px; }
-.side-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 20px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 24px; }
 .side-title { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
 #side-new { color: rgba(255, 255, 255, 0.6); }
 #side-new:hover { color: #fff; }
@@ -478,7 +478,7 @@ body.history #feed:empty::before { content: 'Pick a chat on the left, or ask som
 }
 #side-search:focus-visible { border-color: rgba(255, 255, 255, 0.35); }
 #side-search::placeholder { color: var(--faint); }
-#side-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 10px; }
+#side-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
 .chat-group { padding: 12px 12px 4px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
 .chat-row { position: relative; display: flex; align-items: center; border-radius: 12px; }
 .chat-row:hover { background: rgba(255, 255, 255, 0.07); }
@@ -536,7 +536,9 @@ body.chat #prompt:focus { background: rgba(255, 255, 255, 0.13); }
 body.chat :is(#chats-btn, #clear) { display: none; }
 body.chat .pill .stop { width: 38px; height: 38px; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.85); }
 body.chat .pill .stop:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
-body.chat .turn { padding: 12px 22px 8px; }
+/* one margin in the window, 12px: the round buttons, the lists and the content. On the right 3px + the scrollbar's 9px */
+body.chat #below > #feed { scrollbar-gutter: stable; }
+body.chat .turn { padding: 12px 3px 8px 12px; }
 body.chat .turn + .turn { border-top: 0; }
 body.chat .turn .q {
   width: fit-content; max-width: 74%; margin: 0 0 14px auto; padding: 7px 13px; border-radius: 16px;
@@ -545,7 +547,7 @@ body.chat .turn .q {
 }
 body.chat .turn .q:empty { display: none; }
 body.chat .turn :is(.shots, .files) { justify-content: flex-end; }
-body.chat .banner { border-bottom: 1px solid var(--line); }
+body.chat .banner { padding-left: 12px; padding-right: 12px; border-bottom: 1px solid var(--line); }
 /* the bar draws a line between its sections; in the chat window the first visible one is at the top edge, where that line ran straight across the rounded corners */
 body.chat #below > section + section:not([hidden]) { border-top: 0; }
 @media (prefers-reduced-motion: reduce) { body.open.chat #stage { animation-duration: 0.01s !important; } }
@@ -594,6 +596,8 @@ body.chat #stage { transition: width 0.3s cubic-bezier(0.2, 0.7, 0.3, 1), box-sh
 body.chat #card-top { position: absolute; z-index: 3; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; }
 .card-side { display: flex; align-items: center; gap: 8px; }
 body.chat #stage #col > #card-top { position: absolute; }
+/* with the list open the X does the job */
+body.history #card-more { display: none; }
 .round {
   width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; pointer-events: auto;
   background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.86); transition: background 0.15s, transform 0.15s;
@@ -642,8 +646,8 @@ body.open.back:not(.closing):is(:not(.chat), .morphed) #stage { animation: bar-b
 body[data-mode]:not(.chat) #below:not(:has(> section:not([hidden]):not(:empty):not(#settings):not(#mail):not(#watch))) { display: none; }
 /* the three panels show only inside the settings window: on their way in they are not drawn under the bar for a frame */
 body[data-mode]:not(.prefs) :is(#settings, #mail, #watch) { display: none !important; }
-#nav .side-title { flex: none; width: 260px; padding: 18px 22px 12px; }
-#nav-list { flex: 1 1 auto; min-height: 0; width: 260px; padding: 0 10px 12px; overflow-y: auto; display: grid; gap: 2px; align-content: start; }
+#nav .side-title { flex: none; width: 260px; padding: 18px 24px 12px; }
+#nav-list { flex: 1 1 auto; min-height: 0; width: 260px; padding: 0 12px 12px; overflow-y: auto; display: grid; gap: 2px; align-content: start; }
 /* a page that is switched to comes up softly instead of replacing the last one in a blink */
 :is(#mail, #watch, #set-general, .set-group):not([hidden]) { animation: page-in 0.22s ease-out both; }
 @keyframes page-in { 0% { opacity: 0; transform: translateY(5px); } 100% { opacity: 1; transform: none; } }
@@ -653,7 +657,7 @@ body[data-mode]:not(.prefs) :is(#settings, #mail, #watch) { display: none !impor
 .nav-gap { height: 1px; margin: 8px 12px; background: var(--line); }
 body.prefs #prefs-title { display: block; margin-left: 4px; font-size: 15.5px; font-weight: 600; color: #fff; }
 body.prefs :is(.pill, #feed, #card-right, #palette, #instant, #preview, #results-chip, #mail-close, #watch-close) { display: none !important; }
-body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { flex: 1 1 auto; min-height: 0; max-height: none !important; align-content: start; padding: 6px 26px 24px; }
+body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { flex: 1 1 auto; min-height: 0; max-height: none !important; align-content: start; padding: 4px 3px 12px 12px; scrollbar-gutter: stable; }
 
 /* pages of /settings: each is one soft box */
 #set-general, .set-group { display: grid; gap: 13px; padding: 16px 18px; border-radius: 16px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
@@ -697,4 +701,4 @@ body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { flex: 1 1
 #set-more .langs label.row:has(input:focus-visible) { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 2px; }
 #settings > .actions { padding-top: 4px; }
 /* a page longer than the window fades out at the bottom, as the conversation does */
-body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent 100%); }
+body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent 100%); }
