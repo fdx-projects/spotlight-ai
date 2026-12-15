@@ -3767,7 +3767,7 @@ app.whenReady().then(() => {
           if (!/\b(400|422)\b|response_format|schema|grammar/i.test(err.message)) throw err;
           raw = await modelRequest(plainServer, messages, { maxTokens: 500, signal });
         }
-        const parsed = tasksLib.parseCheckIn(raw, ids);
+        const parsed = tasksLib.parseCheckIn(raw, ids, question, now);
         if (item.kind === 'checkin' || parsed.says) {
           const changes = tasksLib.applyCheckIn(tasks, ids, parsed, now, question);
           logLine(`CARD answer about tasks: ${question}\n  -> ${parsed.reply || '(no reply)'}${changes.map((c) => `\n  * ${c}`).join('')}`);

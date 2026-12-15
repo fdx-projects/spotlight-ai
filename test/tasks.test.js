@@ -266,7 +266,7 @@ test('the answer on a check-in card changes only the tasks on that card, and the
     assert.match(messages[1].content, /1\. Send Ann the signed form — due Wednesday \(16 Dec\) \(from Ann Lee\)/);
     assert.match(messages[1].content, /The user's answer: what was the form about\?$/);
     assert.match(messages[3].content, /^The user's answer: the form is sent/);
-    assert.deepStrictEqual(CHECKIN_FORMAT.json_schema.schema.required, ['tasks', 'rest', 'reply']);
+    assert.deepStrictEqual(CHECKIN_FORMAT.json_schema.schema.required, ['writing', 'tasks', 'rest', 'reply']);
     // the model's answer: a number that is not on the card and a repeated one are dropped
     const parsed = parseCheckIn(JSON.stringify({ reply: 'Nice, one down.', tasks: [
       { id: 1, done: true, again: '', time: '', hours: 0, note: '' }, // numbered as listed on the card, not by the list's own numbers
@@ -282,6 +282,16 @@ test('the answer on a check-in card changes only the tasks on that card, and the
     assert.deepStrictEqual(parseCheckIn('I cannot do that', ids), { reply: '', updates: [], rest: null, says: false });
     // a question reports nothing, also when the model adds a note to a task: a mail's card then answers it as a question about the mail
     assert.strictEqual(parseCheckIn(JSON.stringify({ tasks: [{ id: 1, done: false, again: '', time: '', hours: 0, minutes: 0, note: 'prefers the full day' }], rest: { again: '', time: '', hours: 0, minutes: 0 }, reply: 'Drafted.' }), ids).says, false);
+    // a note naming a day counts only when the user's own words name a day too ("I'll send by Friday", 2026-12-15)
+    const fridayNote = JSON.stringify({ tasks: [{ id: 1, done: false, again: '', time: '', hours: 0, minutes: 0, note: 'User will send the estimate by Friday' }], rest: { again: '', time: '', hours: 0, minutes: 0 }, reply: 'Noted.' });
+    const mon = new Date(2026, 11, 14, 12, 0);
+    assert.strictEqual(parseCheckIn(fridayNote, ids, "Ill send by friday", mon).says, true);
+    assert.strictEqual(parseCheckIn(fridayNote, ids, 'ok noted', mon).says, false, 'the day came from the model, not the user');
+    assert.strictEqual(parseCheckIn(fridayNote, ids).says, false);
+    assert.strictEqual(parseCheckIn(fridayNote, ids, 'what do they need by Friday?', mon).says, false, 'a question moves nothing');
+    const asked = JSON.stringify({ writing: true, tasks: [{ id: 1, done: false, again: '', time: '', hours: 0, minutes: 0, note: 'Friday works for the user.' }], rest: { again: '', time: '', hours: 0, minutes: 0 }, reply: 'Here is a draft.' });
+    assert.strictEqual(parseCheckIn(asked, ids, 'tell them Friday works for me', mon).says, false, 'a request to write something moves nothing');
+    assert.strictEqual(parseCheckIn(fridayNote.replace('Friday', 'Friday.'), ids, 'Ill send by friday', mon).says, true, 'a full stop after the day');
 
     const lines = applyCheckIn(list, ids, parsed, SUNDAY);
     assert.deepStrictEqual(lines, ['Ticked off: Send Ann the signed form', 'I will ask again about "Book the meeting room" on Thu 17 Dec 09:00', 'Also 1 still open; I will ask again Thu 17 Dec 10:00']);

@@ -311,7 +311,8 @@ function checkInCard(list, now = new Date()) {
 
 const CHECKIN_PROMPT = [
   'You keep the user\'s task list. The user typed something into a card that shows the tasks below. Work out what it means for each task, and reply.',
-  'Answer with JSON only, in this shape: {"tasks":[{"task":"...","id":1,"done":false,"remove":false,"again":"","time":"","hours":0,"minutes":0,"note":""}],"rest":{"again":"","time":"","hours":0,"minutes":0},"reply":"..."}',
+  'Answer with JSON only, in this shape: {"writing":false,"tasks":[{"task":"...","id":1,"done":false,"remove":false,"again":"","time":"","hours":0,"minutes":0,"note":""}],"rest":{"again":"","time":"","hours":0,"minutes":0},"reply":"..."}',
+  'writing: true when the user asks you to write, draft or word something for someone (a reply, a message, "tell them…", "write back that…", "answer that…"), whatever day or task it mentions; false when they tell you about their own tasks.',
   'tasks: one entry for every task the answer says something about. task: the first words of that task, copied from the list; id: the number in front of it in the list. Take care to put each thing the user says on the task it is about.',
   'When the answer covers all of them ("all done", "nothing yet"), give an entry for each. Leave out tasks the answer does not touch.',
   'rest: when the user gives one moment for everything else or in general ("check on me in 5 minutes", "ask me again tomorrow", "I will do the others tonight, ask at 20:00"), put it here with the same four fields; otherwise leave them empty and 0.',
@@ -331,11 +332,12 @@ const CHECKIN_FORMAT = {
     schema: {
       type: 'object',
       properties: {
+        writing: { type: 'boolean' },
         tasks: { type: 'array', maxItems: MOST_PER_CARD, items: { type: 'object', properties: { task: { type: 'string' }, id: { type: 'integer' }, done: { type: 'boolean' }, remove: { type: 'boolean' }, again: { type: 'string' }, time: { type: 'string' }, hours: { type: 'number' }, minutes: { type: 'number' }, note: { type: 'string' } }, required: ['task', 'id', 'done', 'remove', 'again', 'time', 'hours', 'minutes', 'note'] } },
         rest: { type: 'object', properties: { again: { type: 'string' }, time: { type: 'string' }, hours: { type: 'number' }, minutes: { type: 'number' } }, required: ['again', 'time', 'hours', 'minutes'] },
         reply: { type: 'string' },
       },
-      required: ['tasks', 'rest', 'reply'],
+      required: ['writing', 'tasks', 'rest', 'reply'],
     },
   },
 };
@@ -358,7 +360,10 @@ function checkInMessages(list, thread, answer, now = new Date()) {
  * tasks 1, 2, 3 as the request listed them (it mixed up the list's own numbers when they were not in order); here
  * those become the tasks' ids again, so nothing outside the card can be named.
  */
-function parseCheckIn(answer, ids) {
+// "User will send it on Friday." -> without the full stop, or the day is not read
+const plainNote = (note) => String(note || '').replace(/[.,;:!?]+/g, ' ');
+
+function parseCheckIn(answer, ids, said = '', now = new Date()) {
   const text = String(answer || '');
   let data = null;
   const from = text.indexOf('{');
@@ -379,8 +384,15 @@ function parseCheckIn(answer, ids) {
   const moment = (o) => ({ again: String((o && o.again) || '').slice(0, 60), time: String((o && o.time) || '').slice(0, 10), hours: Number(o && o.hours) || 0, minutes: Number(o && o.minutes) || 0 });
   const given = (o) => !!(o.again || o.time || o.hours > 0 || o.minutes > 0);
   const rest = given(moment(data.rest)) ? moment(data.rest) : null;
-  // says: does the answer report anything (something done or to remove, or a moment to ask again)? A note alone does not count.
-  return { reply: String(data.reply || '').trim().slice(0, 600), updates, rest, says: !!rest || updates.some((u) => u.done || u.remove || given(u)) };
+  // says: does the answer report anything (something done or to remove, or a moment to ask again)? A note alone does not count,
+  // except a note that names a day the user's own words name too: "I'll send by Friday" came back as the note "User will send
+  // estimate by Friday" with no moment, and the mail card drafted a reply and moved nothing (2026-12-15). The day must be in
+  // the user's words, so a day the model brought in from the mail or the task does not count.
+  // Not when the user asks for something to be written ("tell them Friday works"): Qwen notes the day there too, and the
+  // card would move the task instead of drafting (12 of 15 such answers before `writing` was in the answer's shape).
+  // Nor for a question ("what do they need by Friday?" moved the check-in once in three).
+  const dayNote = (u) => data.writing !== true && !/\?\s*$/.test(String(said)) && !!u.note && !!whenAgain({ again: plainNote(u.note) }, now) && daysIn(said, now).length > 0;
+  return { reply: String(data.reply || '').trim().slice(0, 600), updates, rest, says: !!rest || updates.some((u) => u.done || u.remove || given(u) || dayNote(u)) };
 }
 
 /**
@@ -393,7 +405,14 @@ function applyCheckIn(tasks, ids, parsed, now = new Date(), said = '') {
   // tomorrow). When the user's own words name exactly one day, a clock time without a day belongs to that day.
   const named = daysIn(said, now);
   const onlyDay = named.length === 1 ? named[0] : '';
-  const moment = (u) => whenAgain(u, now) && (dueDate(`${u.again} ${u.time}`, now) || !onlyDay || u.hours > 0 || u.minutes > 0 ? whenAgain(u, now) : whenAgain({ again: onlyDay, time: u.time }, now));
+  // And the model sometimes works out the date itself, wrongly ("Thursday" came back as "Thu 18 Dec", a Friday): a day the
+  // model gives that is not the one day the user named gives way to the user's day.
+  const moment = (u) => {
+    if (!whenAgain(u, now)) return null;
+    if (!onlyDay || u.hours > 0 || u.minutes > 0) return whenAgain(u, now);
+    const given = dueDate(`${u.again} ${u.time}`, now);
+    return given === onlyDay ? whenAgain(u, now) : whenAgain({ again: onlyDay, time: u.time }, now);
+  };
   const touched = new Set();
   const general = parsed.rest ? moment(parsed.rest) : null; // one moment for everything not given its own
   for (const u of parsed.updates) {
@@ -403,7 +422,7 @@ function applyCheckIn(tasks, ids, parsed, now = new Date(), said = '') {
     if (u.remove) { tasks.remove(u.id); lines.push(`Removed from the list: ${task.text}`); continue; }
     if (u.done) { tasks.finish(u.id); lines.push(`Ticked off: ${task.text}`); continue; }
     // a day the model left in the note only ("will check tomorrow") still counts as the moment
-    const when = moment(u) || (u.note ? whenAgain({ again: u.note }, now) : null) || general;
+    const when = moment(u) || (u.note ? whenAgain({ again: plainNote(u.note) }, now) : null) || general;
     tasks.plan(u.id, when || planCheck(task, now), u.note);
     if (when && when !== general) lines.push(`I will ask again about "${task.text.length > 60 ? `${task.text.slice(0, 57)}…` : task.text}" on ${stamp(when)}`);
   }
