@@ -144,6 +144,30 @@ test('old mail is found by its words, read or unread, without marking anything',
   }
 });
 
+test('a search in two languages finds the mail of either, newest first, each once', async () => {
+  const ago = (days) => new Date(Date.now() - days * 86400000).toUTCString();
+  const server = await fakeImap({ user: 'me@example.org', pass: 'pw', messages: [
+    { raw: rawMail({ subject: 'Updated terms', text: 'We bill you for gas and more.', date: ago(90) }) },
+    { raw: rawMail({ subject: 'Potvrda', text: 'Placanje za struju je zaprimljeno.', date: ago(30) }) },
+    { raw: rawMail({ subject: 'Novi racun', text: 'U prilogu je racun za plin (gas bill).', date: ago(20) }) },
+    { raw: rawMail({ subject: 'Samo racun', text: 'Za telefon.', date: ago(1) }) },
+  ] });
+  const account = { id: 'a1', address: 'me@example.org', host: '127.0.0.1', port: server.port, secure: false };
+  const watch = new MailWatch({ accounts: () => [account], password: () => 'pw', stateFile: stateFile(), onMail: () => {} });
+  const subjects = async (words, also) => (await watch.search(words, { also }))[0].mails.map((x) => x.subject);
+  try {
+    watch.refresh();
+    await until(() => watch.status()[0].status === 'connected');
+    assert.deepStrictEqual(await subjects('gas bill', ['racun plin']), ['Novi racun', 'Updated terms']); // never only one of the words
+    assert.deepStrictEqual(await subjects('electricity', ['struja']), ['Potvrda']); // "struju" in the mail
+    assert.deepStrictEqual(await subjects('nothing-like-this', ['', 'plin']), ['Novi racun']);
+    assert.deepStrictEqual(await subjects('', ['x']), []);
+  } finally {
+    watch.stop();
+    await server.close();
+  }
+});
+
 test('the unread mail of an inbox is listed for the model, newest first, without marking anything', async () => {
   const server = await fakeImap({ user: 'me@example.org', pass: 'pw', messages: [
     { raw: rawMail({ from: 'Old Friend <old@example.org>', subject: 'Read long ago' }), flags: ['\\Seen'] },

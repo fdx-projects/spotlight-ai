@@ -352,6 +352,9 @@ Type into its box to ask about the mail:
 - **Older mail too:** "what did Ann write about the lease last month?" searches the inbox, read or unread, for
   mail with those words in its sender, subject or text. The mail service does the searching, so nothing is
   downloaded or kept beyond the few mails it finds. Only the inbox is searched, not other folders.
+- **In all your languages:** a mail is in its sender's language, so the app also searches for what the words are called
+  in your other languages (the `languages` setting): "my last gas bill" finds a German supplier's "Gasrechnung" too. The
+  model on your PC does the translating, in under half a second; names are searched as they are.
 - **Attached files:** "find my last gas bill", then "open it" shows the attached PDF in its usual app, and "how much is
   it?" reads it and answers. Works for PDF, Word, Excel, PowerPoint, text and pictures. The file is a temporary copy,
   removed after a day: save it from the program it opened in to keep it. Windows is told it came from the internet, so

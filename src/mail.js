@@ -10,6 +10,7 @@ const dns = require('dns');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 const codes = require('./codes');
+const lang = require('./lang');
 const { nameOf, MOST_BYTES } = require('./attachments');
 const { linksFromHtml } = require('./phishing');
 
@@ -204,10 +205,12 @@ class MailWatch {
    * The mail of every watched inbox, read or unread, old or new, that holds all the words (in its sender, subject or
    * text), newest first. The server does the looking, one word at a time; only the inbox, the one folder that is open.
    * @param {string} words
-   * @param {{days?: number, most?: number}} [o]   days: only mail of the last so many days
+   * @param {{days?: number, most?: number}} [o]   days: only mail of the last so many days; also: the same words in other languages,
+   *   each of which finds mail by itself
    */
-  async search(words, { days = 0, most = 8 } = {}) {
-    const list = String(words || '').replace(/["\\]/g, ' ').split(/\s+/).filter((w) => w.length > 1).slice(0, 5);
+  async search(words, { days = 0, most = 8, also = [] } = {}) {
+    // The server looks for a piece of text, so a word goes without its ending: "struja" has to find "struju" too
+    const lists = [words, ...also].map((text) => String(text || '').replace(/["\\]/g, ' ').split(/\s+/).filter((w) => w.length > 1).slice(0, 5).map((w) => lang.stem(w.toLowerCase()))).filter((list) => list.length);
     const since = days > 0 ? new Date(Date.now() - days * 86400000) : null;
     const accounts = new Map(this.accounts().map((a) => [a.id, a]));
     const out = [];
@@ -217,14 +220,18 @@ class MailWatch {
       const client = run.client;
       if (run.status !== 'connected' || !client || !client.mailbox) { out.push({ account: account.address, error: run.error || 'not connected right now', mails: [] }); continue; }
       try {
-        let uids = list.length ? null : [];
-        for (const word of list) {
-          const found = await client.search({ text: word, ...(since ? { since } : {}) }, { uid: true });
-          const has = new Set(found || []);
-          uids = uids ? uids.filter((uid) => has.has(uid)) : [...has];
-          if (!uids.length) break;
+        const all = new Set();
+        for (const list of lists) {
+          let uids = null;
+          for (const word of list) {
+            const found = await client.search({ text: word, ...(since ? { since } : {}) }, { uid: true });
+            const has = new Set(found || []);
+            uids = uids ? uids.filter((uid) => has.has(uid)) : [...has];
+            if (!uids.length) break;
+          }
+          for (const uid of uids) all.add(uid);
         }
-        uids.sort((a, b) => b - a);
+        const uids = [...all].sort((a, b) => b - a);
         const mails = await this.readFor(client, uids.slice(0, most).map((uid) => ({ uid })), account);
         out.push({ account: account.address, more: Math.max(0, uids.length - mails.length), mails });
       } catch (err) {

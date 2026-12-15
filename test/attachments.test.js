@@ -105,6 +105,9 @@ test('Microsoft: names when asked, the file itself only when it is opened, links
       assert.ok((await files[0].get()).equals(PDF));
       await assert.rejects(files[1].get(), /a link/);
     }
+    ms.add({ subject: 'Novi racun', text: 'racun za plin' });
+    const both = await watch.search('gas bill', { also: ['racun plin', 'gas'] }); // the bill is found by two of them, and listed once
+    assert.deepStrictEqual(both[0].mails.map((m) => m.subject), ['Novi racun', 'Gas bill']);
     assert.ok(ms.calls.every((c) => c.startsWith('GET ') || c === 'POST /login/token'));
   } finally {
     await ms.close();

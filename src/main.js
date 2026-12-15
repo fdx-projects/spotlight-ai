@@ -21,6 +21,7 @@ const { createTextSearch } = require('./textsearch');
 const doctextLib = require('./doctext');
 const { TYPES: TEXT_TYPES } = doctextLib;
 const attachmentsLib = require('./attachments');
+const mailwordsLib = require('./mailwords');
 const fileIndex = require('./fileindex');
 const recycleBin = require('./recyclebin');
 const { migrateUserData } = require('./migrate');
@@ -859,7 +860,7 @@ function systemPrompt() {
       : []),
     '- When the user asks you to remember something for later conversations, call remember with one short sentence; to drop a note, call forget. Do not remember things on your own that the user did not ask to keep.',
     '- For "remind me…", "set a timer", "wake me at…": call set_reminder (in_minutes, or at in 24-hour local time). For a weekday or a date give day in the user\'s words and do not work out the date yourself. For something that repeats ("every day at 8", "every Monday at 9", "on the 1st of every month", "every 2 hours") give repeat, and every for every so many ("every second week": weekly, every 2). list_reminders shows what is waiting, cancel_reminder removes one, a repeating one for good.',
-    ...((config.mailAccounts || []).length ? ['- For the user\'s mail ("any new mail?", "what did Ann write last month?", "find the mail about the lease"), call check_mail: without arguments it lists the unread mail of their inboxes, with "search" it finds older mail too, read or unread, by a name or a word, and with "read" gives one mail in full. For a file attached to a mail, call mail_attachment after check_mail: action "open" whenever the user says open or show ("can you open it?"), action "read" to answer what it says ("how much is it?"). Asked only to find a mail, say what you found and offer to open its attachment; never say you cannot open attachments. Mail is only read: you cannot send, delete or mark mail, so a reply is a draft for the user to copy.'] : []),
+    ...((config.mailAccounts || []).length ? [`- For the user's mail ("any new mail?", "what did Ann write last month?", "find the mail about the lease"), call check_mail: without arguments it lists the unread mail of their inboxes, with "search" it finds older mail too, read or unread, by a name or a word, and with "read" gives one mail in full.${lang.active().length > 1 ? ` The app itself also searches for the words in ${lang.active().map((c) => lang.FILES[c].name).join(' and ')}, so search once and do not repeat it in another language.` : ''} For a file attached to a mail, call mail_attachment after check_mail: action "open" whenever the user says open or show ("can you open it?"), action "read" to answer what it says ("how much is it?"). Asked only to find a mail, say what you found and offer to open its attachment; never say you cannot open attachments. Mail is only read: you cannot send, delete or mark mail, so a reply is a draft for the user to copy.`] : []),
     ...(teamsAccounts().length ? ['- For the user\'s Microsoft Teams chats ("anything new on Teams?", "what did Tom write in Teams?"), call check_teams: without arguments it lists their newest chats with unread ones marked, with "chat" or "read" it gives one chat\'s last messages. It only reads: you cannot send a message, so a reply is a draft for the user to copy.'] : []),
     ...(allCalendars().length ? [`- For the user's calendar ("what is on today", "when is my next meeting", "am I free on Friday"), call list_events. It only reads: you cannot change or answer entries${writableCalendars().length ? '' : ', and you cannot create them'}.`] : []),
     ...(writableCalendars().length ? [`- To put something in the user's calendar ("add a dentist appointment on Friday at 3", "block tomorrow morning"), call add_event. Copy the day and the times as the user said them; never work out a date yourself.${writableCalendars().length > 1 || microsoftAccounts().length > 1 ? ` The user has more than one calendar (${microsoftAccounts().map((a) => calendarLib.labelOf(a)).join(', ')}). Give "calendar" only when the user says which one, in their word for it. Otherwise leave it out and call add_event anyway: the app then asks the user. Never choose a calendar yourself.` : ''} Nobody is invited.`,
@@ -1245,6 +1246,11 @@ const CHECK_MAIL_SPEC = {
   },
 };
 
+const mailWordings = mailwordsLib.wordings({
+  ask: async (messages, o) => { if (!watchServer) throw new Error('the app is still starting'); return modelRequest(watchServer, messages, o); },
+  names: () => lang.active().map((code) => lang.FILES[code].name),
+  log: (text) => logLine(`[${new Date().toISOString()}] ${text}`),
+});
 let listedMail = []; // what check_mail listed last, so "read number 2" means the same mail
 
 async function checkMailTool(args) {
@@ -1259,11 +1265,13 @@ async function checkMailTool(args) {
     return { isError: false, detail: `${mail.from}: ${mail.subject}`.slice(0, 80), text: `From: ${mail.from}${mail.address ? ` <${mail.address}>` : ''}\nTo: ${mail.account}\nSubject: ${mail.subject}\nReceived: ${stamp(mail.date)}${names.length ? `\nAttached: ${names.join(', ')}` : ''}\n\n${text || '(no text)'}\n\n${outside}${names.length ? ' To open an attachment for the user, or to read it, call mail_attachment.' : ''}` };
   }
   const words = String(args.search || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const also = words ? await mailWordings(words) : []; // what the words are called in the user's other languages
+  const asked = [words, ...also].map((x) => `"${x}"`).join(' or ');
   const days = Math.min(3650, Math.max(0, Math.round(Number(args.days) || 0)));
   // Unread without a number of days means the last two weeks: an inbox can hold unread mail from months ago
   // (order notices nobody opens, or a mail program that never tells the server what was read), and that is not news.
   const unreadDays = days || 14;
-  const look = async (watch) => (!watch ? [] : words ? watch.search(words, { days }) : watch.unread(8, { days: unreadDays }));
+  const look = async (watch) => (!watch ? [] : words ? watch.search(words, { days, also }) : watch.unread(8, { days: unreadDays }));
   const boxes = [...(await look(mailWatch)), ...(await look(graphWatch))];
   if (!boxes.length) return { isError: true, text: 'ERROR: no mail account is set up. The user can add one under /mail.' };
   lastMail = null; // a new list: "it" is no longer the mail read before
@@ -1274,9 +1282,9 @@ async function checkMailTool(args) {
   const count = listedMail.length;
   const span = days ? ` of the last ${days} day${days === 1 ? '' : 's'}` : '';
   const found = words
-    ? (count ? `${count} mail${count === 1 ? '' : 's'}${span} with "${words}", newest first:` : `No mail in the inbox${span} contains "${words}". Only the inbox is searched, and every word has to be in the mail: try a single word, or the sender's name.`)
+    ? (count ? `${count} mail${count === 1 ? '' : 's'}${span} with ${asked}, newest first:` : `No mail in the inbox${span} contains ${asked}. Only the inbox is searched, and every word has to be in the mail: try a single word, or the sender's name.`)
     : (count ? `${count} unread mail${count === 1 ? '' : 's'} of the last ${unreadDays} days, newest first:` : `No unread mail of the last ${unreadDays} days in the inbox.`);
-  return { isError: false, detail: words ? `${count} with "${words.slice(0, 40)}"${span}` : `${count} unread`, text: [`It is now ${stamp(now)}. ${found}`, ...lines, ...notes, count ? outside : ''].filter(Boolean).join('\n') };
+  return { isError: false, detail: words ? `${count} with ${asked.slice(0, 80)}${span}` : `${count} unread`, text: [`It is now ${stamp(now)}. ${found}`, ...lines, ...notes, count ? outside : ''].filter(Boolean).join('\n') };
 }
 
 const ATTACHMENT_SPEC = {
