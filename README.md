@@ -502,9 +502,23 @@ Left and Right step through them, Esc closes, and "Open page" opens the page it 
 
 ### Charts
 
-> Draw my electricity use: January 310, February 290, March 240, April 180 kWh
+> Draw my electricity use: January 310, February 290, March 240, April 180, May 150, June 120 kWh
 
-> Now make it a bar chart
+<p align="center"><img src="docs/images/chart-line.png" width="620" alt="A line chart of electricity use falling from January to June, drawn inside the answer"></p>
+
+> Chart my gas bills for 2026
+
+A single series is drawn in white bars:
+
+<p align="center"><img src="docs/images/chart-bar-single.png" width="620" alt="A bar chart of twelve monthly gas bills in white bars, highest in winter"></p>
+
+> Now make it a bar chart comparing this year with last year
+
+<p align="center"><img src="docs/images/chart-bar.png" width="620" alt="A bar chart comparing this year's electricity use with last year's, month by month"></p>
+
+> Show my spending this month as a pie chart: rent 750, food 320, transport 90, leisure 140, other 60 euro
+
+<p align="center"><img src="docs/images/chart-pie.png" width="620" alt="A pie chart of monthly spending with each part's amount and share"></p>
 
 The answer can hold a line chart, a bar chart or a pie chart, drawn by the app itself from the figures in your
 request, a document, your mail or a web page. Point at a line chart to read the figures at that place. Up to six
