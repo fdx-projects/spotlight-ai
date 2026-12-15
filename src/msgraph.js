@@ -11,6 +11,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const codes = require('./codes');
+const { nameOf, MOST_BYTES } = require('./attachments');
 
 const LOGIN = () => process.env.SPOTLIGHT_AI_MS_LOGIN_URL || 'https://login.microsoftonline.com/common/oauth2/v2.0';
 const GRAPH = () => process.env.SPOTLIGHT_AI_GRAPH_URL || 'https://graph.microsoft.com/v1.0';
@@ -69,6 +70,13 @@ async function graphGet(pathOrUrl, accessToken, headers = {}) {
     throw fail;
   }
   return res.json();
+}
+
+/** The bytes of something Graph holds: an attached file. */
+async function graphBytes(path, accessToken) {
+  const res = await fetch(`${GRAPH()}${path}`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(120000) });
+  if (!res.ok) throw new Error(`Microsoft Graph answered ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
 }
 
 const graphPost = (path, accessToken, body) => graphSend('POST', path, accessToken, body);
@@ -183,7 +191,7 @@ function tokenSource({ clientId, token, saveToken, scopes = () => SCOPES }) {
 /** A message from Graph as the model gets it. */
 function forModel(m) {
   const r = readGraphMessage(m);
-  return { from: r.from, address: r.address, subject: r.subject || '(no subject)', date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, text: r.text };
+  return { from: r.from, address: r.address, subject: r.subject || '(no subject)', date: m.receivedDateTime ? new Date(m.receivedDateTime) : null, text: r.text, attachments: [], hasAttachments: r.hasAttachments };
 }
 
 class GraphWatch {
@@ -286,10 +294,10 @@ class GraphWatch {
           $filter: `receivedDateTime ge ${since} and isRead eq false`,
           $orderby: 'receivedDateTime desc',
           $top: String(most),
-          $select: 'id,subject,from,receivedDateTime,isRead,body',
+          $select: 'id,subject,from,receivedDateTime,isRead,hasAttachments,body',
         });
         const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' });
-        const mails = (page.value || []).map((m) => ({ ...forModel(m), auto: this.whyNoCard ? this.whyNoCard(readGraphMessage(m), account, 'automatic') : '' }));
+        const mails = (page.value || []).map((m) => ({ ...forModel(m), files: () => this.files(account, m.id), auto: this.whyNoCard ? this.whyNoCard(readGraphMessage(m), account, 'automatic') : '' }));
         out.push({ account: account.address, more: page['@odata.nextLink'] ? 1 : 0, mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });
@@ -309,16 +317,34 @@ class GraphWatch {
     for (const account of this.inboxes()) {
       try {
         // A search takes neither a filter nor an order with it, so the days are cut and the list is ordered here
-        const query = new URLSearchParams({ $search: `"${clean}"`, $top: '25', $select: 'id,subject,from,receivedDateTime,isRead,body' });
+        const query = new URLSearchParams({ $search: `"${clean}"`, $top: '25', $select: 'id,subject,from,receivedDateTime,isRead,hasAttachments,body' });
         const page = await graphGet(`/me/mailFolders/inbox/messages?${query}`, await this.access(account), { Prefer: 'outlook.body-content-type="text"' });
         const found = (page.value || []).filter((m) => !since || new Date(m.receivedDateTime).getTime() >= since).sort((a, b) => String(b.receivedDateTime).localeCompare(String(a.receivedDateTime)));
-        const mails = found.slice(0, most).map(forModel);
+        const mails = found.slice(0, most).map((m) => ({ ...forModel(m), files: () => this.files(account, m.id) }));
         out.push({ account: account.address, more: Math.max(0, found.length - mails.length) || (page['@odata.nextLink'] ? 1 : 0), mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });
       }
     }
     return out;
+  }
+
+  /**
+   * The files attached to one message: their names at once, the file itself only when asked for.
+   * @returns {Promise<{ name: string, size: number, get: () => Promise<Buffer> }[]>}
+   */
+  async files(account, id) {
+    const where = `/me/messages/${encodeURIComponent(id)}/attachments`;
+    const page = await graphGet(`${where}?$select=id,name,contentType,size,isInline`, await this.access(account));
+    return (page.value || []).map((a) => ({
+      name: nameOf({ type: a.contentType, name: a.name, disposition: a.isInline ? 'inline' : 'attachment', cid: a.isInline ? a.id : '' }),
+      size: Number(a.size) || 0,
+      get: async () => {
+        if (!/fileAttachment$/i.test(a['@odata.type'] || '')) throw new Error('it is a link or another mail or calendar entry, not a file');
+        if (a.size > MOST_BYTES) throw new Error('the file is too large');
+        return graphBytes(`${where}/${encodeURIComponent(a.id)}/$value`, await this.access(account));
+      },
+    })).filter((f) => f.name);
   }
 
   async fetchNew(token, account, place, catchUp) {

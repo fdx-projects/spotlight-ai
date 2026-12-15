@@ -352,6 +352,11 @@ Type into its box to ask about the mail:
 - **Older mail too:** "what did Ann write about the lease last month?" searches the inbox, read or unread, for
   mail with those words in its sender, subject or text. The mail service does the searching, so nothing is
   downloaded or kept beyond the few mails it finds. Only the inbox is searched, not other folders.
+- **Attached files:** "find my last gas bill", then "open it" shows the attached PDF in its usual app, and "how much is
+  it?" reads it and answers. Works for PDF, Word, Excel, PowerPoint, text and pictures. The file is a temporary copy,
+  removed after a day: save it from the program it opened in to keep it. Windows is told it came from the internet, so
+  Office opens it in Protected View. Programs, scripts, archives, web pages and documents with macros are never opened
+  from a mail.
 
 - **Sign-in codes:** a mail with a one-time code ("Your verification code is 482913") gets a card with the code in
   large type and a **Copy** button, at once and without the model, also during a game. The code is found by the

@@ -36,6 +36,11 @@ function fakeImap({ user, pass, messages = [] }) {
           parts.push(`INTERNALDATE "${two(d.getUTCDate())}-${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]}-${d.getUTCFullYear()} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:00 +0000"`);
         }
         if (/RFC822\.SIZE/i.test(items)) parts.push(`RFC822.SIZE ${Buffer.byteLength(m.raw)}`);
+        const outline = m.raw.match(/^Content-Type: multipart\/mixed; boundary="([^"]+)"/m);
+        if (/BODYSTRUCTURE/i.test(items) && outline) { // the mail's text, then its files, as rawMail writes them
+          const files = [...m.raw.matchAll(/^Content-Type: (\w+)\/([\w.+-]+); name="([^"]+)"/gm)];
+          parts.push(`BODYSTRUCTURE (("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "8BIT" 10 1 NIL NIL NIL NIL)${files.map((f) => `("${f[1]}" "${f[2]}" ("NAME" "${f[3]}") NIL NIL "BASE64" 100 NIL ("ATTACHMENT" ("FILENAME" "${f[3]}")) NIL NIL)`).join('')} "MIXED" ("BOUNDARY" "${outline[1]}") NIL NIL NIL)`);
+        }
         const body = items.match(/BODY(?:\.PEEK)?\[\](?:<(\d+)\.(\d+)>)?/i);
         if (body) {
           if (!/PEEK/i.test(body[0])) writes.push('FETCH without PEEK'); // would mark the message as read
@@ -117,8 +122,12 @@ function fakeImap({ user, pass, messages = [] }) {
   });
 }
 
-/** A plain mail as it travels. */
-function rawMail({ from = 'Ann Lee <ann@example.org>', to = 'me@example.org', subject = 'Hello', text = 'Hi there', headers = [], date = 'Sun, 13 Dec 2026 10:00:00 +0000' }) {
+/** A plain mail as it travels. files: [{ name, type, content }] are attached to it. */
+function rawMail({ from = 'Ann Lee <ann@example.org>', to = 'me@example.org', subject = 'Hello', text = 'Hi there', headers = [], date = 'Sun, 13 Dec 2026 10:00:00 +0000', files = [] }) {
+  if (files.length) {
+    const parts = files.map((f) => `--part\r\nContent-Type: ${f.type || 'application/pdf'}; name="${f.name}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${f.name}"\r\n\r\n${Buffer.from(f.content).toString('base64').replace(/.{76}/g, '$&\r\n')}\r\n`);
+    return [`From: ${from}`, `To: ${to}`, `Subject: ${subject}`, `Date: ${date}`, 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="part"', ...headers, '', '--part', 'Content-Type: text/plain; charset=utf-8', '', text, `${parts.join('')}--part--`, ''].join('\r\n');
+  }
   return [`From: ${from}`, `To: ${to}`, `Subject: ${subject}`, `Date: ${date}`, `Message-ID: <${Math.random().toString(36).slice(2)}@example.org>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', ...headers, '', text, ''].join('\r\n');
 }
 
@@ -126,6 +135,7 @@ module.exports = { fakeImap, rawMail };
 
 // Run by itself for a test copy: node test/fake-imap.js <port file> <feed file>
 // Every line added to the feed file arrives as a mail: From|Subject|Text (\n for a new line)|extra header|…
+// An extra header "FILE:<path>" attaches that file.
 if (require.main === module) {
   const fs = require('fs');
   const [portFile, feedFile] = process.argv.slice(2);
@@ -136,8 +146,10 @@ if (require.main === module) {
       let lines = [];
       try { lines = fs.readFileSync(feedFile, 'utf8').split(/\r?\n/).filter(Boolean); } catch { return; }
       for (const line of lines.slice(taken)) {
-        const [from, subject, text, ...headers] = line.split('|');
-        if (from && subject) server.add(rawMail({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers, date: new Date().toUTCString() })); // dated now: a code card needs a fresh mail
+        const [from, subject, text, ...rest] = line.split('|');
+        const headers = rest.filter((h) => !h.startsWith('FILE:'));
+        const files = rest.filter((h) => h.startsWith('FILE:')).map((h) => ({ name: require('path').basename(h.slice(5)), content: fs.readFileSync(h.slice(5)) }));
+        if (from && subject) server.add(rawMail({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers, files, date: new Date().toUTCString() })); // dated now: a code card needs a fresh mail
       }
       taken = lines.length;
     }, 500);

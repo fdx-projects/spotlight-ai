@@ -114,6 +114,14 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
         const list = [...chat.messages].sort((a, b) => b.at.localeCompare(a.at)).slice(0, Number(url.searchParams.get('$top')) || 20);
         return json(res, 200, { value: list.map((m) => out(chat, m)) });
       }
+      const held = /^\/graph\/me\/messages\/([^/]+)\/attachments(?:\/([^/]+)\/\$value)?$/.exec(url.pathname);
+      if (held) {
+        const mail = inbox.find((m) => m.id === decodeURIComponent(held[1]));
+        if (!mail) return json(res, 404, { error: { message: 'The specified object was not found in the store.' } });
+        if (!held[2]) return json(res, 200, { value: mail.files.map((f, i) => ({ '@odata.type': `#microsoft.graph.${f.kind || 'fileAttachment'}`, id: `file-${i}=`, name: f.name, contentType: f.type || 'application/pdf', size: Buffer.byteLength(f.content || ''), isInline: !!f.inline })) });
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+        return res.end(mail.files[Number(decodeURIComponent(held[2]).match(/\d+/)[0])].content);
+      }
       if (url.pathname === '/graph/me/mailFolders/inbox/messages' && url.searchParams.get('$search')) {
         // like Graph: a search comes without a filter or an order
         if (url.searchParams.get('$filter') || url.searchParams.get('$orderby')) return json(res, 400, { error: { message: 'The query parameter $search is not supported with $filter or $orderby.' } });
@@ -150,8 +158,8 @@ function fakeMicrosoft({ clientId, address = 'ann@example.org', name = 'Ann Lee'
         created,
         altered,
         /** A mail arrives. */
-        add: ({ from = 'Tom Baker', address: sender = 'tom@example.org', subject = 'Hello', text = 'Hi', headers = [], isRead = false, at = new Date().toISOString() }) => {
-          inbox.push({ id: `msg-${++n}`, subject, from: { emailAddress: { name: from, address: sender } }, receivedDateTime: at, isRead, hasAttachments: false, body: { contentType: 'text', content: text }, internetMessageHeaders: headers });
+        add: ({ from = 'Tom Baker', address: sender = 'tom@example.org', subject = 'Hello', text = 'Hi', headers = [], isRead = false, at = new Date().toISOString(), files = [] }) => { // files: [{ name, content, type, inline, kind }]
+          inbox.push({ id: `msg-${++n}`, subject, from: { emailAddress: { name: from, address: sender } }, receivedDateTime: at, isRead, hasAttachments: files.some((f) => !f.inline), files, body: { contentType: 'text', content: text }, internetMessageHeaders: headers });
         },
         /**
          * A Teams chat. members: user indexes (0 = the first person) or { name } for people of other organizations.
@@ -191,7 +199,7 @@ module.exports = { fakeMicrosoft };
 // Two people (ann@example.org, then ann.lee@outlook.example) when run by itself, so a test copy can have a work
 // and a private calendar; entries added to either are written to <info file>.created as JSON lines.
 // Run by itself for a test copy: node test/fake-microsoft.js <client id> <info file> <feed file>
-// The info file gets the two addresses; every line added to the feed file arrives as a mail: From|Subject|Text|Header-Name: value
+// The info file gets the two addresses; every line added to the feed file arrives as a mail: From|Subject|Text|Header-Name: value (or FILE:<path>, an attachment)
 // A Teams message: CHAT|chat name|From|Text   (a new name makes a one-to-one chat with that person; "group:Name" a group chat
 // called Name with Tom Baker and Mia Novak in it). NO-MAILBOX as a line makes the first person's inbox disappear.
 if (require.main === module) {
@@ -219,7 +227,7 @@ if (require.main === module) {
           if (!chatIds.has(name)) chatIds.set(name, /^group:/.test(name) ? ms.addChat({ topic: name.slice(6), type: 'group', members: [0, { name: 'Tom Baker' }, { name: 'Mia Novak' }] }) : ms.addChat({ members: [0, { name }] }));
           ms.say(chatIds.get(name), { from: who === 'me' ? 0 : { name: who || name }, text: (said || '').replace(/\\n/g, '<br>') });
         } else if (from === 'NO-MAILBOX') ms.state.noMailbox = true;
-        else if (from && subject) ms.add({ from, subject, text: (text || '').replace(/\\n/g, '\n'), headers: headers.map((h) => ({ name: h.split(':')[0].trim(), value: h.split(':').slice(1).join(':').trim() })) });
+        else if (from && subject) ms.add({ from, subject, text: (text || '').replace(/\\n/g, '\n'), files: headers.filter((h) => h.startsWith('FILE:')).map((h) => ({ name: require('path').basename(h.slice(5)), content: fs.readFileSync(h.slice(5)) })), headers: headers.filter((h) => !h.startsWith('FILE:')).map((h) => ({ name: h.split(':')[0].trim(), value: h.split(':').slice(1).join(':').trim() })) });
       }
       taken = lines.length;
     }, 500);

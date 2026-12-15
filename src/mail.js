@@ -10,6 +10,7 @@ const dns = require('dns');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 const codes = require('./codes');
+const { nameOf, MOST_BYTES } = require('./attachments');
 const { linksFromHtml } = require('./phishing');
 
 const SOURCE_BYTES = 300000; // how much of one message is fetched: enough for its text, not for its attachments
@@ -61,6 +62,14 @@ function people(field) {
   const list = [].concat(field || []).flatMap((f) => (f && f.value) || []).filter((p) => p && (p.address || p.name));
   const shown = list.slice(0, 8).map((p) => (p.name && p.address ? `${p.name} <${p.address}>` : p.address || p.name));
   return shown.join(', ') + (list.length > 8 ? ` and ${list.length - 8} more` : '');
+}
+
+/** The names of the attached files, from the server's own outline of a message: nothing of the files is fetched. */
+function attachedNames(node) {
+  if (!node) return [];
+  if (node.childNodes && !/^message\//i.test(node.type || '')) return node.childNodes.flatMap(attachedNames);
+  const name = nameOf({ type: node.type, name: (node.dispositionParameters || {}).filename || (node.parameters || {}).name, disposition: node.disposition, cid: node.id });
+  return name ? [name] : [];
 }
 
 async function readMessage(source) {
@@ -216,7 +225,7 @@ class MailWatch {
           if (!uids.length) break;
         }
         uids.sort((a, b) => b - a);
-        const mails = await this.readFor(client, uids.slice(0, most).map((uid) => ({ uid })));
+        const mails = await this.readFor(client, uids.slice(0, most).map((uid) => ({ uid })), account);
         out.push({ account: account.address, more: Math.max(0, uids.length - mails.length), mails });
       } catch (err) {
         out.push({ account: account.address, error: err.message, mails: [] });
@@ -228,14 +237,33 @@ class MailWatch {
   /** These messages as the model gets them: the first 24 kB of each, read without marking anything. */
   async readFor(client, picks, account = {}) {
     const mails = [];
+    const validity = String(client.mailbox.uidValidity);
     for (const m of picks) {
-      const one = await client.fetchOne(String(m.uid), { uid: true, source: { maxLength: 24000 } }, { uid: true });
+      const one = await client.fetchOne(String(m.uid), { uid: true, bodyStructure: true, source: { maxLength: 24000 } }, { uid: true });
       if (!one || !one.source) continue;
       const message = await readMessage(one.source);
       // `auto`: why this one would get no card of its own (a newsletter, an automatic sender), or ''
-      mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text, auto: whyNoCard(message, account, 'automatic') });
+      mails.push({ from: message.from, address: message.address, subject: message.subject || '(no subject)', date: message.date || (m.at ? new Date(m.at) : null), text: message.text, auto: whyNoCard(message, account, 'automatic'), attachments: attachedNames(one.bodyStructure), files: () => this.files(account.id, validity, m.uid) });
     }
     return mails;
+  }
+
+  /**
+   * The files attached to one message. The whole message is fetched for them, still without marking anything.
+   * @returns {Promise<{ name: string, size: number, get: () => Promise<Buffer> }[]>}
+   */
+  async files(id, validity, uid) {
+    const run = this.running.get(id);
+    const client = run && run.client;
+    if (!client || run.status !== 'connected' || !client.mailbox) throw new Error('the mail account is not connected right now');
+    if (String(client.mailbox.uidValidity) !== validity) throw new Error('the mailbox was rebuilt since the mail was listed; list it again');
+    const facts = await client.fetchOne(String(uid), { uid: true, size: true }, { uid: true });
+    if (!facts) throw new Error('the mail is no longer in the inbox');
+    if (facts.size > MOST_BYTES * 1.4) throw new Error('the mail is too large'); // attachments travel about a third larger than they are
+    const one = await client.fetchOne(String(uid), { uid: true, source: true }, { uid: true });
+    if (!one || !one.source) throw new Error('the mail is no longer in the inbox');
+    const mail = await simpleParser(one.source, { skipImageLinks: true, skipTextToHtml: true, skipTextLinks: true });
+    return (mail.attachments || []).map((a) => ({ name: nameOf({ type: a.contentType, name: a.filename, disposition: a.contentDisposition, cid: a.cid }), size: a.size, get: async () => a.content })).filter((f) => f.name);
   }
 
   client(account, pass) {

@@ -474,6 +474,9 @@ function checkWritePath(p, ctx, { exactMatters }) {
 /** File types that only display when opened. Programs, scripts, shortcuts, web pages and macro documents are not here. */
 const SAFE_TO_OPEN = new Set(['.pdf', '.txt', '.md', '.csv', '.log', '.docx', '.xlsx', '.pptx', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.mp3', '.wav', '.mp4', '.mkv', '.mov']);
 
+/** May a file that came by mail be opened? Stricter than open_file: anything else is not even asked about. */
+const opensSafely = (name) => SAFE_TO_OPEN.has(path.extname(String(name || '')).toLowerCase());
+
 /**
  * Classify one tool call.
  * @returns {{level:'allow'|'confirm'|'block', reason?:string, title:string, detail:string}}
@@ -611,6 +614,15 @@ function classify(tool, args, ctx) {
       // Inboxes are only read. What they hold stays on this PC unless the model is somewhere else.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your mail', `The model server is not on this PC, so ${args.search ? `the mail found for "${String(args.search).slice(0, 60)}"` : 'your unread mail'} would leave it.`, 'Sends mail from your inboxes over the network');
       return out('allow', 'Mail', args.read ? `reading number ${args.read}` : args.search ? `search: ${String(args.search).slice(0, 60)}` : 'unread mail');
+    case 'mail_attachment': {
+      // Fetches a file from a mail the model has listed. The tool itself opens only kinds that do no more than display
+      // (opensSafely): the file's name is known only once the mail has been read.
+      const read = args.action === 'read';
+      const what = `${args.mail ? `mail ${args.mail}` : 'the mail read last'}${args.file ? `: ${String(args.file).slice(0, 120)}` : ''}`;
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share a mail attachment', `The model server is not on this PC, so ${read ? 'the text of the attachment' : 'the names of the attachments'} would leave it.\n${what}`, 'Sends something from your mail over the network');
+      if (ctx.elevated && !read) return out('block', 'Open mail attachment', what, 'the assistant is running as administrator, so files from mail are not opened');
+      return out('allow', read ? 'Read mail attachment' : 'Open mail attachment', what);
+    }
     case 'check_teams':
       // Teams chats are only read. What they hold stays on this PC unless the model is somewhere else.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share your Teams chats', 'The model server is not on this PC, so your Teams messages would leave it.', 'Sends chat messages over the network');
@@ -812,4 +824,4 @@ function pcWords(query, history) {
   return { words: fromPicture, from: 'screen' };
 }
 
-module.exports = { buildContext, classify, classifyCommand, normPath, isElevated, lex, pcWords, outsideText };
+module.exports = { buildContext, opensSafely, classify, classifyCommand, normPath, isElevated, lex, pcWords, outsideText };
