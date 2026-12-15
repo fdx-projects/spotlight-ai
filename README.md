@@ -971,11 +971,11 @@ mixed-language writing, a mail with a hidden instruction) that are read for task
 | Ministral 3 14B (Q4_K_M) | 7.9 GB | about 65 tokens/s | Missed a call | Yes | not run | Ruled out after missing a tool call |
 | GLM 4.6V Flash (Q6_K) | 7.9 GB | | No | Yes | not run | Ruled out: filled its context instead of calling tools |
 
-**Qwen3.5-9B has been the most reliable so far**, and it is what the app is developed against (both files; see the
-comparison below). The reasons:
+**Qwen3.5-9B has been the most reliable so far**, and it is what the app is developed against. My own default
+is the **Q6_K** file (see the comparison with Q4_K_M below). The reasons:
 
-- **It is fast where it counts.** At 120 tokens a second and more, answers in the bar feel instant, a
-  mail is read for tasks in about half a second, and it loads in about four seconds.
+- **It is fast where it counts.** At 120 tokens a second and more (Q4_K_M; Q6_K runs at about 107), answers in the bar feel
+  instant, a mail is read for tasks in about half a second, and it loads in about four seconds.
 - **It does everything the app needs in one model:** tool calls, pictures, and several languages.
 - **It leaves room.** At about 7 GB loaded it fits beside the speech model on a 16 GB card.
 - **It is as accurate on messy mail as models twice its size**, and the mistakes it makes are mild: one
@@ -984,7 +984,7 @@ comparison below). The reasons:
 
 **Q4_K_M or Q6_K?** Both files of Qwen3.5-9B were compared on the same PC, at a 32k context with the speech model
 loaded, mostly with 15 to 20 tries on the cases where they differed (five tries hid a slip that appears in about half
-of the runs). Q6_K is the one the author settled on.
+of the runs). I went with Q6_K.
 
 | | Q4_K_M | Q6_K |
 |---|---|---|
