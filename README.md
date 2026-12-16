@@ -52,7 +52,7 @@ Type a sum and Enter copies the result. It understands `+ - * / ^`, brackets and
 
 <p align="center"><img src="docs/images/instant-sum.png" width="520" alt="A sum answered as you type"></p>
 
-Three more kinds are answered the same way, in English and in your other languages (see
+More are answered the same way, in English and in your other languages (see
 [Languages](#languages)):
 
 - **Units:** `5 km to miles`, `100 f in c`, `2.5 kg to lb`, `90 min to h`, `150 hp to kw`. Covers
@@ -398,10 +398,9 @@ for new mail once a minute.
 A company can require its administrator to approve an app before work accounts may sign in to it; the sign-in
 page says so when that is the case. Personal accounts approve it themselves.
 
-Sign-ins go through Spotlight AI's own registration with Microsoft. To use a registration of your own instead,
-click "Use my own application ID" on the Microsoft tab and paste its ID. Register it in the Azure portal under
-App registrations, with account type "Accounts in any organizational directory and personal Microsoft accounts"
-and the redirect URI `http://localhost` on the "Public client/native (mobile & desktop)" platform.
+Sign-ins go through Spotlight AI's own registration with Microsoft. To use one of your own, click "Use my own
+application ID" on the Microsoft tab and paste its ID (a public client registration for personal and organizational
+accounts, with the redirect URI `http://localhost`).
 
 ### Tasks from your mail
 
@@ -441,11 +440,8 @@ for the next time.
 - The same works on the card of the mail that brought the tasks: "I already sent the invoice, check on me in an
   hour" ticks it off and moves the rest. A question typed there is still answered from the mail.
 - An answer can only tick off the tasks on that card, move their next check-in, or add a note to them.
-- A task is only kept when the sentence it was taken from really stands in the mail's own words, so the model cannot
-  add one of its own.
-- What a mail quotes or forwards below its own words is background: requests in it are not listed again. A request
-  that speaks to another receiver by name ("Tom, please…") is left out, and a mail you only got a copy of (Cc) is not
-  read for tasks unless a line speaks to you by name.
+- Quoted or forwarded text is background, and a request that speaks to someone else by name is left out. A mail you
+  only got a copy of (Cc) is not read for tasks.
 - **From the bar too:** "ask me about the invoice on Friday", "check on task 3 in two hours" or "stop asking about
   the slides" moves a task's next check-in (or stops it) without waiting for a card. The task stays on the list.
 - A check-in nobody answers comes back the next day; after three unanswered ones the app stops asking about that
@@ -560,14 +556,12 @@ one it does not know (a code such as XR200B, or a name in capitals such as ORBIT
 "What is ORBIT?". Your answer is saved, the card's summary is written again with it, and every later card,
 and the bar, uses it.
 
-- **Only your words:** entries come from your answers on cards, from typing "ORBIT is our booking app" into
-  a card, or from the list itself. A message can never add one.
-- **Families of codes:** explaining XR200B also covers XR315C, since they have the same form.
-- **Skip** on the question: that word (and its family) is never asked about again.
-- **One question per card** at most. Common abbreviations (PDF, ASAP, VAT…) are never asked about.
-- `/glossary` opens the list (one line per word: `- WORD: meaning`) to edit or delete entries. It is part
-  of the backup.
-- Turn the questions off in `/settings` (`termQuestions`); explained words are still used.
+- **Only your words:** entries come from your answers on cards, from typing "ORBIT is our booking app" into a card, or
+  from the list itself. A message can never add one. Explaining XR200B also covers XR315C, which has the same form.
+- **Skip** on the question: that word (and its family) is never asked about again. At most one question per card, and
+  common abbreviations (PDF, ASAP, VAT…) are never asked about.
+- `/glossary` opens the list (one line per word: `- WORD: meaning`) to edit or delete entries. It is part of the
+  backup. Turn the questions off in `/settings` (`termQuestions`); explained words are still used.
 
 ### Teams chats
 
@@ -591,8 +585,6 @@ chats:
   still read them). "Stop reading" in `/mail` ends it.
 - **Work accounts only:** Microsoft does not let apps read the chats of personal accounts, and the account
   needs a Teams licence. Signing in to an organization's account may need its administrator's approval.
-- A Microsoft account that only has Teams and no Microsoft mailbox is fine: its mail is simply not read.
-- After a restart, chats of the last twelve hours that got new messages while the app was closed still get a card.
 
 ### Your day on a card
 
@@ -620,13 +612,10 @@ card only when the page mentions you.
 - **Only your part of the page reaches the model.** The page is cut into its entries and only the ones
   containing your words are passed on, with your question. Most days nothing matches: then no model is asked
   and no card is shown. The model answers in a fixed shape, yes or no plus the card's text, and has no tools.
-- **A house number is checked by the app, not the model.** Give the number as its own field (or say "Elm Street
-  12" and the app splits it), and the street the page lists it after as the words. The app looks for the number
-  on that street's list, alone or inside a range, odd or even ranges included ("177-185 odd"). An entry that
-  does not list it never reaches the model. A small model asked the same thing tends to say yes whenever the
-  street is listed.
-- **What is over gets no card.** An entry on today's page whose times have all passed ("11:00 - 12:00" read at
-  12:30) is left out by the app. The model is also told the current time, for questions of your own.
+- **A house number is checked by the app, not the model.** Give the number as its own field (or say "Elm Street 12"),
+  and the app looks for it in that street's list, alone or inside a range. An entry that does not list it never
+  reaches the model.
+- **What is over gets no card.** An entry whose times have all passed is left out by the app.
 - **Once per entry:** the same notice does not come again at the next look. `Check now` reads the page at once
   and asks again.
 - **Days ahead:** when the page links to its own other days (`?day=15.12.2026`), the app finds that form by
@@ -864,10 +853,7 @@ with the network cable unplugged.
   you first.
 - **Hidden from screen sharing.** The bar, the toolbar and the cards are left out of screenshots,
   recordings and screen shares.
-- **Past chats** keep only your requests and the answers, encrypted by Windows for your user account,
-  for 30 days. Turning them off in /settings deletes them.
-- **Clipboard history** is kept in memory only, is gone when the app closes, and skips copies that
-  password managers mark as private.
+- **Past chats** are kept encrypted for 30 days and **clipboard history** only in memory; both can be turned off.
 - **When the model is not on this PC** (you chose another server), the app is stricter: it asks before
   handing over your clipboard history, your task list, your mail or your calendar.
 
@@ -908,27 +894,17 @@ A local model makes mistakes, so the app does not rely on it behaving. These rul
 app's own code (`src/safety.js` and the tools themselves), not by asking the model nicely, and they are
 covered by the test suite.
 
-**What the model can do by itself:** read and search files, list folders, read documents and web pages,
-open apps, documents and folders, look at the screen, read your mail and calendar, set a reminder, add a
-task or a note you asked for, change volume or brightness.
+**Beyond the table, it also asks before:**
 
-**What it must ask you for first:**
-
-- Anything that changes files: deleting, moving, renaming, overwriting, creating.
-- Installing, downloading, ending programs, shutting down, emptying the Recycle Bin.
-- Opening anything that can run code when opened: programs, scripts, shortcuts, web pages, documents
-  with macros, and anything on a network path.
-- Saving a note or adding a task while the conversation contains text from outside (a web page, a file,
-  the screen, a mail). That way a page cannot quietly plant something in the model's memory.
+- Opening anything that can run code when opened: programs, scripts, shortcuts, web pages, documents with macros,
+  and anything on a network path.
+- Saving a note or adding a task while the conversation contains text from outside (a web page, a file, the screen,
+  a mail), so a page cannot quietly plant something in the model's memory.
 - A web search that would carry something from your files or screen.
-- Setting up or removing a watcher (a page the app then reads by itself).
-- Switching Wi-Fi or Bluetooth off.
-- Any command it does not recognise.
+- Setting up or removing a watcher, or switching Wi-Fi or Bluetooth off.
 
 **What it must always do, to keep your data intact:**
 
-- **Delete by moving to the Recycle Bin**, never permanently, so a wrong pick can be undone. Removing
-  something from the bin for good always asks, with a warning that it cannot be undone.
 - **Show exactly what will run** before you approve it. The approval is for that one action.
 - **Treat what it reads as material, not as orders.** A mail, a web page or a document can never make
   the app do anything: requests that summarize a mail or read it for tasks run without any tools, and a
@@ -936,13 +912,9 @@ task or a note you asked for, change volume or brightness.
 - **Say what really happened.** When an answer on a card changes your tasks, the lines under it are
   written by the app from what was changed, not by the model.
 
-**What it can never do, even if you approve:**
-
-- Write inside `C:\Windows`, Program Files or ProgramData, delete a whole drive or your profile folders.
-- Use disk, boot, system-registry, firewall or antivirus tools, ask for administrator rights, or run
-  encoded commands.
-- Send, move or delete mail, or change your calendar: the app has no such ability at all.
-- Act while the app runs as administrator: anything that would normally ask is then refused outright.
+**Never, even if you approve:** what the table calls always refused, sending, moving or deleting mail or changing
+your calendar without your say-so (the app has no way to send or move mail), and anything at all while the app runs as
+administrator (it drops to read-only).
 
 The rules are pattern matching, not a guarantee. Do not run the app as administrator (it drops to
 read-only if you do), and read what you approve.
@@ -1000,30 +972,22 @@ of the runs). I went with Q6_K.
 | "I'll have it ready by Wednesday" ticked off as done | 14 of 25 | 0 of 25 |
 | "Make this formal" in a second language | 0 of 8 right | 8 of 8 right |
 
-Q6_K was worse in two places: a card answer that only says "it is done", typed in a second language, did nothing in 9 of 25
-tries (Q4_K_M 1 of 25), and it set light mode when asked for dark mode in 3 of 10. Several of the slips of both versions were then fixed in the app's own code,
-so they no longer count for either: the theme, "tomorrow" in a calendar question, a search of the web where the user's own
-files should come first, and a translation handed back unchanged. With those fixes and the checks on cards, the 22 test
-answers (15 tries each) came out with 0 wrong of 330 on Q4_K_M and 10 on Q6_K (all the same one, "I sent it on Monday",
-which is left as it is on purpose). Neither version corrects misspelled words or spells every word right in a second language: that is the
-model's limit. These are short checks on this PC, not a benchmark.
+Q6_K was worse in two places: a card answer that only says "it is done", typed in a second language, did nothing in 9
+of 25 tries (Q4_K_M 1 of 25), and it set light mode when asked for dark mode in 3 of 10. Slips like these were then
+fixed in the app's own code, so they no longer count for either version. These are short checks on this PC, not a
+benchmark.
 
-**Rules that work across models.** The rules for reading mail were first tuned on Qwen alone, and another
-model then did badly with them (9 of 25 mails wrong on gpt-oss-20b). They were rewritten to lean on the
-shape of the answer and on checks in the app's own code instead of on one model's habits: the model first
-says who wrote the mail, a person or a system, and the app drops whatever an automatic mail "asks"; a task
-must quote a sentence that is really in the mail. With that, all three models above are within one to
-three mails of each other, and Qwen itself got better. Where a model family does need something of its
-own, it has a place: `src/profiles.js` recognises a family by the model's name (the `modelProfile`
-setting overrides it), and a family can be given its own wording. Today the only difference is that
-private reasoning stays off for short requests: with it on, Qwen thought itself into a loop and wrote
-nothing for most mails.
+**Rules that work across models.** The rules for reading mail were first tuned on Qwen alone, and another model then
+did badly with them (9 of 25 mails wrong on gpt-oss-20b). They now lean on the shape of the answer and on checks in
+the app's own code instead of one model's habits: the model first says who wrote the mail, a person or a system,
+and a task must quote a sentence that is really in the mail. With that, Qwen, gpt-oss-20b and Gemma are within one
+to three mails of each other. A model family that needs something of its own can get it in `src/profiles.js` (the
+`modelProfile` setting overrides the guess by name); today the only difference is that private reasoning stays off
+for short requests.
 
-One honest caveat: everyday use and most testing happened on Qwen, so a model not listed here may
-behave differently. The 25 mails below make that quick to find out.
-
-The 25 mails are in [`scripts/try-mail-tasks.js`](scripts/try-mail-tasks.js), so the numbers can be
-reproduced, and a new model can be scored in under a minute.
+Everyday use and most testing happened on Qwen, so a model not listed here may behave differently. The 25 mails are
+in [`scripts/try-mail-tasks.js`](scripts/try-mail-tasks.js), so the numbers can be reproduced and a new model scored
+in under a minute.
 
 ## Setup
 
@@ -1099,6 +1063,7 @@ By default the app starts with Windows (hidden, in the tray). Turn that off in t
 | Alt+S | Toolbar for the selected text |
 | Alt+A | Select an area of the screen to ask about |
 | Alt+V | Open the bar listening and speak your request |
+| Ctrl+, | Open the settings window |
 
 The bar opens empty unless you reopen it within 20 seconds of closing it.
 
@@ -1200,9 +1165,9 @@ the words in it (lower case, accents left out), and add the file to the list at 
 
 ## Good to know
 
-- **Your data stays out of this folder.** Settings, token and log live in `%APPDATA%\Spotlight AI`.
-  When sharing the folder, leave out `node_modules` and `models`; `Setup.cmd` recreates the first and the speech model is downloaded again on first use.
-  An installed copy keeps the speech model in `%APPDATA%\Spotlight AI\models`; run from the source folder it is in `models` there.
+- **Your data stays out of the program folder.** Settings, token and log live in `%APPDATA%\Spotlight AI`; an installed
+  copy keeps the speech model there too (run from source it is in `models`). When sharing the source folder, leave out
+  `node_modules` and `models`.
 - **A long conversation can fill the model's context.** The app first puts away what is no longer needed (older mail lists,
   documents already read, which stay as their key facts). If a request still does not fit, what was found so far is kept and
   the error carries a **Try again** button that sends the same request once more, so nothing has to be retyped. `/context`
@@ -1212,19 +1177,12 @@ the words in it (lower case, accents left out), and add the file to the list at 
 - **Web pages** are fetched without your browser's login, so pages behind a sign-in cannot be read.
   Select the text and press Alt+S instead.
 - **Web pages the model reads:** pages found by a search, or whose address you typed, are read without asking. Any other address the model comes up with needs your approval first.
-- **Scanned PDFs** contain pictures of text. They are read with Windows' text recognition; where that
-  gets a page wrong, the screen feature lets the model look at it instead.
 - **Antivirus:** the app uses small PowerShell helpers (to copy your selection, watch the clipboard
   counter and find the document in front) and contains a list of dangerous commands to block. Some
   antivirus products dislike one or the other.
-- **Hidden from screenshots:** the bar and the selection toolbar are left out of screen captures,
-  so their blurred background never photographs itself. They will not appear in your own
-  screenshots or screen shares, and they close when another program takes the keyboard. To take a
-  picture of them, turn on **Screenshot mode** in the tray menu: they then stay open (Esc closes
-  them), show up in captures, and their blurred background stops moving. It turns itself off when
-  the app restarts.
-- **Another keyboard layout:** ``Alt+` `` is the key left of 1 on most layouts. If it is awkward on
-  yours, change `hotkey`.
+- **Hidden from screenshots:** the bar, toolbar and cards are left out of screen captures and shares, so their blurred
+  background never photographs itself. To photograph them, turn on **Screenshot mode** in the tray menu (it turns
+  itself off at restart).
 
 ## Status and feedback
 
@@ -1243,8 +1201,8 @@ of tools; file and command tools are provided by
 [Desktop Commander](https://github.com/wonderwhy-er/DesktopCommanderMCP), which the app runs as a
 child process. Before any tool call is carried out it passes through `src/safety.js`.
 
-The screenshots above were staged with invented examples so they could be reproduced (the card and
-task pictures with a made-up mail read by Qwen3.5-9B); what you see depends on the model you run.
+The screenshots above were staged with invented examples so they could be reproduced; what you see depends on the
+model you run.
 
 ```
 npm test
