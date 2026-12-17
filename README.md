@@ -45,6 +45,11 @@ cannot cost you your files. See [Privacy](#privacy) and [Safety](#safety).
 Apps, files, folders, sums, unit conversions, dates and web addresses are matched as you type, without waiting for the
 model. Press Enter to open the highlighted result.
 
+Before you type, the bar offers four places to look: **Applications**, **Files** (the ones changed last come
+first), **Actions** (the app's commands) and **Clipboard**. Choose one with the arrow keys, a click or Ctrl+1 to
+Ctrl+4; what you type then searches only there, and Esc goes back. Results show their Windows icons, and when
+several kinds are found, buttons above them show one kind only.
+
 <p align="center"><img src="docs/images/instant-app.png" width="520" alt="Typing calc finds the Calculator app instantly"></p>
 
 Type a sum and Enter copies the result. It understands `+ - * / ^`, brackets and percentages
@@ -78,7 +83,7 @@ opened or run by previewing.
 
 Anything that reads like a question or an instruction skips this and goes to the model as usual.
 When a result is offered but you wanted the model, press **Ctrl+Enter**, or arrow down to
-**Ask the model**.
+**Ask Spotlight AI**.
 
 ### It knows where your files are
 
@@ -231,7 +236,7 @@ a microphone (speak instead of typing). Answers with headings are set like a pag
 section labels, lists and tables.
 
 While you type in the bar, a line under your words says "— Ask Spotlight AI" when Enter will ask the
-model, and the name of an app or file appears beside your words when Enter will open that instead.
+model. When Enter will open an app or file instead, the rest of its name appears after your words, with its icon at the right.
 While you are typing a sentence, matches wait behind a small "Show results" pill (Down arrow shows them).
 
 The glass lets the screen behind show through, and darkens by itself over a bright screen so the
@@ -1114,6 +1119,7 @@ By default the app starts with Windows (hidden, in the tray). Turn that off in t
 | Alt+` | Open or close the bar |
 | Enter | Open the highlighted instant result, or send to the model |
 | Ctrl+Enter | Always send to the model |
+| Ctrl+1 … Ctrl+4 | Applications, Files, Actions, Clipboard (in the empty bar) |
 | → / ← | Show or close a preview of the highlighted file or folder |
 | Esc | Stop a running task, close the past chats, or close the bar |
 | Ctrl+N | New conversation |

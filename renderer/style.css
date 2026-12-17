@@ -10,7 +10,11 @@
 }
 
 :root {
-  --pad: 76px; /* room around the glass for its shadow (22px offset + 44px blur) and the pop overshoot */
+  --pad: 76px; /* room around the glass for the pop overshoot; main.js, chats.js and the README picture script count on it */
+  /* The windows (chat, past chats, settings) stand on one grid: everything starts 16px from an edge or a dividing line,
+     the top line is 30px high (round buttons, titles), and what is under it starts at 62px, on both sides of the line. */
+  --inset: 16px;
+  --head: 62px;
   --text: #ffffff;
   --dim: rgba(255, 255, 255, 0.62);
   --faint: rgba(255, 255, 255, 0.4);
@@ -60,19 +64,14 @@ body.closing #stage { animation: pop-out 0.18s both; }
    backdrop.js measures how bright the screen behind each surface is and sets --tint on it (0.44 over a dark screen,
    up to 0.84 over a white one); --more darkens surfaces that hold a lot of text. Without a screen picture the surface
    keeps the solid dark of its own background. ---- */
-.glass {
-  position: relative;
+/* No rim and no shadow (2026-12-16): on a see-through window at 125% screen scale both came out uneven round the curves,
+   however they were drawn, and the user asked for them to go. The edge is the blurred picture's own rounded cut.
+   The solid dark for when there is no screen picture lies one pixel further in, or its own soft edge pixels would show
+   as a dark broken line around the picture's. */
+.glass { position: relative; transition: --tint 0.5s ease; }
+.glass::before, body.chat #stage::before {
+  content: ''; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
   background: linear-gradient(180deg, rgba(10, 10, 12, 0.95) 0%, rgba(24, 24, 28, 0.93) 100%);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34), 0 3px 10px rgba(0, 0, 0, 0.24);
-  transition: --tint 0.5s ease;
-}
-/* the rim: a hairline that catches light at the top left and the bottom right, as a sheet of glass does */
-.glass::after, body.chat #stage::after {
-  /* A real border, not a masked gradient ring: at 125% and 150% screen scale a one-pixel ring cut out with a mask
-     came out uneven and broken along the curves. A border is drawn in whole screen pixels and smooth round the corners.
-     One pixel in from the edge: on the surface's own soft outer pixels a bright line breaks into steps on every curve. */
-  content: ''; position: absolute; inset: 1px; z-index: 2; border-radius: inherit; pointer-events: none;
-  border: 1px solid; border-color: rgba(255, 255, 255, 0.24) rgba(255, 255, 255, 0.08) rgba(255, 255, 255, 0.12) rgba(255, 255, 255, 0.15);
 }
 .backdrop { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
 body.has-shot .backdrop { opacity: 1; }
@@ -89,9 +88,12 @@ body.has-shot .backdrop { opacity: 1; }
   inset: 0;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 46%),
-    linear-gradient(180deg, rgba(6, 6, 9, calc(var(--tint) + var(--more, 0) + 0.04)), rgba(20, 20, 26, calc(var(--tint) + var(--more, 0) - 0.03)));
+    linear-gradient(180deg, rgba(6, 6, 9, min(0.96, var(--tint) + var(--more, 0) + 0.04)), rgba(var(--low, 20, 20, 26), min(0.96, var(--tint) + var(--more, 0) - 0.03)));
 }
-#below, #side, body.chat #stage { --more: 0.1; }
+#below { --more: 0.1; }
+/* A window is read for longer and covers more of the screen: its brightness is measured over a large area, so a bright patch
+   behind it shone through more than behind the small panel under the bar. Darker, and dark to the lower end. */
+body.chat #stage { --more: 0.24; --low: 9, 9, 12; }
 .glass > :not(.backdrop) { position: relative; }
 
 .pill {
@@ -164,7 +166,8 @@ button:focus-visible, #settings input:focus-visible, #mail input:focus-visible, 
   65% { opacity: 1; transform: translateY(0) scale(1.012); animation-timing-function: ease-in-out; }
   100% { opacity: 1; transform: none; }
 }
-#below > section + section:not([hidden]) { border-top: 1px solid var(--line); }
+/* a line only between two sections that show: above the first one it ran across the panel's rounded corners */
+#below > section:not([hidden]):not(:empty) ~ section:not([hidden]) { border-top: 1px solid var(--line); }
 
 .banner { padding: 14px 20px; font-size: 13px; color: #ffe0b0; line-height: 1.45; display: flex; gap: 12px; align-items: center; }
 .banner button { margin-left: auto; flex: none; }
@@ -202,26 +205,49 @@ button:focus-visible, #settings input:focus-visible, #mail input:focus-visible, 
 /* ---- slash commands and instant results ----------------------------------- */
 /* Rows in the panel under the bar. The panel's corners are 26px and the rows stand 7px inside it, so a row's corners
    are 19px: the two curves run side by side. With smaller corners a selected row looked like a box put into the panel. */
-:is(#palette, #instant) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 7px; /* minmax: a long name must not widen the column */ max-height: 300px; overflow-y: auto; }
-:is(#palette, #instant) .row {
+:is(#palette, #home, #instant .list) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 7px; /* minmax: a long name must not widen the column */ max-height: 340px; overflow-y: auto; }
+:is(#palette, #instant, #home) .row {
   display: flex; align-items: baseline; gap: 12px; width: 100%; min-height: 38px; padding: 9px 14px; border-radius: 19px;
   background: none; text-align: left; font-size: 14.5px; color: var(--text); transition: background 0.12s ease;
 }
-:is(#palette, #instant) .row:not(:disabled):hover { background: rgba(255, 255, 255, 0.05); }
-:is(#palette, #instant) .row[aria-selected='true'] { background: rgba(255, 255, 255, 0.11); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+:is(#palette, #instant, #home) .row:not(:disabled):hover { background: rgba(255, 255, 255, 0.05); }
+:is(#palette, #instant, #home) .row[aria-selected='true'] { background: rgba(255, 255, 255, 0.11); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
 :is(#palette, #instant) .row:disabled { color: var(--faint); cursor: default; }
-:is(#palette, #instant) .row .label { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#palette, #instant, #home) .row .label { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(#palette, #instant) .row .hint { flex: 1; min-width: 0; color: var(--faint); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(#palette, #instant) .row .tag { flex: none; margin-left: auto; color: var(--faint); font-size: 12px; }
+:is(#palette, #instant, #home) .row .tag { flex: none; margin-left: auto; color: var(--faint); font-size: 12px; }
 :is(#palette, #instant) .row[aria-selected='true'] .tag { color: var(--dim); }
 /* a model's name is what tells two rows apart: never cut, wrapped instead */
 #palette .row.full .label { flex: 0 1 auto; min-width: 0; max-width: none; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 #palette .row.full .hint { flex: none; }
 
-#instant .row.ask .label, #instant .row.none .label { color: var(--dim); }
+/* the categories under the empty bar, and what is found: an icon, the name, and under it where it is */
+:is(#home, #instant) .row { align-items: center; gap: 13px; padding: 6px 14px; }
+#home .row { gap: 17px; }
+#instant .list { scrollbar-width: none; } /* the row cut off at the lower end says that there is more */
+#instant .row { min-height: 46px; padding: 5px 12px; }
+#instant .row .words { flex: 1; min-width: 0; display: grid; gap: 1px; }
+#instant .row .label { max-width: none; }
+#instant .row .hint { font-size: 12px; }
+.ico { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: #fff; }
+.ico svg { width: 20px; height: 20px; }
+#instant .row .ico { width: 30px; height: 30px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); }
+#instant .row .ico svg { width: 18px; height: 18px; }
+.row .ico.real, #instant .row .ico.real { background: none; }
+.ico img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 5px; }
+.row kbd { display: inline-block; margin-left: 4px; padding: 1px 7px 2px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.75); font: inherit; font-size: 11.5px; }
+#instant .row.none { min-height: 38px; }
+#instant .row.none .label { color: var(--dim); }
 #instant .row.sum .label { font-size: 17px; font-weight: 600; }
+/* one button per kind found; pressed, only that kind shows */
+.kinds { display: flex; gap: 6px; padding: 10px 12px 1px; }
+.kind { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 10px 1px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); color: var(--dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.12s ease; }
+.kind:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+.kind[aria-pressed='true'] { background: rgba(255, 255, 255, 0.24); color: #fff; }
 
 /* ---- quick look at a file, under the instant results ---------------------- */
+/* a list of commands takes the place of the categories */
+#below:has(> :is(#palette, #instant):not([hidden])) > #home { display: none; }
 #preview { display: flex; gap: 16px; align-items: flex-start; padding: 14px 21px 16px; border-top: 1px solid var(--line); }
 #preview .look { flex: none; max-width: 58%; max-height: 220px; margin: 0; border-radius: 14px; overflow: hidden; }
 #preview img.look { object-fit: contain; background: rgba(255, 255, 255, 0.06); }
@@ -443,7 +469,7 @@ body[data-voice='transcribing'] #mic::before { animation: mic-wait 1s ease-in-ou
 body[data-voice] #clear { display: none; }
 
 /* ---- /mail: accounts whose inbox is watched ---- */
-#mail-list { display: grid; gap: 8px; }
+#mail-list { display: grid; gap: 12px; }
 .mail-row { display: grid; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
 .mail-head { display: flex; align-items: center; gap: 12px; }
 .mail-who { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -478,7 +504,7 @@ body[data-voice] #clear { display: none; }
 .link:hover { color: var(--text); }
 
 /* ---- /watchers: web pages read by themselves (same look as /mail) ---- */
-#watch-list { display: grid; gap: 8px; }
+#watch-list { display: grid; gap: 12px; }
 /* the text takes the whole width and the controls go on their own line under it; side by side they squeezed the text into a narrow column */
 #watch-list .mail-head { flex-wrap: wrap; row-gap: 10px; }
 #watch-list .mail-who { flex: 1 1 100%; }
@@ -501,29 +527,28 @@ body.history #below > section { flex: none; }
 body.history #feed { flex: 1 1 auto; min-height: 0; max-height: none; }
 body.history #feed:empty { display: grid; place-items: center; }
 body.history #feed:empty::before { content: 'Pick a chat on the left, or ask something new.'; color: var(--faint); font-size: 13.5px; }
-.side-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 24px; }
-.side-title { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
-#side-new { color: rgba(255, 255, 255, 0.6); }
-#side-new:hover { color: #fff; }
+.side-head { display: flex; align-items: center; justify-content: space-between; height: var(--head); padding: 0 var(--inset); }
+.side-title { font-size: 15.5px; font-weight: 600; color: #fff; }
 #side-search {
-  margin: 4px 12px 8px; height: 34px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line);
+  margin: 0 var(--inset) 4px; height: 34px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; font-size: 13.5px; outline: 0; user-select: text;
 }
 #side-search:focus-visible { border-color: rgba(255, 255, 255, 0.35); }
 #side-search::placeholder { color: var(--faint); }
-#side-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
-.chat-group { padding: 12px 12px 4px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
+/* the words of a row stand on the same line as the title and the field; only the highlight reaches 8px further out */
+#side-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px var(--inset); scrollbar-width: none; }
+.chat-group { padding: 12px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--faint); }
 .chat-row { position: relative; display: flex; align-items: center; border-radius: 12px; }
 .chat-row:hover { background: rgba(255, 255, 255, 0.07); }
 .chat-row.current { background: rgba(255, 255, 255, 0.14); }
-.chat-open { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 8px 12px; background: none; text-align: left; border-radius: 12px; }
+.chat-open { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 7px 8px 8px; background: none; text-align: left; border-radius: 12px; }
 .chat-title { font-size: 13.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-when { font-size: 11.5px; color: var(--faint); }
 .chat-del { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; margin-right: 6px; border-radius: 50%; background: none; color: var(--faint); opacity: 0; }
 .chat-del svg { width: 11px; height: 11px; display: block; }
 .chat-row:hover .chat-del, .chat-del:focus-visible { opacity: 1; }
 .chat-del:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
-.side-note { padding: 16px 12px; font-size: 12.5px; color: var(--faint); line-height: 1.45; }
+.side-note { padding: 12px 8px; font-size: 12.5px; color: var(--faint); line-height: 1.45; }
 .side-note .link { margin-top: 8px; display: block; }
 body.history.busy-chat .chat-open { cursor: default; }
 
@@ -532,8 +557,6 @@ body.history.busy-chat .chat-open { cursor: default; }
 #stage > .backdrop { display: none; }
 body.chat #stage {
   position: relative; display: flex; gap: 0; height: var(--hist-h, 560px); border-radius: 26px;
-  background: linear-gradient(180deg, rgba(10, 10, 12, 0.95), rgba(20, 20, 24, 0.93));
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34), 0 3px 10px rgba(0, 0, 0, 0.24);
 }
 body.open.chat:not(.morphed) #stage { animation: chat-in 0.32s both; }
 @keyframes chat-in {
@@ -542,24 +565,28 @@ body.open.chat:not(.morphed) #stage { animation: chat-in 0.32s both; }
 }
 body.chat #stage > .backdrop { display: block; }
 body.chat #stage > :not(.backdrop) { position: relative; }
-body.chat :is(.pill, #below, #side) { background: none; box-shadow: none; }
 body.chat :is(.pill, #below, #side) > .backdrop { display: none; }
-body.chat :is(.pill, #below, #side)::after { display: none; }
+body.chat :is(.pill, #below, #side)::before { display: none; }
 body.chat #side { border-radius: 26px 0 0 26px; border-right: 1px solid var(--line); animation: none; }
 body.chat #col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 body.chat #stage #below { display: flex; flex-direction: column; flex: 1; min-height: 0; order: 1; margin-top: 0; border-radius: 0; animation: none; }
 body.chat #below > section { flex: none; }
 /* text runs under the two round buttons at the top and fades out there and above the field, instead of being cut */
 body.chat #below > #feed {
-  flex: 1 1 auto; min-height: 0; max-height: none; padding: 50px 0 14px;
+  flex: 1 1 auto; min-height: 0; max-height: none; padding: calc(var(--head) - 12px) 0 14px;
   -webkit-mask-image: linear-gradient(180deg, transparent 4px, rgba(0, 0, 0, 0.25) 30px, #000 58px, #000 calc(100% - 26px), transparent 100%);
   mask-image: linear-gradient(180deg, transparent 4px, rgba(0, 0, 0, 0.25) 30px, #000 58px, #000 calc(100% - 26px), transparent 100%);
 }
-/* a panel or a list above the conversation keeps clear of the buttons, and the conversation then starts right under it */
-body.chat #below:has(> section:not(#feed):not(#confirm):not([hidden]):not(:empty)) { padding-top: 50px; }
-body.chat #below:has(> section:not(#feed):not(#confirm):not([hidden]):not(:empty)) #feed { padding-top: 10px; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 26px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 26px), transparent 100%); }
+/* what is found while typing stands right above the field, under the conversation: that keeps its place and gives up its lower end */
+body.chat #below > :is(#palette, #instant, #preview) { order: 1; margin: 4px var(--inset) 4px; border-radius: 22px; background: rgba(255, 255, 255, 0.06); }
+body.chat #below > #preview { border-top: 0; }
+body.chat #below > #palette, body.chat #instant .list { max-height: 280px; }
+/* a message above the conversation keeps clear of the buttons, and the conversation then starts right under it */
+body.chat #below:has(> #banner:not([hidden]):not(:empty)), body.chat.prefs #below { padding-top: var(--head); }
+body.chat #below:has(> #banner:not([hidden]):not(:empty)) #feed { padding-top: 10px; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 26px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 26px), transparent 100%); }
 /* the field at the bottom: a round button on each side of it, as on the answer card this is modelled on */
-body.chat .pill { order: 2; flex: none; width: calc(100% - 24px); height: 38px; margin: 6px auto 12px; padding: 0; gap: 8px; border-radius: 0; overflow: visible; transition: none; }
+body.chat #results-chip { order: 2; flex: none; margin-top: 4px; }
+body.chat .pill { order: 3; flex: none; width: calc(100% - 2 * var(--inset)); height: 38px; margin: 6px auto var(--inset); padding: 0; gap: 8px; border-radius: 0; overflow: visible; transition: none; }
 body.chat .pill.has-files { height: auto; }
 body.chat #prompt {
   height: 38px; padding: 0 16px; border-radius: 19px; font-size: 14.5px;
@@ -569,9 +596,9 @@ body.chat #prompt:focus { background: rgba(255, 255, 255, 0.13); }
 body.chat :is(#chats-btn, #clear) { display: none; }
 body.chat .pill .stop { width: 38px; height: 38px; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.85); }
 body.chat .pill .stop:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
-/* one margin in the window, 12px: the round buttons, the lists and the content. On the right 3px + the scrollbar's 9px */
+/* on the right 7px + the scrollbar's 9px make the same margin */
 body.chat #below > #feed { scrollbar-gutter: stable; }
-body.chat .turn { padding: 12px 3px 8px 12px; }
+body.chat .turn { padding: 12px 7px 8px var(--inset); }
 body.chat .turn + .turn { border-top: 0; }
 body.chat .turn .q {
   width: fit-content; max-width: 74%; margin: 0 0 14px auto; padding: 7px 13px; border-radius: 16px;
@@ -580,9 +607,9 @@ body.chat .turn .q {
 }
 body.chat .turn .q:empty { display: none; }
 body.chat .turn :is(.shots, .files) { justify-content: flex-end; }
-body.chat .banner { padding-left: 12px; padding-right: 12px; border-bottom: 1px solid var(--line); }
+body.chat .banner { padding-left: var(--inset); padding-right: var(--inset); border-bottom: 1px solid var(--line); }
 /* the bar draws a line between its sections; in the chat window the first visible one is at the top edge, where that line ran straight across the rounded corners */
-body.chat #below > section + section:not([hidden]) { border-top: 0; }
+body.chat #below > section:not([hidden]):not(:empty) ~ section:not([hidden]) { border-top: 0; }
 @media (prefers-reduced-motion: reduce) { body.open.chat #stage { animation-duration: 0.01s !important; } }
 
 /* the list slides open inside the chat window: the chat column keeps 660px, centred in the window, and the stage widens by
@@ -592,7 +619,7 @@ body.chat.history #stage { width: 920px; }
 body.chat #side { display: flex; flex-direction: column; flex: none; width: 0; overflow: hidden; border-right-width: 0; transition: width 0.3s cubic-bezier(0.2, 0.7, 0.3, 1); }
 body.chat.history #side { width: 260px; border-right-width: 1px; }
 .side-head, #side-list { width: 260px; flex-shrink: 0; }
-#side-search { width: 236px; flex-shrink: 0; }
+#side-search { width: 228px; flex-shrink: 0; }
 #side-list { flex-shrink: 1; }
 @media (prefers-reduced-motion: reduce) { body.chat #stage, body.chat #side { transition: none; } }
 
@@ -615,18 +642,17 @@ body.working:not(.chat) :is(#below, #results-chip) { display: none !important; }
 /* growing into the answer: the chat window is in place but cut down to the pill's outline, then the outline opens */
 body.chat.opening #stage {
   clip-path: inset(9px calc(50% - var(--from-w, 132px) / 2) calc(100% - 53px) calc(50% - var(--from-w, 132px) / 2) round 22px);
-  box-shadow: 0 0 0 rgba(0, 0, 0, 0); transition: none; /* no "animation: none" here: taking it away again would replay the bar's pop */
+  transition: none; /* no "animation: none" here: taking it away again would replay the bar's pop */
 }
 body.chat.opening #stage > :not(.backdrop) { opacity: 0; filter: blur(12px); }
 body.chat.opening #stage > #work { opacity: 1; filter: none; visibility: visible; }
 body.chat.opening.opened #stage { clip-path: inset(0 0 0 0 round 26px); transition: clip-path 0.46s cubic-bezier(0.22, 1, 0.3, 1); }
 body.chat.opening.opened #stage > :not(.backdrop) { opacity: 1; filter: none; transition: opacity 0.3s 0.14s ease, filter 0.36s 0.14s ease; }
 body.chat.opening.opened #stage > #work { opacity: 0; filter: blur(8px); transition: opacity 0.18s ease, filter 0.18s ease; }
-body.chat #stage { transition: width 0.3s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.3s ease; }
 
 /* ---- the chat window's two round buttons: close this chat (top left), past chats (top right) ---- */
 #card-top { display: none; }
-body.chat #card-top { position: absolute; z-index: 3; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; }
+body.chat #card-top { position: absolute; z-index: 3; top: 0; left: var(--inset); right: var(--inset); height: var(--head); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
 .card-side { display: flex; align-items: center; gap: 8px; }
 body.chat #stage #col > #card-top { position: absolute; }
 /* with the list open the X does the job */
@@ -651,14 +677,22 @@ body.chat #bar-gear { display: none; } /* the chat window has its own, at the to
   opacity: 0; pointer-events: none; white-space: nowrap;
 }
 body .pill > #hint, body .pill > #ghost { position: absolute; }
-#ghost { top: 0; height: 62px; display: flex; align-items: center; font-size: 17px; color: rgba(255, 255, 255, 0.45); white-space: nowrap; pointer-events: none; }
+/* the rest of the name lies in a soft box right after the typed letters, like text that is about to be typed over */
+#ghost { top: 18px; height: 26px; padding-right: 6px; border-radius: 7px; background: rgba(255, 255, 255, 0.13); font-size: 17px; line-height: 26px; color: rgba(255, 255, 255, 0.66); white-space: pre; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#match-icon { flex: none; margin: 0 5px 0 8px; }
+#match-icon .ico { width: 28px; height: 28px; }
+.pill.matched :is(#talk, #bar-gear, #clear) { display: none; }
+/* the category that is being searched, in front of the text */
+#scope { flex: none; display: flex; align-items: center; gap: 6px; height: 28px; margin-right: 10px; padding: 0 11px 1px 9px; border-radius: 9px; background: rgba(255, 255, 255, 0.15); color: #fff; font-size: 13px; }
+#scope:hover { background: rgba(255, 255, 255, 0.24); }
+#scope svg { width: 15px; height: 15px; }
 body:not(.chat):not(.working) .pill.hinted { height: 80px; padding-bottom: 20px; }
 body:not(.chat):not(.working) .pill.hinted #hint { opacity: 1; transition: opacity 0.2s 0.1s ease; }
-body.chat :is(#hint, #ghost) { display: none; }
+body.chat :is(#hint, #ghost, #match-icon) { display: none; }
 /* matches kept back while a sentence is being typed: one small pill under the bar that shows them */
 #results-chip {
   display: flex; align-items: center; gap: 7px; width: fit-content; height: 32px; margin: 10px auto 0; padding: 0 14px 0 12px; border-radius: 16px;
-  font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, 0.9); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); animation: drop-in 0.3s both;
+  font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, 0.9); animation: drop-in 0.3s both;
 }
 #results-chip svg { flex: none; opacity: 0.8; }
 #results-chip:hover { color: #fff; }
@@ -679,23 +713,36 @@ body.open.back:not(.closing):is(:not(.chat), .morphed) #stage { animation: bar-b
 body[data-mode]:not(.chat) #below:not(:has(> section:not([hidden]):not(:empty):not(#settings):not(#mail):not(#watch))) { display: none; }
 /* the three panels show only inside the settings window: on their way in they are not drawn under the bar for a frame */
 body[data-mode]:not(.prefs) :is(#settings, #mail, #watch) { display: none !important; }
-#nav .side-title { flex: none; width: 260px; padding: 18px 24px 12px; }
-#nav-list { flex: 1 1 auto; min-height: 0; width: 260px; padding: 0 12px 12px; overflow-y: auto; display: grid; gap: 2px; align-content: start; }
+#nav .side-title { flex: none; width: 260px; height: var(--head); padding: 0 var(--inset); line-height: var(--head); }
+#nav-list { flex: 1 1 auto; min-height: 0; width: 260px; padding: 0 8px var(--inset); overflow-y: auto; display: grid; gap: 2px; align-content: start; }
 /* a page that is switched to comes up softly instead of replacing the last one in a blink */
 :is(#mail, #watch, #set-general, .set-group):not([hidden]) { animation: page-in 0.22s ease-out both; }
 @keyframes page-in { 0% { opacity: 0; transform: translateY(5px); } 100% { opacity: 1; transform: none; } }
-.nav-item { width: 100%; padding: 8px 12px; border-radius: 10px; background: none; text-align: left; font-size: 13.5px; color: rgba(255, 255, 255, 0.8); transition: background 0.12s; }
+.nav-item { width: 100%; padding: 8px 8px 9px; border-radius: 10px; background: none; text-align: left; font-size: 13.5px; color: rgba(255, 255, 255, 0.8); transition: background 0.12s; }
 .nav-item:hover { background: rgba(255, 255, 255, 0.07); }
 .nav-item[aria-current='true'] { background: rgba(255, 255, 255, 0.15); color: #fff; }
-.nav-gap { height: 1px; margin: 8px 12px; background: var(--line); }
-body.prefs #prefs-title { display: block; margin-left: 4px; font-size: 15.5px; font-weight: 600; color: #fff; }
-body.prefs :is(.pill, #feed, #card-right, #palette, #instant, #preview, #results-chip, #mail-close, #watch-close) { display: none !important; }
-body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { flex: 1 1 auto; min-height: 0; max-height: none !important; align-content: start; padding: 4px 3px 12px 12px; scrollbar-gutter: stable; }
+.nav-gap { height: 1px; margin: 8px; background: var(--line); }
+body.prefs #prefs-title { display: block; margin-left: 4px; font-size: 17px; font-weight: 600; color: #fff; }
+/* Save stays in view at the top right, whatever the length of the page */
+#set-actions { display: none; }
+body.prefs:has(#settings:not([hidden])) #set-actions { display: flex; align-items: center; gap: 12px; min-width: 0; margin-left: 16px; }
+#set-actions .btn { flex: none; height: 30px; padding: 0 18px 1px; font-size: 13.5px; font-weight: 600; pointer-events: auto; }
+#set-msg { min-width: 0; font-size: 12.5px; line-height: 1.3; text-align: right; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body.prefs :is(.pill, #feed, #card-right, #palette, #home, #instant, #preview, #results-chip, #mail-close, #watch-close) { display: none !important; }
+body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { flex: 1 1 auto; min-height: 0; max-height: none !important; align-content: start; gap: 12px; padding: 0 7px var(--inset) var(--inset); scrollbar-gutter: stable; }
 
 /* pages of /settings: each is one soft box */
-#set-general, .set-group { display: grid; gap: 13px; padding: 16px 18px; border-radius: 16px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
-.mail-form { padding: 16px 18px; border-radius: 16px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
-.mail-row { border-radius: 14px; background: rgba(255, 255, 255, 0.07); }
+#set-general, .set-group { display: grid; gap: 8px; padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+:is(.add-box, #watch .mail-form) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 16px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+:is(.add-box, #watch .mail-form) > h3 { margin: 0; font-size: 14px; font-weight: 600; color: #fff; }
+.more-help summary { width: fit-content; font-size: 12.5px; color: var(--dim); cursor: pointer; }
+.more-help summary:hover { color: #fff; }
+.more-help .help { margin: 6px 0 0; }
+/* every setting is one line of the same height, whether it ends in a switch, a number or a list */
+:is(#set-general, .set-group) > :is(label.row, label.side) { min-height: 36px; }
+#set-general > label:not(.row), #set-server > label { margin-bottom: 4px; }
+.set-group > .help { margin: -4px 0 4px; }
+.mail-row { padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); }
 
 /* fields: no hard border, a soft ring that brightens when the field has the keyboard */
 :is(#settings, #mail, #watch) :is(input[type='text'], input[type='password'], select, textarea) {
@@ -727,7 +774,7 @@ body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { flex: 1 1
 #settings label.row, #mail label.row, #watch label.row { flex-direction: row-reverse; justify-content: space-between; gap: 14px; cursor: pointer; }
 /* the languages: a row of names, the chosen ones lit */
 #set-more .langs { gap: 6px; }
-#set-more h3.sub { margin: 8px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; color: #fff; }
+#set-more h3.sub { margin: 6px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 600; color: #fff; }
 #set-more .set-group [hidden] { display: none; }
 #set-more .set-group[data-group='Model'] select { width: 270px; } /* model names are long */
 #set-more .langs label.row { flex-direction: row; justify-content: flex-start; gap: 0; height: 28px; padding: 0 13px; border-radius: 14px; background: rgba(255, 255, 255, 0.09); font-size: 13px; transition: background 0.15s, color 0.15s; }
@@ -735,7 +782,6 @@ body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { flex: 1 1
 #set-more .langs label.row:has(input:checked) { background: rgba(255, 255, 255, 0.92); color: #111; }
 #set-more .langs input[type='checkbox'] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 #set-more .langs label.row:has(input:focus-visible) { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 2px; }
-#settings > .actions { padding-top: 4px; }
 /* a page longer than the window fades out at the bottom, as the conversation does */
 body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent 100%); }
 #palette .row.strong:disabled .label { color: #fff; font-family: Consolas, monospace; opacity: 1; }

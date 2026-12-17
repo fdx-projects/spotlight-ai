@@ -3877,7 +3877,12 @@ function wireIpc() {
     }
   });
   // Instant results: looked up locally as the user types, never sent to the model.
-  ipcMain.handle('instant', (_e, text) => instant.queryWithText(text, config.contentSearch === false ? null : (query, limit) => textSearch.search(query, limit, 300)));
+  ipcMain.handle('instant', (_e, text, scope) => instant.queryWithText(text, config.contentSearch === false ? null : (query, limit) => textSearch.search(query, limit, 300), scope));
+  // The icon Windows shows for a row; an app's comes from the Start menu's own list of items.
+  ipcMain.handle('instant-icon', (_e, id) => instant.icon(id, {
+    thumbnail: async (item) => (await nativeImage.createThumbnailFromPath(item, { width: 64, height: 64 })).toDataURL(),
+    fileIcon: async (file) => (await app.getFileIcon(file, { size: 'normal' })).toDataURL(),
+  }));
   ipcMain.handle('instant-run', async (_e, id) => {
     const result = await instant.run(id, {
       shell,

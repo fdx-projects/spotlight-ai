@@ -88,8 +88,9 @@ function formatNumber(n) {
 /** Files and folders by name, from the shared file index (see fileindex.js). */
 function searchFiles(query, limit) {
   if (norm(query).length < 3) return [];
-  return fileIndex.search(query, { limit }).map((hit) => ({ kind: hit.dir ? 'folder' : 'file', title: hit.name, subtitle: path.dirname(hit.path), target: hit.path, score: hit.score }));
+  return fileIndex.search(query, { limit }).map(fileRow);
 }
+const fileRow = (hit) => ({ kind: hit.dir ? 'folder' : 'file', title: hit.name, subtitle: path.dirname(hit.path), target: hit.path, changed: hit.mtime || 0, score: hit.score });
 
 // ---------------------------------------------------------------- apps
 
@@ -125,7 +126,37 @@ function searchApps(query, limit) {
 let lastRows = new Map();
 let querySeq = 0;
 const MAX_ROWS = 6;
-const publicRows = (top) => top.map((r, i) => ({ id: `r${i}`, kind: r.kind, title: r.title, subtitle: r.subtitle }));
+const publicRows = (top) => top.map((r, i) => ({ id: `r${i}`, kind: r.kind, title: r.title, subtitle: r.subtitle, changed: r.changed || 0, iconKey: iconKey(r) }));
+
+// ---------------------------------------------------------------- pictures beside the rows
+
+const PICTURES = new Set(['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp']);
+const extension = (file) => path.extname(file).slice(1).toLowerCase();
+const onNetwork = (file) => /^[\\/]{2}/.test(file);
+
+/** What a row's icon belongs to, so the page asks for each one once: the app, the picture file or program itself, or the file type. '' = a drawn one. */
+function iconKey(row) {
+  if (row.kind === 'app') return `app:${row.target}`;
+  if (row.kind !== 'file' && row.kind !== 'text') return '';
+  const type = extension(row.target);
+  return !onNetwork(row.target) && (PICTURES.has(type) || type === 'exe') ? `file:${row.target}` : `type:${type}`;
+}
+
+/**
+ * The icon Windows shows for a row of the last query, as a data: address; '' when there is none.
+ * @param {{thumbnail: (item: string) => Promise<string>, fileIcon: (path: string) => Promise<string>}} tools
+ */
+async function icon(id, tools) {
+  const row = lastRows.get(id);
+  const key = row ? iconKey(row) : '';
+  if (!key) return '';
+  try {
+    if (key.startsWith('app:')) return await tools.thumbnail(`shell:AppsFolder\\${row.target}`);
+    if (key.startsWith('file:') && PICTURES.has(extension(row.target))) return await tools.thumbnail(row.target);
+    // by type only: a made-up name, so a file on a slow or sleeping drive is not touched
+    return await tools.fileIcon(key.startsWith('type:') ? `C:\\file.${extension(row.target)}` : row.target);
+  } catch { return ''; }
+}
 
 /**
  * @returns {{rows: {id:string, kind:string, title:string, subtitle:string}[], strong: boolean}}
@@ -140,9 +171,15 @@ function query(text) {
 /**
  * The same, followed by documents that contain the words when there is room left for them.
  * @param {(query: string, limit: number) => Promise<{hits: {path: string, snippet: string}[], partial: boolean}>} searchText
+ * @param {string} [scope] one of SCOPES: only that kind, and more of it
  */
-async function queryWithText(text, searchText) {
+async function queryWithText(text, searchText, scope) {
   const seq = ++querySeq;
+  if (SCOPES.includes(scope)) {
+    const rows = await searchIn(scope, String(text || '').trim().slice(0, 120), searchText);
+    if (seq === querySeq) lastRows = new Map(rows.map((r, i) => [`r${i}`, r]));
+    return { rows: publicRows(rows), strong: rows.length > 0 };
+  }
   const found = lookUp(text);
   let top = found.top;
   if (searchText && found.textQuery && top.length < MAX_ROWS) {
@@ -151,12 +188,34 @@ async function queryWithText(text, searchText) {
     if (result && !result.partial) {
       const have = new Set(top.map((r) => String(r.target).toLowerCase()));
       const extra = result.hits.filter((h) => !have.has(h.path.toLowerCase())).slice(0, Math.min(3, MAX_ROWS - top.length));
-      top = [...top, ...extra.map((h) => ({ kind: 'text', title: path.basename(h.path), subtitle: h.snippet, target: h.path, score: 30 }))];
+      top = [...top, ...extra.map(textRow)];
     }
   }
   if (seq === querySeq) lastRows = new Map(top.map((r, i) => [`r${i}`, r])); // a newer keystroke owns the rows otherwise
   return { rows: publicRows(top), strong: found.strong };
 }
+
+// One kind only: a category chosen under the empty bar, or a button above the results. 'files' is files and folders together.
+const SCOPES = ['app', 'files', 'file', 'folder', 'text', 'setting'];
+const SCOPE_ROWS = 40;
+
+async function searchIn(scope, text, searchText) {
+  if (scope === 'app') {
+    if (norm(text).length > 1) return searchApps(text, SCOPE_ROWS);
+    const starts = norm(text);
+    return cachedApps().filter((a) => !NOISE.test(norm(a.Name)) && norm(a.Name).split(' ').some((w) => w.startsWith(starts)))
+      .sort((a, b) => a.Name.localeCompare(b.Name, undefined, { sensitivity: 'base', numeric: true }))
+      .map((a) => ({ kind: 'app', title: a.Name, subtitle: '', target: a.AppID, score: 0 }));
+  }
+  if (scope === 'setting') return quick.settingsPages(text).map((p) => ({ kind: 'setting', title: p.title, subtitle: 'Windows Settings', target: p.target, score: p.score }));
+  if (scope === 'text') {
+    if (!searchText || !text) return [];
+    try { return (await searchText(text, SCOPE_ROWS / 2)).hits.map(textRow); } catch { return []; }
+  }
+  if (norm(text).length < 2) return scope === 'folder' ? [] : fileIndex.recent(SCOPE_ROWS).map(fileRow);
+  return fileIndex.search(text, { limit: SCOPE_ROWS, kind: scope === 'files' ? 'any' : scope }).map(fileRow);
+}
+const textRow = (h) => ({ kind: 'text', title: path.basename(h.path), subtitle: h.snippet, target: h.path, score: 30 });
 
 function lookUp(text) {
   const raw = String(text || '').trim();
@@ -248,4 +307,4 @@ function warm() {
   fileIndex.refresh();
 }
 
-module.exports = { query, queryWithText, run, preview, warm, calculate, formatNumber, searchFiles, searchApps, loadApps, stats: () => ({ apps: cachedApps().length, files: fileIndex.status().total }) };
+module.exports = { query, queryWithText, run, preview, icon, warm, calculate, formatNumber, searchFiles, searchApps, loadApps, stats: () => ({ apps: cachedApps().length, files: fileIndex.status().total }) };

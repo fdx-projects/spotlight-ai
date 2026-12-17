@@ -24,6 +24,7 @@ function watchForm(w) {
   days.value = String(w ? w.days : 0);
   if (days.selectedIndex < 0) days.value = '0';
   $('watch-save').textContent = w ? 'Save changes' : 'Add watcher';
+  $('watch-title').textContent = w ? 'Change this watcher' : 'Add a watcher';
   $('watch-cancel').hidden = !w;
 }
 

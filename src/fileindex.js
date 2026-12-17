@@ -205,6 +205,13 @@ function search(query, { limit = 8, kind = 'any', paths = false } = {}) {
 // Month names, small request words and the names of kinds of document come from the user's languages (src/lang).
 const alternatives = (word) => lang.alternatives(word);
 
+/** The files changed last, newest first. */
+function recent(limit = 30) {
+  const dated = entries.filter((e) => !e.dir && e.mtime);
+  dated.sort((a, b) => b.mtime - a.mtime);
+  return dated.slice(0, limit).map((e) => ({ name: e.name, path: e.path, dir: false, mtime: e.mtime, score: 0 }));
+}
+
 /**
  * For a description rather than a name ("invoice prima topp april"): rank by how many of the words
  * an entry has, in its name or in the folders above it. A month word also counts when the file was
@@ -266,4 +273,4 @@ function documents(types, limit = 30000) {
   return out.slice(0, limit);
 }
 
-module.exports = { configure, refresh, search, searchLoose, status, fold, quickAccess, documents, alternatives };
+module.exports = { configure, refresh, search, searchLoose, recent, status, fold, quickAccess, documents, alternatives };

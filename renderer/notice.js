@@ -13,7 +13,7 @@ function make(card) {
   const close = el('button', 'x');
   close.title = 'Dismiss';
   close.setAttribute('aria-label', 'Dismiss');
-  close.textContent = '✕';
+  close.innerHTML = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
   close.addEventListener('click', () => nt.dismiss(card.id));
   head.append(src, close);
   const title = el('h2');
@@ -74,7 +74,7 @@ function make(card) {
   const blur = el('div', 'backdrop'); // the blurred screen behind the card, painted by backdrop.js
   blur.setAttribute('aria-hidden', 'true');
   blur.append(el('canvas'));
-  root.append(blur, head, title, summary, code, actions, terms, learn, learned, extra, thread, ask);
+  root.append(blur, head, title, summary, code, actions, extra, learn, learned, terms, thread, ask); // what the user has to do before what the app would like to know
   return { root, src, title, summary, code, value, actions, go, terms, learn, learnQ, learnIn, learned, extra, thread, ask };
 }
 

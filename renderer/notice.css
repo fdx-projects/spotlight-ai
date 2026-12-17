@@ -1,12 +1,11 @@
 /* Corner cards: the same glass as the panel under the bar (.glass and .backdrop in style.css), live blur included. */
 body.notice { overflow: hidden; }
-#cards { padding: 14px 16px 30px 28px; display: grid; gap: 10px; }
+#cards { padding: 16px 16px 30px 28px; display: grid; gap: 10px; }
 #cards:empty { padding: 0; }
 
 .card {
-  border-radius: 20px; padding: 13px 16px 14px;
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34), 0 3px 8px rgba(0, 0, 0, 0.22); /* smaller than the bar's: the window's margin is */
-  --more: 0.1; /* a card is read: as dark as the panel under the bar */
+  border-radius: 22px; padding: 16px; /* the windows' margin (--inset in style.css), on all four sides */
+  --more: 0.24; --low: 9, 9, 12; /* as dark as the windows */
 }
 /* A card appears and leaves the way the bar does (pop-in and pop-out in style.css): one small overshoot in, a quick shrink out.
    It waits unseen (.pre) until the window is in place and on screen, or the first part of the animation plays where nobody sees it. */
@@ -24,12 +23,13 @@ body.notice { overflow: hidden; }
   100% { opacity: 0; transform: scale(0.9); }
 }
 @media (prefers-reduced-motion: reduce) { .card.in, .card.out { animation-duration: 0.01s !important; } }
-.card header { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+/* what matters first: the title, then what it says; where it came from stands small above them */
+.card header { display: flex; align-items: center; gap: 8px; height: 24px; margin-bottom: 4px; }
 .card .src { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .src b { color: var(--text); font-weight: 600; }
-.card .x { width: 24px; height: 24px; margin: -3px -6px -3px 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.75); cursor: pointer; }
+.card .src b { color: rgba(255, 255, 255, 0.82); font-weight: 600; }
+.card .x { flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.75); cursor: pointer; }
 .card .x:hover { background: rgba(255, 255, 255, 0.2); color: var(--text); }
-.card h2 { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card h2 { margin: 0 0 6px; font-size: 15.5px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* a long summary scrolls inside the card: the card once grew past the screen */
 .card.warn .summary { color: #ffb4a8; }
 .card .summary { max-height: 170px; overflow-y: auto; padding-right: 4px; white-space: pre-line; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.86); user-select: text; }
@@ -41,12 +41,12 @@ body.notice { overflow: hidden; }
 .card .copy:hover { background: #fff; }
 .card .copy.done { color: var(--text); background: rgba(255, 255, 255, 0.16); }
 .card .ask[hidden] { display: none; }
-.card .actions { display: flex; margin-top: 10px; }
+.card .actions { display: flex; margin-top: 12px; }
 .card .actions[hidden] { display: none; }
 .card .go { height: 30px; padding: 0 18px; border: 0; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 600; color: #111; background: rgba(255, 255, 255, 0.9); cursor: pointer; }
 .card .go:hover { background: #fff; }
-.card .extra { margin-top: 6px; font-size: 12px; color: var(--dim); }
-.card .thread { display: grid; gap: 8px; max-height: 200px; overflow-y: auto; margin-top: 10px; padding-right: 4px; }
+.card .extra { margin-top: 8px; font-size: 12.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.72); }
+.card .thread { display: grid; gap: 8px; max-height: 200px; overflow-y: auto; margin-top: 12px; padding-right: 4px; }
 .card .thread:empty { display: none; }
 .card .thread .q { font-size: 12.5px; color: var(--faint); padding-top: 9px; border-top: 1px solid var(--line); }
 .card .thread .a { font-size: 13.5px; line-height: 1.5; }
@@ -70,7 +70,7 @@ body.notice { overflow: hidden; }
 .card .thread .a li.rise-dot::before { animation: rise-fade 0.5s cubic-bezier(0.4, 0, 0.6, 1) both, rise-move 0.5s cubic-bezier(0.22, 0.7, 0.25, 1) both; animation-delay: var(--d, 0ms); }
 @media (prefers-reduced-motion: reduce) { .card .rise, .card .thread .a li.rise-dot::before { animation: none !important; } }
 .card .ask {
-  display: block; width: 100%; height: 30px; margin-top: 11px; padding: 0 13px 2px; border-radius: 15px; /* 2px under the text: this font sits low in a field */ border: 0; outline: 0;
+  display: block; width: 100%; height: 34px; margin-top: 12px; padding: 0 14px 2px; border-radius: 17px; /* 2px under the text: this font sits low in a field */ border: 0; outline: 0;
   background: rgba(255, 255, 255, 0.08); color: var(--text); font: inherit; font-size: 13px; caret-color: #fff; user-select: text;
 }
 .card .ask::placeholder { color: rgba(255, 255, 255, 0.42); }
@@ -79,7 +79,7 @@ body.notice { overflow: hidden; }
 .more { justify-self: end; margin-right: 4px; padding: 5px 12px; border: 0; border-radius: 13px; font: inherit; font-size: 12px; color: var(--dim); background: rgba(20, 20, 24, 0.82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); cursor: pointer; }
 .more:hover { color: var(--text); }
 /* a word the app does not know: one question, answered once for every later card */
-.card .learn { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); }
+.card .learn { margin-top: 12px; padding: 10px 12px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.08); }
 .card .learn[hidden], .card .learned[hidden], .card .terms[hidden] { display: none; }
 .card .learn-q { font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, 0.85); margin-bottom: 6px; }
 .card .learn-row { display: flex; gap: 8px; }

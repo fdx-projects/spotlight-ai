@@ -14,7 +14,7 @@
         <div class="backdrop" aria-hidden="true"><canvas></canvas></div>
         <div class="side-head">
           <span class="side-title">Chats</span>
-          <button id="side-new" class="stop" title="New chat (Ctrl+N)" aria-label="New chat">
+          <button id="side-new" class="round" title="New chat (Ctrl+N)" aria-label="New chat">
             <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h8a1.5 1.5 0 0 0 1.5-1.5V8.5"/><path d="M11.8 2.2a1.2 1.2 0 0 1 1.7 1.7L8.2 9.2 6 9.8l.6-2.2z"/></svg>
           </button>
         </div>
@@ -34,6 +34,10 @@
         </button>
         <span id="prefs-title"></span>
         </div>
+        <div id="set-actions">
+          <span id="set-msg" role="status"></span>
+          <button id="set-save" class="btn primary">Save</button>
+        </div>
         <div id="card-right" class="card-side">
         <button id="card-gear" class="round" title="Settings (Ctrl+,)" aria-label="Settings">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.500 4.500h6M11.500 4.500h2M2.500 11.500h2M7.500 11.500h6"/><circle cx="10" cy="4.500" r="1.500"/><circle cx="6" cy="11.500" r="1.500"/></svg>
@@ -52,9 +56,11 @@
         <button id="chats-btn" class="stop" title="Past chats (Ctrl+H)" aria-label="Past chats" aria-pressed="false">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7"/><path d="M2.6 2.4v2.6h2.6"/><path d="M8 5.2V8l1.9 1.2"/></svg>
         </button>
-        <input id="prompt" type="text" placeholder="Ask anything" autocomplete="off" spellcheck="false" aria-label="Ask">
+        <button id="scope" title="Search everything again (Esc)" hidden></button>
+        <input id="prompt" type="text" placeholder="Search or ask" autocomplete="off" spellcheck="false" aria-label="Ask">
         <span id="ghost" aria-hidden="true" hidden></span>
         <div id="hint" aria-hidden="true">— Ask Spotlight AI</div>
+        <span id="match-icon" aria-hidden="true" hidden></span>
         <button id="bar-gear" class="stop" title="Settings (Ctrl+,)" aria-label="Settings">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.500 4.500h6M11.500 4.500h2M2.500 11.500h2M7.500 11.500h6"/><circle cx="10" cy="4.500" r="1.500"/><circle cx="6" cy="11.500" r="1.500"/></svg>
         </button>
@@ -82,6 +88,7 @@
         <section id="instant" hidden></section>
         <section id="preview" hidden></section>
         <section id="banner" class="banner" hidden></section>
+        <section id="home" aria-label="Search in" hidden></section>
 
         <section id="settings" hidden>
           <div id="set-general">
@@ -107,14 +114,12 @@
           <label class="row"><input id="set-auto" type="checkbox"> Start with Windows</label>
           </div>
           <div id="set-more"></div>
-          <div class="actions">
-            <span id="set-msg" class="help"></span>
-            <button id="set-save" class="btn primary">Save</button>
-          </div>
         </section>
 
         <section id="mail" hidden>
           <div id="mail-list"></div>
+          <div class="add-box">
+          <h3>Add an account</h3>
           <div class="seg" role="tablist" aria-label="Kind of account">
             <button id="mail-kind-imap" class="seg-btn" role="tab" aria-selected="true">IMAP</button>
             <button id="mail-kind-ms" class="seg-btn" role="tab" aria-selected="false">Microsoft</button>
@@ -153,6 +158,16 @@
             </div>
             <p class="help">For Google Calendar, iCloud and others. In Google Calendar: the calendar's settings, "Secret address in iCal format". Whoever has this address can read the calendar, so it is stored encrypted on this PC. Such a calendar can only be read.</p>
           </div>
+          <div id="mail-msg" class="help mail-msg" hidden></div>
+          <div class="actions">
+            <button id="mail-close" class="btn">Close</button>
+            <button id="mail-add" class="btn primary">Add account</button>
+            <button id="mail-ms" class="btn primary" hidden>Sign in with Microsoft</button>
+            <button id="cal-add" class="btn primary" hidden>Add calendar</button>
+          </div>
+          </div>
+          <div class="add-box">
+          <h3>New mail</h3>
           <label>Show a card for
             <select id="mail-mode">
               <option value="people">Mail for you (no newsletters)</option>
@@ -161,18 +176,13 @@
             </select>
           </label>
           <p class="help">Inboxes and calendars are only read: nothing is marked as read, moved, deleted, answered or sent. A Microsoft account also brings its calendar: a card before an entry starts, chosen per account above.</p>
-          <div id="mail-msg" class="help mail-msg" hidden></div>
-          <div class="actions">
-            <button id="mail-close" class="btn">Close</button>
-            <button id="mail-add" class="btn primary">Add account</button>
-            <button id="mail-ms" class="btn primary" hidden>Sign in with Microsoft</button>
-            <button id="cal-add" class="btn primary" hidden>Add calendar</button>
           </div>
         </section>
 
         <section id="watch" hidden>
           <div id="watch-list"></div>
           <div class="mail-form">
+            <h3 id="watch-title">Add a watcher</h3>
             <div class="mail-fields">
               <label>Name
                 <input id="watch-name" type="text" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Power cuts">
@@ -205,13 +215,15 @@
                 </select>
               </label>
             </div>
+            <details class="more-help"><summary>How a page is read</summary>
             <p class="help">The page is read at these times. Only the parts that contain one of your words go to the model, with your question; when it finds something to tell you, a card appears at the top right, once for each new entry. With a number, a page counts only when that number is on the list after your words, alone or inside a range (odd or even ranges too): give the street the numbers follow as the words. Days ahead work when the page links to its own other days, or when the address holds {date:DD.MM.YYYY}.</p>
-          </div>
+            </details>
           <div id="watch-msg" class="help mail-msg" hidden></div>
           <div class="actions">
             <button id="watch-close" class="btn">Close</button>
             <button id="watch-cancel" class="btn" hidden>Cancel changes</button>
             <button id="watch-save" class="btn primary">Add watcher</button>
+          </div>
           </div>
         </section>
 

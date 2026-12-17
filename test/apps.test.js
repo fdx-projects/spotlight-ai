@@ -42,3 +42,30 @@ test('a list older than ten minutes is read again', () => {
   assert.strictEqual(tools.appsStale(now), true);
   assert.deepStrictEqual(tools.cachedApps(), []);
 });
+
+test('a category lists one kind only: every app by name, an uninstaller left out, or those that match', async () => {
+  tools.useApps(APPS);
+  const all = await instant.queryWithText('', null, 'app');
+  assert.deepStrictEqual(titles(all.rows), ['Calculator', 'File Explorer', 'Google Chrome', 'Visual Studio Code']);
+  assert.ok(all.rows.every((r) => r.kind === 'app' && r.iconKey.startsWith('app:')));
+  assert.deepStrictEqual(titles((await instant.queryWithText('c', null, 'app')).rows), ['Calculator', 'Google Chrome', 'Visual Studio Code']);
+  assert.strictEqual((await instant.queryWithText('calc', null, 'app')).rows[0].title, 'Calculator');
+  // an unknown scope is an ordinary search, and nothing typed finds nothing
+  assert.deepStrictEqual((await instant.queryWithText('', null, 'everything')).rows, []);
+});
+
+test('icons: an app by its Start menu item, a document by its type only, a program by its file', async () => {
+  tools.useApps(APPS);
+  const asked = [];
+  const pictures = { thumbnail: async (item) => { asked.push(item); return 'data:a'; }, fileIcon: async (file) => { asked.push(file); return 'data:f'; } };
+  await instant.queryWithText('calculator', null, 'app');
+  assert.strictEqual(await instant.icon('r0', pictures), 'data:a');
+  const found = async (file) => (await instant.queryWithText('words', async () => ({ hits: [{ path: file, snippet: '' }] }), 'text')).rows[0].iconKey;
+  assert.strictEqual(await found('C:\\Work\\plan.docx'), 'type:docx');
+  await instant.icon('r0', pictures);
+  assert.strictEqual(await found('C:\\Work\\photo.png'), 'file:C:\\Work\\photo.png');
+  assert.strictEqual(await found('\\\\server\\share\\photo.png'), 'type:png'); // nothing is read over the network for an icon
+  await instant.icon('r0', pictures);
+  assert.deepStrictEqual(asked, ['shell:AppsFolder\\calc', 'C:\\file.docx', 'C:\\file.png']);
+  assert.strictEqual(await instant.icon('r9', pictures), '');
+});

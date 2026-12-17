@@ -1,5 +1,5 @@
 'use strict';
-/* global enterPrefs, leavePrefs, showGroup, api, markdown, startBackdrop, stopBackdrop, voicePlaceholder, historyOpen, setHistory, chatsCleared, setChatMode, syncHint */
+/* global enterPrefs, leavePrefs, showGroup, api, markdown, startBackdrop, stopBackdrop, voicePlaceholder, historyOpen, setHistory, chatsCleared, setChatMode, syncHint, syncHome, scopePlaceholder */
 const $ = (id) => document.getElementById(id);
 const root = $('root');
 const prompt = $('prompt');
@@ -163,12 +163,12 @@ api.on('engine-done', (outcome) => {
 function syncBar() {
   const talking = feed.children.length > 0;
   const listening = typeof voicePlaceholder === 'function' ? voicePlaceholder() : '';
-  prompt.placeholder = listening ? listening : busy ? '' : attached.length ? (attached.length === 1 && attached[0].kind === 'picture' ? 'Ask about this picture, or just press Enter' : 'Ask about what you attached, or just press Enter') : talking ? 'Ask a follow-up' : `Ask anything${indexNote}${jobNote}`;
+  prompt.placeholder = listening ? listening : busy ? '' : !talking && typeof scopePlaceholder === 'function' && scopePlaceholder() ? scopePlaceholder() : attached.length ? (attached.length === 1 && attached[0].kind === 'picture' ? 'Ask about this picture, or just press Enter' : 'Ask about what you attached, or just press Enter') : talking ? 'Ask a follow-up' : `Search or ask${indexNote}${jobNote}`;
   $('clear').hidden = busy || !talking;
   $('talk').hidden = busy || !!listening;
   $('bar-gear').hidden = busy || !!listening;
   $('plus').disabled = busy;
-  if (typeof syncHint === 'function') syncHint();
+  if (typeof syncHint === 'function') { syncHint(); syncHome(); }
 }
 
 /** Empty the conversation on screen (the main process has its own copy to reset). */
@@ -588,6 +588,7 @@ async function saveSettings() {
   } else {
     $('set-msg').textContent = 'Saved, but the model server did not answer. Check the token and address.';
   }
+  $('set-msg').title = $('set-msg').textContent; // only two lines fit beside Save
 }
 
 function applyState(next) {
@@ -685,6 +686,7 @@ document.addEventListener('keydown', (e) => {
     else return;
     e.preventDefault();
     prompt.value = pastIndex === -1 ? '' : past[pastIndex];
+    syncHome();
   }
 });
 

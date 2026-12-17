@@ -1,5 +1,6 @@
 'use strict';
-/* global api, $, el, prompt, busy, state, confirmReq, startTurn, setStatus, renderAnswer, syncBar, newChat, toggleSettings, toggleMail, toggleWatch, closeSheets, turn */
+/* global api, $, el, prompt, busy, state, confirmReq, startTurn, setStatus, renderAnswer, syncBar, newChat, toggleSettings, toggleMail, toggleWatch, closeSheets, turn, syncHome, drawScope */
+/* exported commandBadge */
 /**
  * Slash commands. Typing "/" in the bar lists them; they act on the app, the built-in engine
  * or LM Studio directly and are never sent to the model.
@@ -103,6 +104,20 @@ function close() {
   rows = [];
   palette.hidden = true;
   palette.replaceChildren();
+  drawScope();
+}
+
+/**
+ * In the bar a command stands as a badge in front of the field, like a category: "/" as Actions, "/clipboard " as Clipboard.
+ * prompt.value keeps the command (everything here reads it), but the field itself holds only what comes after it (instant.js tuck).
+ * @returns {{prefix: string, name: string}|null}
+ */
+function commandBadge() {
+  const typed = prompt.value;
+  if (!typed.startsWith('/') || document.body.classList.contains('chat')) return null;
+  const word = (typed.match(/^\/(\w+)\s/) || [])[1];
+  if (!word || !COMMANDS.some((c) => c.name === word.toLowerCase())) return { prefix: '/', name: 'actions' };
+  return { prefix: typed.slice(0, word.length + 2), name: word.toLowerCase() };
 }
 
 /** Leave command mode: empty the bar and hide the list. */
@@ -119,6 +134,7 @@ function finish() {
   farChosen = null;
   if (listInfo && listInfo.command === 'connect') listInfo = null; // looked up anew the next time
   close();
+  syncHome();
 }
 
 /** Show a command's outcome in the conversation area, without involving the model. */
@@ -143,6 +159,7 @@ function draw() {
     })
   );
   palette.hidden = rows.length === 0;
+  drawScope();
   palette.querySelector("[aria-selected='true']")?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -638,6 +655,8 @@ document.addEventListener('keydown', (e) => {
   if (confirmReq || document.activeElement !== prompt || !prompt.value.startsWith('/')) return;
   const usable = rows.filter((r) => !r.disabled).length > 0;
   const stop = () => { e.preventDefault(); e.stopPropagation(); };
+  const badge = commandBadge();
+  if (badge && e.key === 'Backspace' && prompt.value === badge.prefix) { stop(); finish(); return; } // nothing typed after the badge: it goes
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     stop();
     if (!usable) return;
