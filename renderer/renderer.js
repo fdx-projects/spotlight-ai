@@ -1,5 +1,5 @@
 'use strict';
-/* global enterPrefs, leavePrefs, showGroup, api, markdown, startBackdrop, stopBackdrop, voicePlaceholder, historyOpen, setHistory, chatsCleared, setChatMode, syncHint, syncHome, scopePlaceholder */
+/* global enterPrefs, leavePrefs, showGroup, api, markdown, startBackdrop, stopBackdrop, voicePlaceholder, swapping, historyOpen, setHistory, chatsCleared, setChatMode, syncHint, syncHome, scopePlaceholder */
 const $ = (id) => document.getElementById(id);
 const root = $('root');
 const prompt = $('prompt');
@@ -660,6 +660,7 @@ document.addEventListener('keydown', (e) => {
     else if (e.key === 'Enter' && document.activeElement !== $('deny')) { e.preventDefault(); answerConfirm(true); }
     return;
   }
+  if (swapping() && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); return; } // between two windows there is nothing to close or send
   if (e.key === 'Escape') {
     e.preventDefault();
     if (busy) api.stop();

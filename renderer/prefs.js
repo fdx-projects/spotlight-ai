@@ -1,15 +1,18 @@
 'use strict';
-/* global api, $, el, state, prompt, toggleSettings, toggleMail, toggleWatch, movedTo, applyLayout, chatMode, makeRoom, snapOnce, toBar */
+/* global api, $, el, state, prompt, toggleSettings, toggleMail, toggleWatch, movedTo, applyLayout, chatMode, makeRoom, snapOnce, toBar, swapWindow, frame */
 /* exported enterPrefs, leavePrefs, showGroup */
 // The settings window: /settings, /mail and /watchers are pages of one window with their list on the left, the way past
 // chats are a list beside the conversation. The pages are the same panels as before (#settings, #mail, #watch); this file
-// only gives them the window and the list. The window is the chat window's glass at the width it has with past chats.
+// only gives them the window and the list. To the user it is a window of its own: the bar or the chat window turns away and
+// fades before it comes in, and the other way round when it closes (swapWindow in windows.js).
 
 const PREFS_LAYOUT = { history: true, chat: true };
 const OTHER_PAGES = [['mail', 'Accounts and calendars'], ['watch', 'Watchers']];
 let prefsPage = ''; // 'settings', 'mail' or 'watch'
 let settingsGroup = 'General';
 let prefsToken = 0;
+let prefsComing = false; // what was there before is on its way out
+let prefsGoing = false; // the settings window is on its way out
 
 const groupNames = () => ['General', ...(state.form || []).map((g) => g.group)];
 
@@ -23,7 +26,7 @@ function drawNav() {
     return b;
   };
   $('nav-list').replaceChildren(
-    ...groupNames().map((name) => item(name, name, () => { if ($('settings').hidden) toggleSettings(true); showGroup(name); })),
+    ...groupNames().map((name) => item(name, name, () => { if ($('settings').hidden) toggleSettings(true); $('set-msg').textContent = ''; showGroup(name); })),
     el('div', 'nav-gap'),
     ...OTHER_PAGES.map(([key, label]) => item(key, label, () => { if (prefsPage !== key) (key === 'mail' ? toggleMail : toggleWatch)(true); })),
   );
@@ -40,38 +43,62 @@ function showGroup(name) {
   drawNav();
 }
 
+const noPanel = () => $('settings').hidden && $('mail').hidden && $('watch').hidden;
+
 /** A settings panel was opened: give it the window. */
 async function enterPrefs(page) {
   prefsPage = page;
   drawNav();
   const body = document.body;
-  if (body.classList.contains('prefs')) return;
-  const token = ++prefsToken;
-  if (body.classList.contains('chat')) {
-    body.classList.add('prefs'); // from a conversation: the list slides open beside it, as the past chats do
-  } else {
-    await makeRoom(); // from the bar: the window is tall enough first, then the settings window is there in one step
-    if (token !== prefsToken || $('settings').hidden && $('mail').hidden && $('watch').hidden) return;
+  if (prefsComing) return;
+  if (body.classList.contains('prefs')) {
+    if (prefsGoing) prefsToken++; // opened again while it was leaving: it comes back instead
+    return;
+  }
+  prefsComing = true;
+  const room = body.classList.contains('chat') ? null : makeRoom(); // from the bar: the window has to be taller
+  await swapWindow(1, async () => {
+    await room;
+    prefsComing = false;
+    if (noPanel()) return []; // closed again meanwhile: what was there comes back
     snapOnce();
     body.classList.add('prefs', 'chat');
     // the panel could not take the keyboard while it was not drawn
     const field = [...document.querySelectorAll(':is(#settings, #mail, #watch):not([hidden]) :is(input:not([type="checkbox"]), select)')].find((f) => f.offsetParent);
     if (field) field.focus();
-  }
-  movedTo(await api.chats('layout', PREFS_LAYOUT));
+    movedTo(await api.chats('layout', PREFS_LAYOUT));
+    return $('nav-list').children;
+  });
 }
 
 /** The last settings panel closed: back to the bar, or to the conversation that was there. */
-function leavePrefs() {
-  prefsToken++;
+async function leavePrefs() {
   const body = document.body;
   if (!body.classList.contains('prefs')) return;
-  prefsPage = '';
-  if (!chatMode) toBar(); // straight back to the bar
-  body.classList.remove('prefs');
-  if (!chatMode) body.classList.remove('chat', 'morphed');
-  applyLayout();
-  prompt.focus();
+  const panel = $(prefsPage);
+  panel.hidden = false; // it stays to be seen while the window leaves
+  if (prefsGoing) return;
+  prefsGoing = true;
+  const token = ++prefsToken;
+  await swapWindow(-1, async () => {
+    prefsGoing = false;
+    if (token !== prefsToken) return [];
+    panel.hidden = true;
+    prefsPage = '';
+    if (chatMode) snapOnce();
+    else {
+      $('root').style.opacity = '0'; // the bar's own opening animation would show through before the window has moved
+      toBar(); // straight back to the bar
+    }
+    body.classList.remove('prefs');
+    if (!chatMode) body.classList.remove('chat', 'morphed');
+    const placed = applyLayout();
+    if (!chatMode) {
+      try { await placed; await frame(); } finally { $('root').style.opacity = ''; }
+    } // a moved window: the bar goes to its usual place before it is seen
+    prompt.focus();
+    return historyOpen ? $('side-list').children : [];
+  });
 }
 
 // Shown again after a while, main.js gives the window the bar's width: ask for this window's width again.

@@ -1,5 +1,5 @@
 'use strict';
-/* global api, el, $, prompt, feed, busy, confirmReq, clearFeed, startTurn, renderAnswer, syncBar, scrollDown, note, setMode */
+/* global settleHome, away:writable, api, el, $, prompt, feed, busy, confirmReq, clearFeed, startTurn, renderAnswer, syncBar, scrollDown, note, setMode */
 /* exported setHistory, historyOpen, chatsCleared, setChatMode */
 // Past chats: the button left of the text field widens the bar and lists the kept chats beside it. A click takes one up
 // again (main.js puts its requests and answers back into the conversation), and what is typed next continues it.
@@ -120,6 +120,7 @@ async function applyLayout() {
   if (chatMode || historyOpen) await makeRoom();
   const at = await api.chats('layout', { history: historyOpen, chat: chatMode });
   movedTo(at);
+  if (!chatMode && !historyOpen) away = false; // main.js put the bar back in its usual place
   // The page must take the window's new width. If it did not within a few frames, main.js logs it and sets the size again.
   for (let frame = 0; at && frame < 6 && Math.abs(window.innerWidth - at.width) > 8; frame++) await new Promise((r) => requestAnimationFrame(r));
   if (at && Math.abs(window.innerWidth - at.width) > 8) movedTo(await api.chats('layout-check', { seen: window.innerWidth }));
@@ -156,9 +157,12 @@ async function setHistory(open) {
     document.body.classList.remove('history');
     if (!feed.children.length) {
       chatMode = false; // nothing asked: back to the bar
-      toBar();
-      document.body.classList.remove('chat', 'morphed');
-      await applyLayout();
+      await settleHome(async () => {
+        if (chatMode || historyOpen) return; // opened again meanwhile
+        toBar();
+        document.body.classList.remove('chat', 'morphed');
+        await applyLayout();
+      });
     } else {
       await new Promise((r) => setTimeout(r, LIST_MS));
       if (!historyOpen) await applyLayout();
@@ -177,9 +181,12 @@ async function setChatMode(on) {
     snapOnce();
     document.body.classList.add('chat');
   } else {
-    toBar();
-    document.body.classList.remove('chat', 'morphed', 'opening', 'opened');
-    await applyLayout();
+    await settleHome(async () => {
+      if (chatMode) return; // something was asked meanwhile
+      toBar();
+      document.body.classList.remove('chat', 'morphed', 'opening', 'opened');
+      await applyLayout();
+    });
   }
 }
 

@@ -21,7 +21,7 @@ window.addEventListener('paste', (e) => {
   if (paths.length) ipcRenderer.invoke('attach-files', paths);
 }, true);
 
-const EVENTS = ['shown', 'clear', 'attach', 'links', 'pictures', 'hiding', 'hidden', 'open-settings', 'state', 'engine-job', 'engine-done', 'busy', 'status', 'step', 'answer', 'tokens', 'error', 'confirm', 'confirm-closed', 'voice-start', 'voice-progress', 'text-index', 'chats-changed'];
+const EVENTS = ['shown', 'clear', 'attach', 'links', 'pictures', 'hiding', 'hidden', 'open-settings', 'state', 'engine-job', 'engine-done', 'busy', 'status', 'step', 'answer', 'tokens', 'error', 'confirm', 'confirm-closed', 'voice-start', 'voice-progress', 'text-index', 'chats-changed', 'moved', 'backdrop'];
 
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('get-state'),
@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('api', {
   newChat: () => ipcRenderer.send('new-chat'),
   openPicture: (id, index) => ipcRenderer.send('picture-open', { id, index }),
   hide: () => ipcRenderer.send('hide'),
+  drag: (on) => ipcRenderer.send('drag', on === true),
   passThrough: (on) => ipcRenderer.send('pass-through', on === true),
   backdropFrozen: () => ipcRenderer.send('backdrop-frozen'),
   resize: (height) => ipcRenderer.send('resize', height),

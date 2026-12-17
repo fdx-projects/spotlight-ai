@@ -249,6 +249,10 @@ sliders button at the top right of the answer window). Its pages are listed on t
 Shortcuts, Languages, Voice, Model, Search and files, Past chats, Mail, calendar and tasks, then Accounts
 and calendars, and Watchers. Click a page to see it. Save keeps what you changed on all the settings pages at once; × or Esc closes the window and brings back the bar, or the chat you were in.
 
+The answer window, the past chats and the settings window stay open when you click into another program; only the
+empty bar closes on a click elsewhere. Drag a window by its top line to move it. Close it with ×, Esc or the shortcut; the bar always comes
+back in its usual place.
+
 ### Past chats
 
 The clock button at the left of the bar, or the round button at the top right of the answer window (or Ctrl+H), widens the window and lists your earlier chats beside

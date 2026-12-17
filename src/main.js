@@ -161,12 +161,13 @@ const clickAway = new ClickAway(() => {
     if (!win || !win.isVisible() || win.isFocused()) return clickAway.stop(); // the click was on the bar itself
     if (agent && (agent.busy || pendingConfirms.size)) return;
     if (pickingFolder || screenshotMode) return;
+    if (windowed()) return clickAway.stop();
     clickAway.stop();
     hideWindow();
   }, 120);
 });
 function watchClicksAway() {
-  if (!win || !win.isVisible() || win.isFocused() || hideTimer) return;
+  if (!win || !win.isVisible() || win.isFocused() || hideTimer || windowed()) return;
   if (process.env.SPOTLIGHT_AI_KEEP_OPEN && !process.env.SPOTLIGHT_AI_CLICK_AWAY) return;
   clickAway.start();
 }
@@ -189,6 +190,12 @@ let chatHistory = null; // the bar's past chats (chathistory.js); null when the 
 let currentChat = null; // the id of the past chat the conversation in the bar belongs to, once its first turn is kept
 let turnFiles = []; // names of the documents attached to the request being answered, for the past chat
 let barLayout = { history: false, chat: false }; // what the page shows: the past chats beside it, and the chat window instead of the bar
+// The chat window, the past chats and the settings window are windows, not the bar: a click elsewhere leaves them open,
+// and they can be moved. Only the bar itself closes on a click away.
+const windowed = () => barLayout.chat || barLayout.history;
+let placed = false; // the user moved the window: it is not centred again until it opens anew
+let drag = null; // the window is following the pointer
+let pageHeight = 0; // the height the page last asked for
 let tasks = null; // the task list (tasks.js)
 let watchState = null; // what each watcher last found and which entries it has asked about (watchers.js)
 let graphWatch = null; // the same for Microsoft accounts (msgraph.js)
@@ -1040,11 +1047,13 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.on('focus', () => clickAway.stop());
   win.on('blur', () => {
+    endDrag();
     // Behave like Spotlight: click away to dismiss. But never vanish mid-task or mid-question.
     if (Date.now() - shownAt < 250) return;
     if (pickingFolder) return; // the folder window of /folders is open
     if (process.env.SPOTLIGHT_AI_KEEP_OPEN) return; // developer aid: keep the bar up while staging screenshots
     if (screenshotMode) return; // the clipping tool takes the keyboard; Esc or the shortcut closes the bar
+    if (windowed()) return;
     if (agent && (agent.busy || pendingConfirms.size)) return;
     hideWindow();
   });
@@ -1056,12 +1065,15 @@ function createWindow() {
   });
 }
 
+const barTop = (area) => Math.round(area.y + area.height * 0.18); // where the bar stands on a screen
+
 function showWindow() {
   if (!win) return;
+  if (win.isVisible() && !hideTimer && windowed()) { win.focus(); return; } // an open window behind other work: it only gets the keyboard, where it is
   if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const area = display.workArea;
-  const [, height] = win.getSize();
+  let display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  let area = display.workArea;
+  const height = pageHeight || win.getSize()[1];
   // Like Spotlight, the bar opens empty. Only a quick reopen (or unfinished work) keeps the last conversation.
   const idle = agent && !agent.busy && pendingConfirms.size === 0;
   const fresh = idle && hiddenAt && Date.now() - hiddenAt > config.keepConversationSeconds * 1000;
@@ -1069,10 +1081,16 @@ function showWindow() {
   const width = Math.min(layoutWidth(), area.width);
   const bounds = {
     x: Math.round(area.x + (area.width - width) / 2),
-    y: Math.round(area.y + area.height * 0.18),
+    y: barTop(area),
     width,
     height,
   };
+  // a window the user moved opens again where it was, as long as its top line is still on a screen
+  const was = win.getBounds();
+  const top = { x: was.x + Math.round(was.width / 2), y: was.y + 100 };
+  const there = screen.getDisplayNearestPoint(top);
+  placed = placed && !fresh && windowed() && top.x > there.bounds.x && top.x < there.bounds.x + there.bounds.width && top.y > there.bounds.y && top.y < there.bounds.y + there.bounds.height;
+  if (placed) { display = there; area = there.workArea; bounds.x = was.x; bounds.y = was.y; }
   win.setBounds(bounds);
   if (fresh) {
     agent.reset();
@@ -1094,6 +1112,7 @@ function showWindow() {
 /** Play the closing animation in the page, then really hide the window. */
 function hideWindow() {
   clickAway.stop();
+  endDrag();
   if (!win || !win.isVisible() || hideTimer) return;
   send('hiding', {});
   hideTimer = setTimeout(() => {
@@ -3204,6 +3223,45 @@ function backdropInfo(bounds, display) {
   return { sourceId, display: display.bounds, win: bounds ? { x: bounds.x, y: bounds.y } : null, freeze: screenshotMode };
 }
 
+// ------------------------------------------------------------------ moving a window
+
+/** Where the pointer is. A test copy reads it from a file ({"x":…,"y":…}), so a test never moves the real one. */
+function pointer() {
+  return process.env.SPOTLIGHT_AI_POINTER ? JSON.parse(fs.readFileSync(process.env.SPOTLIGHT_AI_POINTER, 'utf8')) : screen.getCursorScreenPoint();
+}
+
+/** The user took hold of a window's top line (renderer/windows.js): it follows the pointer until the button is let go. */
+function startDrag() {
+  endDrag();
+  if (!win || !win.isVisible() || hideTimer || !windowed()) return;
+  const from = pointer();
+  // The size is the one that was asked for, not the one read back: on a scaled screen that comes back rounded up, and
+  // the window grew by 2 px with every move.
+  const start = win.getBounds();
+  const size = { width: Math.min(layoutWidth(), screen.getDisplayMatching(start).workArea.width), height: pageHeight || start.height };
+  let last = from;
+  let on = screen.getDisplayNearestPoint(from).id;
+  drag = setInterval(() => {
+    const at = pointer();
+    if (at.x === last.x && at.y === last.y) return;
+    last = at;
+    placed = true;
+    const to = { x: start.x + at.x - from.x, y: start.y + at.y - from.y };
+    win.setBounds({ ...to, ...size });
+    send('moved', to);
+    const display = screen.getDisplayNearestPoint(at);
+    if (display.id !== on) {
+      on = display.id;
+      if (!screenshotMode) send('backdrop', backdropInfo(to, display)); // the blur watches the screen the window is on
+    }
+  }, 8);
+}
+
+function endDrag() {
+  clearInterval(drag);
+  drag = null;
+}
+
 function toggleWindow() {
   try {
     if (win && win.isVisible() && win.isFocused() && !hideTimer) hideWindow();
@@ -3788,15 +3846,20 @@ function layoutWidth() {
   return CHAT_WIDE_WIDTH;
 }
 
-/** The bar alone or the chat window, with or without the past chats; centred on its screen either way. */
+/**
+ * The bar alone or the chat window, with or without the past chats, centred on its screen. Only a window the user moved
+ * stays where it was put; the bar it turns back into goes to the bar's usual place.
+ */
 function setBarLayout(layout) {
   barLayout = layout;
   if (!win) return null;
   const b = win.getBounds();
   const area = screen.getDisplayMatching(b).workArea;
   const width = Math.min(layoutWidth(), area.width);
-  const x = Math.round(area.x + (area.width - width) / 2);
-  if (b.width !== width || b.x !== x) win.setBounds({ ...b, x, width });
+  const x = placed && windowed() ? b.x : Math.round(area.x + (area.width - width) / 2);
+  const y = placed && !windowed() ? barTop(area) : b.y;
+  if (!windowed()) { endDrag(); placed = false; }
+  if (b.width !== width || b.x !== x || b.y !== y) win.setBounds({ x, y, width, height: pageHeight || b.height });
   win.webContents.invalidate(); // a transparent window that changed size can keep showing parts of its old picture
   const got = win.getBounds();
   return { x: got.x, y: got.y, width: got.width };
@@ -3906,6 +3969,7 @@ function wireIpc() {
   // The window is wider than what it shows. Over its empty parts the page asks for the mouse to go through to
   // whatever is behind (a click there then lands in that program, and the bar closes as on any click away);
   // 'forward' keeps the pointer's moves coming, so the page can take the mouse back over the bar.
+  ipcMain.on('drag', (_e, on) => { if (on === true) startDrag(); else endDrag(); });
   ipcMain.on('pass-through', (_e, on) => {
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(on === true, { forward: true });
   });
@@ -3918,6 +3982,7 @@ function wireIpc() {
     const display = screen.getDisplayMatching(win.getBounds());
     const max = Math.round(display.workArea.height * 0.72);
     const h = Math.max(96, Math.min(Math.ceil(height), max));
+    pageHeight = h;
     const b = win.getBounds();
     if (b.height !== h) win.setBounds({ ...b, height: h });
   });
