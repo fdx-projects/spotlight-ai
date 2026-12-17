@@ -163,7 +163,7 @@ api.on('engine-done', (outcome) => {
 function syncBar() {
   const talking = feed.children.length > 0;
   const listening = typeof voicePlaceholder === 'function' ? voicePlaceholder() : '';
-  prompt.placeholder = listening ? listening : busy ? '' : !talking && typeof scopePlaceholder === 'function' && scopePlaceholder() ? scopePlaceholder() : attached.length ? (attached.length === 1 && attached[0].kind === 'picture' ? 'Ask about this picture, or press Enter' : 'Ask about these, or press Enter') : talking ? 'Ask a follow-up' : `Search or ask${indexNote}${jobNote}`;
+  prompt.placeholder = listening ? listening : busy ? '' : !talking && typeof scopePlaceholder === 'function' && scopePlaceholder() ? scopePlaceholder() : attached.length ? (attached.length === 1 ? 'Ask about it, or press Enter' : 'Ask about these, or press Enter') : talking ? 'Ask a follow-up' : `Search or ask${indexNote}${jobNote}`;
   $('clear').hidden = busy || !talking;
   $('talk').hidden = busy || !!listening;
   $('chats-btn').hidden = busy || !!listening;
@@ -213,31 +213,40 @@ function startTurn(question, items) {
   pinTurn(node);
 }
 
-/** Draw the pictures and documents waiting to go out with the next request. A click on one removes it. */
+/**
+ * Draw what waits to go out with the next request: the one added last as a cover, with +N for the others. A click removes
+ * the one that is shown, and the one before it comes up.
+ */
 function setAttachments(items) {
   attached = Array.isArray(items) ? items : [];
   const row = $('attachments');
-  row.replaceChildren(...attached.map((item) => {
+  row.replaceChildren();
+  const item = attached[attached.length - 1];
+  if (item) {
+    const more = attached.length - 1;
     const tile = el('button', 'tile');
     tile.type = 'button';
-    tile.title = `Remove ${item.name}`;
-    tile.setAttribute('aria-label', `Remove ${item.name}`);
+    tile.title = more ? `Remove ${item.name}\nAlso attached: ${attached.slice(0, -1).map((a) => a.name).join(', ')}` : `Remove ${item.name}`;
+    tile.setAttribute('aria-label', tile.title);
+    const cover = el('span', 'cover');
     if (item.kind === 'picture') {
       const img = el('img');
       img.src = item.thumb;
       img.alt = '';
-      tile.append(img);
+      cover.append(img);
     } else {
-      tile.append((item.type || 'file').slice(0, 4));
+      cover.append((item.type || 'file').slice(0, 4));
     }
+    tile.append(cover);
+    if (more) tile.append(el('span', 'more', `+${more}`));
     tile.addEventListener('click', () => {
       api.detach(item.id);
       prompt.focus();
     });
-    return tile;
-  }));
-  row.hidden = !attached.length;
-  row.parentElement.classList.toggle('has-files', attached.length > 0);
+    row.append(tile);
+  }
+  row.hidden = !item;
+  row.parentElement.classList.toggle('has-files', !!item);
   syncBar();
 }
 

@@ -9,6 +9,10 @@
   <img src="docs/images/bar.png" width="520" alt="The Spotlight AI bar with its four categories: Applications, Files, Actions and Clipboard">
 </p>
 
+**Now in liquid glass.** The app has been redesigned once more, with a glass effect that closely mimics the one Apple
+uses: the bar, windows and cards bend and blur whatever lies behind them, live, catch the light along their edges, and
+stay dark enough for the text to read over a white page. It is drawn by the app itself on your own PC.
+
 Press a shortcut and type, or press another and say it. Apps, files and sums show up instantly.
 For everything else the model takes over: it runs commands, finds and reads files, opens apps,
 reads the document you have open and looks at your screen. Select text anywhere and a small
@@ -696,7 +700,8 @@ mean, such as a product in a photo, a chart or an error message. Esc or a right-
 <p align="center"><img src="docs/images/snip-select.png" width="720" alt="Dragging a rectangle around a product on a shop page"></p>
 
 The bar opens with that picture attached. Type a question, or press Enter to ask what it is.
-Clicking the thumbnail removes it. This needs a model with vision.
+The thumbnail stands beside the field; with several attachments it shows the last one and +N for the others.
+Clicking it removes the one shown. This needs a model with vision.
 
 <p align="center"><img src="docs/images/snip-attached.png" width="520" alt="The bar with the selected area attached"></p>
 
