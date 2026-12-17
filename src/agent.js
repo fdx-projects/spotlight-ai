@@ -4,7 +4,7 @@
  * model asks for (through the safety layer), feed the results back, repeat
  * until the model answers in plain text.
  */
-const { classify } = require('./safety');
+const { classify, outsideText } = require('./safety');
 const { withoutNote } = require('./series');
 
 const MAX_TOOL_OUTPUT = 6000;
@@ -15,6 +15,13 @@ const WHOLE_TOOLS = new Set(['read_mails', 'calculate']); // already short, and 
 const answerRoom = (context) => Math.max(ANSWER_TOKENS, Math.round(context / 8));
 // The app's own reminders, sent in the user's place: never taken for the user's words
 const { numbersIn, unsourced } = require('./calc');
+/**
+ * Sent along with what the user writes once the conversation holds something that was looked up. In a long friendly chat the
+ * model takes over its own cheering and calls guesses confirmed; the same rule in the instructions alone changed nothing
+ * (scripts/try-agreeing.js). A request keeps its reminder in later turns, so the engine's prompt cache still matches.
+ */
+const JUDGE = '(Reminder from the app, not my words. No praise and no cheering. If I draw a conclusion here, first look through the results above for a date, name or figure that speaks against it or explains it otherwise, and say what is shown and what is only likely. Your earlier answers are not evidence. If I am right or tell you something I know, just say so. If I only ask for something to be done, do it; if I only thank you, answer in one short sentence. Answer in the language I write in.)';
+const withReminder = ({ judge, ...m }) => (!judge ? m : { ...m, content: Array.isArray(m.content) ? [...m.content, { type: 'text', text: JUDGE }] : `${m.content}\n\n${JUDGE}` });
 const isNudge = (m) => typeof m.content === 'string' && m.content.startsWith(NUDGE);
 const FOUND_CHARS = 12000; // what is kept of everything a request had found, when it has to start over or failed
 const CUT = '[The rest of this result was removed to save space. Run the tool again if it is needed.]';
@@ -323,7 +330,7 @@ class Agent {
         signal,
         body: JSON.stringify({
           model,
-          messages: [{ role: 'system', content: this.systemPrompt() }, ...alternate(this.history.map(({ fromUser, fromFiles, fromPast, short, found, ...message }) => message))],
+          messages: [{ role: 'system', content: this.systemPrompt() }, ...alternate(this.history.map(({ fromUser, fromFiles, fromPast, short, found, ...message }) => withReminder(message)))],
           tools: [...this.local.specs, ...this.mcp.tools],
           temperature: Number.isFinite(temperature) ? temperature : 0.2, // per model in the built-in engine (/tune)
           presence_penalty: 0, // a penalty discourages repeating file names and numbers from tool output
@@ -512,6 +519,7 @@ class Agent {
       // ask-first rule for searches still treats it as file content and not as the user's own words.
       // (Handing it over as a made-up read_document call left a small model answering with nothing.)
       this.learn(userText);
+      const judge = outsideText(this.history) ? { judge: true } : {}; // something was looked up before: see JUDGE
       const images = (attachment && attachment.images) || [];
       let documents = [];
       if (attachment && attachment.documents) {
@@ -542,10 +550,11 @@ class Agent {
         this.history.push({
           role: 'user',
           fromUser: true,
+          ...judge,
           content: [{ type: 'text', text: said }, ...images.map((image) => ({ type: 'image_url', image_url: { url: image.url } }))],
         });
       } else {
-        this.history.push({ role: 'user', content: said });
+        this.history.push({ role: 'user', content: said, ...judge });
       }
       await this.makeRoom(signal);
       // If the model stays silent even when asked again, the attached text is shown rather than "Done."

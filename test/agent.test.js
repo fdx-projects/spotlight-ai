@@ -394,3 +394,19 @@ test('it is sent back twice at most, and never when there is no calculator', asy
   await none.agent.run('what did I pay?');
   assert.deepStrictEqual(none.answers, ['So 1.10 EUR.']);
 });
+
+test('once something was looked up, a request carries the reminder to judge, and keeps it in later turns', async () => {
+  await withServer(100000, 100, () => 'Noted.', async (url, seen) => {
+    const agent = agentAt(url, 100000);
+    await agent.run('hello');
+    const asked = (i) => seen[i].messages.filter((m) => m.role === 'user').map((m) => /Reminder from the app/.test(m.content));
+    assert.deepStrictEqual(asked(0), [false]);
+    agent.history.push({ role: 'assistant', content: '', tool_calls: [{ id: 'w', type: 'function', function: { name: 'web_search', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'w', content: 'a page' }, { role: 'assistant', content: 'Found a page.' });
+    await agent.run('so that proves it');
+    await agent.run('thanks');
+    assert.deepStrictEqual(asked(1), [false, true]);
+    assert.deepStrictEqual(asked(2), [false, true, true]); // unchanged, so the engine need not read the conversation again
+    assert.ok(seen[2].messages.every((m) => !('judge' in m)));
+    assert.ok(agent.history.every((m) => !/Reminder from the app/.test(m.content))); // not the user's words: past chats and the safety rules never see it
+  });
+});
