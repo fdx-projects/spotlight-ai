@@ -163,7 +163,7 @@ api.on('engine-done', (outcome) => {
 function syncBar() {
   const talking = feed.children.length > 0;
   const listening = typeof voicePlaceholder === 'function' ? voicePlaceholder() : '';
-  prompt.placeholder = listening ? listening : busy ? '' : !talking && typeof scopePlaceholder === 'function' && scopePlaceholder() ? scopePlaceholder() : attached.length ? (attached.length === 1 && attached[0].kind === 'picture' ? 'Ask about this picture, or just press Enter' : 'Ask about what you attached, or just press Enter') : talking ? 'Ask a follow-up' : `Search or ask${indexNote}${jobNote}`;
+  prompt.placeholder = listening ? listening : busy ? '' : !talking && typeof scopePlaceholder === 'function' && scopePlaceholder() ? scopePlaceholder() : attached.length ? (attached.length === 1 && attached[0].kind === 'picture' ? 'Ask about this picture, or press Enter' : 'Ask about these, or press Enter') : talking ? 'Ask a follow-up' : `Search or ask${indexNote}${jobNote}`;
   $('clear').hidden = busy || !talking;
   $('talk').hidden = busy || !!listening;
   $('chats-btn').hidden = busy || !!listening;

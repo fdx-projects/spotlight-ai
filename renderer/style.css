@@ -706,6 +706,8 @@ body.chat #caret { --glow: 6px; --off: 1px; }
 #scope svg { width: 15px; height: 15px; }
 body:not(.chat):not(.working) .pill.hinted { height: 86px; padding-bottom: 20px; }
 body:not(.chat):not(.working) .pill.hinted #hint { opacity: 1; transition: opacity 0.2s 0.1s ease; }
+/* with attachments the bar is as high as what it holds, so the line needs room of its own under the field */
+body:not(.chat):not(.working) .pill.has-files.hinted { height: auto; padding-bottom: 28px; }
 body.chat :is(#hint, #ghost, #match-icon) { display: none; }
 /* matches kept back while a sentence is being typed: one small pill under the bar that shows them */
 #results-chip {
