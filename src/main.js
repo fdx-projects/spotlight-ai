@@ -68,7 +68,8 @@ const FORMER_NAME = 'LM Spotlight'; // what the app was called before; its data 
 app.setName(APP_NAME);
 // A test or development copy (its own --user-data-dir) keeps to its own folder.
 const dataMigration = app.commandLine.hasSwitch('user-data-dir') ? 'none' : migrateUserData(app.getPath('appData'), FORMER_NAME, APP_NAME);
-if (!app.requestSingleInstanceLock()) app.quit();
+// Exit, not quit: quit comes later, and the second copy ran the start-up code on the way out (it stops a "left over" engine).
+if (!app.requestSingleInstanceLock()) app.exit(0);
 
 const WIDTH = 568; // 416px bar + 76px on each side for its shadow
 const WIDE_WIDTH = 988; // with the past chats beside it: 260px list + 10px gap + 566px bar + the same 76px on each side
@@ -3250,10 +3251,13 @@ function syncGlass() {
   glassLook = here.id;
   if (glassKept ? here.id === glassScreen || !stays : Date.now() < glassRetry) return;
   const info = backdropInfo(null, here);
-  if (!info) return;
+  if (!info) { // the screen list was read too early or is out of date
+    if (!screenshotMode) glassFailed(`no screen to watch for display ${here.id} (listed: ${[...screenSources.keys()].join(', ') || 'none'})`);
+    return;
+  }
   glassKept = true;
   glassScreen = here.id;
-  preparing = setTimeout(() => glassReady(false), 4000);
+  preparing = setTimeout(() => glassFailed('the video of the screen did not arrive in 4 s'), 4000);
   win.setIgnoreMouseEvents(true);
   win.showInactive();
   send('glass', { keep: true, info });
@@ -3262,11 +3266,31 @@ function syncGlass() {
 /** The page has its video (or could not get one, or lost it): the window goes away again, unless the user opened it meanwhile. */
 function glassReady(kept) {
   if (preparing) { endPreparing(); win.hide(); }
-  if (kept) { glassWait = 5000; return; }
+  if (kept) { glassWait = 5000; glassSaid = ''; return; }
   glassKept = false;
   glassRetry = Date.now() + glassWait;
   glassWait = Math.min(glassWait * 2, 600000);
 }
+
+let glassSaid = ''; // the last trouble written to the log, so that each retry does not repeat it
+
+function glassLog(why) {
+  if (why === glassSaid) return;
+  glassSaid = why;
+  logLine(`[${new Date().toISOString()}] glass: ${why}`);
+}
+
+/** No glass this time: say why, and read the screens again before the next try (not while the bar is open, as that stalls). */
+function glassFailed(why) {
+  glassLog(why);
+  glassReady(false);
+  if (!win.isVisible()) refreshScreenSources();
+}
+
+// The pages say what went wrong with their glass on the console (backdrop.js, liquid.js).
+app.on('web-contents-created', (_e, contents) => contents.on('console-message', ({ message }) => {
+  if (/^(glass|backdrop) unavailable/.test(message)) glassLog(message);
+}));
 
 function endPreparing() {
   if (!preparing) return;
@@ -4211,7 +4235,7 @@ function wireIpc() {
   };
   // Screenshot mode: the page has stopped watching the screen, so its window can now be photographed.
   // It goes back out of captures when it hides, before the next live backdrop starts.
-  ipcMain.on('glass-ready', (_e, kept) => glassReady(kept === true));
+  ipcMain.on('glass-ready', (_e, kept) => (kept === true ? glassReady(true) : glassFailed('the bar could not keep a video of the screen')));
   ipcMain.on('backdrop-frozen', (e) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!screenshotMode || !w || w.isDestroyed()) return;

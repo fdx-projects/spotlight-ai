@@ -7,7 +7,8 @@
 // and takes its colour from what stands outside the glass.
 // One WebGL context draws all surfaces (a page may only have a few); backdrop.js copies the result into each canvas.
 // Without WebGL 2, or when the graphics card drops the context, `Liquid.ready()` is false and backdrop.js only blurs;
-// a dropped context (a driver restart, waking from sleep) is made anew the next time the window opens (`renew`).
+// a context that was dropped (a driver restart, waking from sleep) or refused (too soon after start-up) is asked for again
+// the next time the window opens (`renew`).
 
 const Liquid = (() => {
   const VERTEX = `#version 300 es
@@ -124,7 +125,6 @@ void main() {
   const SOFT = 28; // px, how far the blur in the middle reaches
   let gl = null;
   let lost = false;
-  let dropped = false; // it worked and was taken away: worth another try
   let soften = null;
   let glass = null;
   let fill = null;
@@ -175,8 +175,8 @@ void main() {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 64;
       gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true });
-      if (!gl) { lost = true; return false; }
-      canvas.addEventListener('webglcontextlost', () => { lost = dropped = true; });
+      if (!gl) throw new Error('no WebGL 2');
+      canvas.addEventListener('webglcontextlost', () => { lost = true; console.warn('glass unavailable, plain blur instead: the graphics context was lost'); });
       soften = program(SOFTEN);
       glass = program(GLASS);
       fill = program(FILL);
@@ -197,9 +197,9 @@ void main() {
   }
 
   function renew() {
-    if (!dropped) return;
+    if (!lost) return;
     gl = null;
-    lost = dropped = false;
+    lost = false;
     shown = null;
     softSize = [0, 0];
     beforeSize = shownSize = '';
