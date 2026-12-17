@@ -624,6 +624,30 @@ card only when the page mentions you.
 - Only public https pages, read the way a browser would get them. A page that builds its content with scripts
   after loading shows nothing to a watcher.
 
+### Check the security of your PC
+
+`/security`, or a question like "is my PC secure?", looks for weak spots and lists them, the most serious first,
+each with the reason and where to change it. It takes about ten seconds.
+
+- **What it looks at:** antivirus, the firewall, security updates, programs the network can reach, Remote Desktop and
+  other remote access, shared folders, accounts, disk encryption, Secure Boot and similar settings, and
+  what starts by itself.
+- **The check only looks.** Nothing is changed and no administrator rights are asked for.
+- **The app judges, not the model.** The findings come from fixed rules. The model only explains them
+  ("explain number 2").
+- **What could not be read is said,** never counted as fine. UDP ports, Defender's exclusions, saved
+  passwords, your router and other devices are not covered, and neither is whether someone has already got in.
+
+`/fixes` makes some of the changes for you, or ask: "block the streaming program from the network".
+
+- **A short fixed list:** block a program from the network, turn Windows Firewall or Remote Desktop's password check on,
+  turn off Remote Desktop, a remote access service or the Guest account, and stop an unsigned program from
+  starting by itself. Only what the check found is offered; everything else you change yourself in Windows.
+- **You see each change first:** what it does and what stops working. Windows then asks for administrator permission
+  itself, for that one change. The app never gets those rights.
+- **Checked afterwards.** The app asks Windows whether the change is really there before it says so.
+- **Every change can be undone** in `/fixes`. The model cannot undo one, so it cannot open what you closed.
+
 ### Ask about an area of the screen
 
 Press **Alt+A** (or type `/snip`). The screen freezes and dims; drag a rectangle around what you
@@ -773,6 +797,8 @@ to the model.
 | `/watchers` | Web pages read by themselves: add, change, check now, turn off or remove one |
 | `/cards` | The cards of the last week; Enter shows one again |
 | `/today` | Your day on a card: calendar, tasks due, reminders, unread mail |
+| `/security` | Look for weak spots of this PC: firewall, updates, programs the network can reach, accounts |
+| `/fixes` | What Spotlight can change after a security check, and undo what it changed |
 | `/clear` | Start a new conversation |
 | `/engine` | What runs the model: install or update the built-in engine, choose its build, the models folder, or another server |
 | `/settings` | Shortcuts, languages, voice, model, search, cards; the web search key; another server's address and token |
@@ -855,7 +881,7 @@ with the network cable unplugged.
   recordings and screen shares.
 - **Past chats** are kept encrypted for 30 days and **clipboard history** only in memory; both can be turned off.
 - **When the model is not on this PC** (you chose another server), the app is stricter: it asks before
-  handing over your clipboard history, your task list, your mail or your calendar.
+  handing over your clipboard history, your task list, your mail, your calendar or the result of a security check.
 
 The activity log (`%APPDATA%\Spotlight AI\activity.log`) records what you asked and what was done, so
 you can check on the model. It never leaves the PC; delete it whenever you like.
@@ -901,6 +927,7 @@ covered by the test suite.
 - Saving a note or adding a task while the conversation contains text from outside (a web page, a file, the screen,
   a mail), so a page cannot quietly plant something in the model's memory.
 - A web search that would carry something from your files or screen.
+- One of the changes of `/fixes`; Windows asks for its own permission after that.
 - Setting up or removing a watcher, or switching Wi-Fi or Bluetooth off.
 
 **What it must always do, to keep your data intact:**

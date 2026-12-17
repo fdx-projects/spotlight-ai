@@ -29,6 +29,8 @@ const COMMANDS = [
   { name: 'backup', hint: 'Save your settings, notes, reminders and tasks to a file', run: () => { finish(); api.command('backup').then((res) => { if (res && res.text) note('/backup', res.text); }); } },
   { name: 'restore', hint: 'Put a backup file in place of what is here; the app starts again', run: () => { finish(); api.command('restore').then((res) => { if (res && res.text) note('/restore', res.text); }); } },
   { name: 'today', hint: 'Your day on a card: calendar, tasks due, reminders, unread mail', run: () => { finish(); api.command('today').then((res) => { if (res && res.text) note('/today', res.text); }); } },
+  { name: 'security', hint: 'Look for weak spots of this PC: firewall, updates, open programs, accounts', run: checkSecurity },
+  { name: 'fixes', hint: 'What Spotlight can change after a security check, and undo what it changed', run: () => { fixChosen = null; showList('/fixes '); } },
   { name: 'clear', hint: 'Start a new conversation', run: () => { finish(); newChat(); } },
   { name: 'engine', hint: 'What runs the model: the built-in engine, its updates, the models folder', run: () => openCommand('/engine ') },
   { name: 'settings', hint: 'Shortcuts, languages, voice, model, search and cards; keys and server', run: () => { finish(); toggleSettings(true); } },
@@ -41,6 +43,7 @@ let contextInfo = null; // answer to the last "what context size is set" questio
 let folderInfo = null; // answer to the last "which folders are indexed" question
 let listInfo = null; // what /reminders or /clipboard shows: { command, at, ...answer }
 let listAsking = false;
+let fixChosen = null; // the change of /fixes that is shown before it is made
 let engineInfo = null; // answer to the last "what about the engine" question
 let getInfo = null; // what /get shows: { words, results } for a search, { repo, versions } for one model
 let getTimer = null;
@@ -110,6 +113,7 @@ function finish() {
   getInfo = null;
   tuneInfo = null;
   tuneNote = '';
+  fixChosen = null;
   close();
 }
 
@@ -205,17 +209,20 @@ function update() {
       ];
       if (selected === 0) selected = 1; // the first row is information, not a choice
     }
-  } else if (/^\/(reminders|clipboard|tasks|cards)(\s|$)/i.test(typed)) {
+  } else if (/^\/(reminders|clipboard|tasks|cards|fixes)(\s|$)/i.test(typed)) {
     const command = typed.match(/^\/(\w+)/)[1].toLowerCase();
     const still = () => new RegExp(`^/${command}(\\s|$)`, 'i').test(prompt.value);
     const ask = (arg) => { listAsking = true; return api.command(command, arg).then((info) => { listAsking = false; listInfo = { command, at: Date.now(), ...info }; if (still()) update(); }); };
     if (!listInfo || listInfo.command !== command) {
-      rows = [{ label: 'Looking…', disabled: true }];
+      rows = [{ label: command === 'fixes' ? 'Checking this PC…' : 'Looking…', hint: command === 'fixes' ? 'This takes about ten seconds' : '', disabled: true }];
       if (!listAsking) ask();
       return draw();
     }
-    if (Date.now() - listInfo.at > 4000 && !listAsking) ask(); // what is shown may be from an earlier look: refresh it behind the list
-    if (command === 'tasks') {
+    if (command !== 'fixes' && Date.now() - listInfo.at > 4000 && !listAsking) ask(); // what is shown may be from an earlier look: refresh it behind the list
+    if (command === 'fixes') {
+      rows = fixRows(ask);
+      if (rows[selected] && rows[selected].disabled) selected = Math.max(0, rows.findIndex((r) => !r.disabled));
+    } else if (command === 'tasks') {
       const typedTask = typed.replace(/^\/tasks\s*/i, '').trim();
       const count = listInfo.items.length;
       rows = [
@@ -442,6 +449,41 @@ function update() {
   draw();
 }
 
+/** /fixes: the list of changes, or the one that was chosen, shown in full before it is made. */
+function fixRows(ask) {
+  if (listInfo.error) return [{ label: listInfo.error, full: true, disabled: true }];
+  if (listInfo.elevated) return [{ label: 'Spotlight is running as administrator and changes nothing', hint: 'Start it normally to use this', disabled: true }];
+  const back = { label: 'Back', run: () => { fixChosen = null; selected = 0; update(); } };
+  if (fixChosen) {
+    const f = fixChosen;
+    return [
+      { label: f.title, full: true, disabled: true },
+      { label: `${f.detail}.`, full: true, disabled: true },
+      { label: f.note, full: true, disabled: true },
+      back, // first, so that Enter pressed twice changes nothing
+      {
+        label: f.undo ? 'Undo it' : 'Make this change', hint: f.asks ? 'Windows asks for administrator permission next' : 'Only for your account',
+        run: () => {
+          rows = [{ label: f.asks ? 'Waiting for your answer in the Windows prompt…' : 'Changing…', disabled: true }];
+          draw();
+          fixChosen = null;
+          selected = 0;
+          ask({ run: f.index }).then(() => prompt.focus());
+        },
+      },
+    ];
+  }
+  const choose = (f) => ({ label: f.title, full: true, tag: f.undo ? 'made by Spotlight' : '', run: () => { fixChosen = f; selected = 0; update(); } });
+  const can = listInfo.items.filter((f) => !f.undo);
+  const made = listInfo.items.filter((f) => f.undo);
+  return [
+    ...(listInfo.message ? [{ label: listInfo.message, full: true, disabled: true }] : []),
+    { label: can.length ? `${can.length} change${can.length === 1 ? '' : 's'} Spotlight can make` : 'No change to offer', hint: can.length ? 'Enter shows what it does; nothing changes yet' : 'Type /security for the whole check', disabled: true },
+    ...can.map(choose),
+    ...made.map(choose),
+  ];
+}
+
 /** Put a command in the bar and show its list. */
 function openCommand(text) {
   prompt.value = text;
@@ -507,6 +549,15 @@ async function loadModel() {
   setStatus('Loading the model…', true);
   const result = await api.command('load');
   renderAnswer({ text: result.text, done: true, muted: true }, false);
+  syncBar();
+}
+
+async function checkSecurity() {
+  finish();
+  startTurn('/security');
+  setStatus('Checking this PC…', true);
+  const result = await api.command('security');
+  renderAnswer({ text: result.text, done: true }, false);
   syncBar();
 }
 

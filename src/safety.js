@@ -705,6 +705,18 @@ function classify(tool, args, ctx) {
       }
       return out('allow', 'Change a Windows setting', label);
     }
+    case 'security_check':
+      // Reads only. The list of this PC's weak spots stays on it unless the model is somewhere else.
+      if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share the security check', "The model server is not on this PC, so the list of this PC's weak spots would leave it.", 'Sends the weak spots of this PC to the model server');
+      return out('allow', 'Check the security of this PC', '');
+    case 'security_fix': {
+      // One of the fixed changes of fixes.js, looked up before this (main.js prepareFix). The user is shown that change in the
+      // app's own words, and the tool carries out only what was shown. Without one the tool changes nothing.
+      const plan = ctx.fixPlan ? ctx.fixPlan(args) : null;
+      if (plan && plan.error) return out('allow', 'Change a security setting', 'nothing is changed: there is no such change');
+      if (!plan) return guardElevated(out('confirm', 'Change a security setting', String(args.change || '').slice(0, 200), 'Changes a security setting of this PC'));
+      return guardElevated(out('confirm', plan.title, `${plan.detail}\n${plan.note}`, plan.elevate ? 'Changes a setting of this PC. Windows asks for administrator permission next; /fixes can undo it' : 'Changes a setting of your account; /fixes can undo it'));
+    }
     case 'clipboard_history':
       // What the user copied can be anything; it stays on this PC unless the model is somewhere else.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share what you copied', 'The model server is not on this PC, so the text you copied recently would leave it.', 'Sends recently copied text to the model server');

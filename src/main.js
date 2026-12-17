@@ -30,6 +30,8 @@ const { migrateUserData } = require('./migrate');
 const { preloadModel, loadedModels, unloadModels, modelCatalog } = require('./warmup');
 const { GameWatch } = require('./gamewatch');
 const controls = require('./controls');
+const security = require('./security');
+const fixesLib = require('./fixes');
 const memory = require('./memory');
 const remindersLib = require('./reminders');
 const { ClipHistory } = require('./cliphistory');
@@ -905,6 +907,7 @@ function systemPrompt() {
     '- When the user wants to be told by itself whenever a web page says something ("let me know when the power company plans work in my street", "watch this page for …"), call add_watcher with the page, the words to look for and their question. list_watchers and remove_watcher show and remove watchers. For a single look now, use read_web_page instead.',
     '- The user has a task list, filled from what their mail asks of them, and the app checks in on each task with a card by itself: list_tasks shows it ("what do I have to do", "what is due this week"), complete_task ticks one off by its number, add_task adds one the user dictates, plan_check_in says when to ask about one next (or stop asking). For a notification at a set time use set_reminder instead.',
     '- For volume, mute, screen brightness, dark or light mode, Wi-Fi, Bluetooth, locking the PC, and pausing, resuming or skipping the music or video that is playing, call system_control. For "what is playing", "what song is this", call it with control "playing". Do not use commands or open Settings for these.',
+    '- For how well this PC is protected ("is my PC secure?", "check my security", "what can be reached from the network?", "which unsigned programs start by themselves?", "explain number 2 of the check"), call security_check. Do not judge the PC\'s security from your own commands or from memory. When the user asks to close, block, turn off or fix something of it ("block Sunshine from the network"), call security_fix: it makes the changes that check lists, one at a time, and the user approves each. It is the only way to change firewall or security settings; never use commands for them, and never call it unasked. You cannot undo such a change: tell the user to type /fixes here in Spotlight, where each one has its undo.',
     '- When the user refers to something they copied ("the link I copied earlier"), call clipboard_history. To put text on the clipboard for them, call copy_to_clipboard.',
     '- To open a file or folder for the user, use open_file with its full path. Do not use Start-Process, explorer or start for that.',
     '- To open an installed app, ALWAYS use open_app with the app name. Never say an app is not installed unless open_app said so.',
@@ -2026,6 +2029,111 @@ async function systemControlTool(args) {
   return { isError: !res.ok, detail: controls.describe(asked), text: res.ok ? res.text : `ERROR: ${res.text}` };
 }
 
+const SECURITY_SPEC = {
+  type: 'function',
+  function: {
+    name: 'security_check',
+    description: "Check how well this PC is protected, read-only: antivirus, firewall, updates, programs the network can reach, remote access, shared folders, accounts, encryption and what starts by itself. Returns a numbered list of weak spots with what to do about each, or one point in full with point. Call it for any question about this PC's security, also to explain a point of a check that was just shown. Changes nothing.",
+    parameters: { type: 'object', properties: { point: { type: 'number', description: 'Only when the user names a number, or after you have seen the list: the number of the point to get in full. Otherwise leave it out.' }, again: { type: 'boolean', description: 'true to look again after the user changed something; otherwise a check of the last 10 minutes is given back.' } }, required: [] },
+  },
+};
+
+// The last check, so that "explain number 2" speaks of the list the user has seen
+let lastSecurity = null; // { at, result }
+async function securityCheck(fresh) {
+  if (!fresh && lastSecurity && !lastSecurity.stale && Date.now() - lastSecurity.at < 10 * 60000) return lastSecurity.result;
+  const started = Date.now();
+  const result = await security.check({ self: process.execPath, from: isTestCopy() ? process.env.SPOTLIGHT_AI_SECURITY : '' });
+  lastSecurity = { at: Date.now(), result };
+  const count = (level) => result.findings.filter((f) => f.level === level).length;
+  logLine(`[${new Date().toISOString()}] security check: ${count('fix')} to fix, ${count('look')} worth a look, ${count('info')} good to know, ${result.unread.length} not read (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  return result;
+}
+
+async function securityTool(args) {
+  try {
+    const result = await securityCheck(args.again === true);
+    const n = result.findings.filter((f) => f.level !== 'info').length;
+    return { isError: false, detail: n ? `${n} to look at` : 'nothing urgent', text: security.forModel(result, args.point, fixes().applied()) };
+  } catch (err) {
+    return { isError: true, text: `ERROR: the check did not work: ${err.message}` };
+  }
+}
+
+// The changes the app can make after a check (fixes.js). A test copy only notes what it would have done.
+let fixesStore = null;
+function fixes() {
+  if (!fixesStore) {
+    const done = new Set();
+    const dry = { look: async (p) => done.has(p.done), run: async (p) => { if (p.undo) done.delete(p.done); else done.add(p.done); logLine(`[${new Date().toISOString()}] test copy: would run ${p.command}`); return 'exit 0'; } };
+    fixesStore = new fixesLib.Fixes(path.join(app.getPath('userData'), 'security-fixes.json'), isTestCopy() ? dry : undefined);
+  }
+  return fixesStore;
+}
+
+/** Carry out a change the user has seen and approved; Windows then asks for administrator rights itself. */
+async function carryOutFix(plan) {
+  if (elevated) return { ok: false, text: 'Nothing was changed: Spotlight is running as administrator and only looks then. Start it normally.' };
+  const before = pickingFolder;
+  pickingFolder = true; // Windows' prompt takes the keyboard; that must not close the bar
+  try {
+    const res = await fixes().carryOut(plan);
+    if (lastSecurity) lastSecurity.stale = true; // the next question looks again; /fixes goes on with its list
+    logLine(`[${new Date().toISOString()}] security fix: ${plan.title} -> ${res.text}`);
+    return res;
+  } catch (err) {
+    logLine(`[${new Date().toISOString()}] security fix: ${plan.title} failed: ${err.message}`);
+    return { ok: false, text: `This did not work: ${err.message}` };
+  } finally { pickingFolder = before; }
+}
+
+const SECURITY_FIX_SPEC = {
+  type: 'function',
+  function: {
+    name: 'security_fix',
+    description: 'Make one of the changes that security_check lists under "Changes the app can make": block a program from the network, turn Remote Desktop off, stop a program from starting by itself and the like. Only when the user asked for that change. The app shows it to the user, then Windows asks for permission, and it can be undone in /fixes. If it is refused, do not try again.',
+    parameters: { type: 'object', properties: { change: { type: 'string', description: 'The name of the change exactly as security_check lists it, for example "block:program.exe".' } }, required: ['change'] },
+  },
+};
+
+const fixPlans = new Map(); // what security_fix would do, looked up before the safety check
+async function prepareFix(name, args) {
+  if (name !== 'security_fix') return;
+  if (fixPlans.size > 20) fixPlans.clear();
+  let plan;
+  try {
+    const can = fixesLib.offered(await securityCheck(false), fixes().applied());
+    const found = can.find((c) => c.id.toLowerCase() === String(args.change || '').trim().toLowerCase());
+    plan = found ? found.plan : { error: can.length ? `There is no such change. Possible: ${can.slice(0, 15).map((c) => c.id).join('; ')}.` : 'The app has no change to offer right now.' };
+  } catch (err) { plan = { error: `The check did not work: ${err.message}` }; }
+  fixPlans.set(planKey(name, args), plan);
+}
+
+/** security_fix: carry out the plan that was looked up and shown, never anything else. */
+async function securityFixTool(args) {
+  const plan = fixPlans.get(planKey('security_fix', args));
+  fixPlans.delete(planKey('security_fix', args));
+  if (!plan) return { isError: true, text: 'ERROR: nothing was changed: the change was not looked up first. Call the tool again.' };
+  if (plan.error) return { isError: true, text: `ERROR: nothing was changed. ${plan.error}` };
+  const res = await carryOutFix(plan);
+  return { isError: !res.ok, detail: plan.title, text: res.ok ? res.text : `ERROR: ${res.text}` };
+}
+
+// /fixes: what the page shows last is what it can choose from
+let shownFixes = [];
+async function fixesCommand(arg) {
+  let message = '';
+  if (arg && arg.run !== undefined) {
+    const chosen = shownFixes[Number(arg.run)];
+    message = chosen ? (await carryOutFix(chosen)).text : 'Choose again: the list had changed.';
+  }
+  const recent = lastSecurity && Date.now() - lastSecurity.at < 10 * 60000;
+  const result = recent ? lastSecurity.result : await securityCheck(true);
+  const applied = fixes().applied();
+  shownFixes = [...fixesLib.offered(result, applied).map((c) => c.plan), ...applied.map((a) => fixesLib.plan(a.fix, true))];
+  return { message, elevated, items: shownFixes.map((p, index) => ({ index, title: p.title, detail: p.detail, note: p.note, undo: p.undo, asks: p.elevate })) };
+}
+
 const CLIPS_SPEC = {
   type: 'function',
   function: {
@@ -2353,6 +2461,12 @@ async function smallCommand(name, arg) {
       }
     }
     return { message, items: cardHistory.list().map((e) => ({ id: String(e.item.id), title: e.item.title || e.item.source || 'Card', from: [e.item.source, e.item.from].filter(Boolean).join(' · '), age: ago(e.at) })) };
+  }
+  if (name === 'security') {
+    try { return { text: security.report(await securityCheck(true), fixes().applied()) }; } catch (err) { return { text: `The check did not work: ${err.message}` }; }
+  }
+  if (name === 'fixes') {
+    try { return await fixesCommand(arg); } catch (err) { return { error: `The check did not work: ${err.message}`, items: [] }; }
   }
   if (name === 'backup') return saveBackup();
   if (name === 'restore') return restoreBackup();
@@ -3999,6 +4113,8 @@ app.whenReady().then(() => {
   localTools.register(ADD_TASK_SPEC, addTaskTool);
   localTools.register(CHECK_TASK_SPEC, (args) => planCheckInTool(args));
   localTools.register(CONTROL_SPEC, systemControlTool);
+  localTools.register(SECURITY_SPEC, securityTool);
+  localTools.register(SECURITY_FIX_SPEC, securityFixTool);
   localTools.register(CLIPS_SPEC, clipboardHistoryTool, () => config.clipboardHistory !== false);
   localTools.register(COPY_SPEC, copyToClipboardTool);
   localTools.register(ADD_WATCHER_SPEC, addWatcherTool);
@@ -4009,7 +4125,7 @@ app.whenReady().then(() => {
     ensureModel: () => ensureModelForRequest((text) => send('status', { text })),
     mcp,
     local: localTools,
-    safetyCtx: { ...safety.buildContext({ elevated, extraProtected: [app.getAppPath(), ...(app.isPackaged ? [path.dirname(process.execPath)] : []), app.getPath('userData')] }), modelIsLocal, conversation: () => (agent ? agent.history : []), eventPlan: (args) => planEvent(args), prepare: (name, args) => { asTheUserSaid(name, args); return prepareEvent(name, args); }, changePlan: (name, args) => eventPlans.get(planKey(name, args)) || null, isKnownUrl: (url) => knownUrls.has(url) },
+    safetyCtx: { ...safety.buildContext({ elevated, extraProtected: [app.getAppPath(), ...(app.isPackaged ? [path.dirname(process.execPath)] : []), app.getPath('userData')] }), modelIsLocal, conversation: () => (agent ? agent.history : []), eventPlan: (args) => planEvent(args), prepare: (name, args) => { asTheUserSaid(name, args); return name === 'security_fix' ? prepareFix(name, args) : prepareEvent(name, args); }, fixPlan: (args) => fixPlans.get(planKey('security_fix', args)) || null, changePlan: (name, args) => eventPlans.get(planKey(name, args)) || null, isKnownUrl: (url) => knownUrls.has(url) },
     confirm: askUser,
     onTurn: keepTurn,
     digest: async (text, request, signal) => {

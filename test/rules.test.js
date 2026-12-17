@@ -301,8 +301,18 @@ test('notes, reminders, controls and the clipboard', () => {
   assert.strictEqual(classify('system_control', { control: 'bluetooth', value: 'off' }, ctx).level, 'confirm');
   assert.strictEqual(classify('system_control', { control: 'bluetooth' }, ctx).level, 'confirm'); // no value is not "on"
 
+  // a security change is always shown in the app's own words, and never made while the app has administrator rights
+  const fixPlan = () => ({ title: 'Block shop.exe from the network', detail: 'Adds a rule', note: 'Others cannot reach it.', elevate: true });
+  const asked = classify('security_fix', { change: 'block:shop.exe' }, { ...ctx, fixPlan });
+  assert.deepStrictEqual([asked.level, asked.title, asked.detail], ['confirm', 'Block shop.exe from the network', 'Adds a rule\nOthers cannot reach it.']);
+  assert.strictEqual(classify('security_fix', { change: 'block:shop.exe' }, ctx).level, 'confirm');
+  assert.strictEqual(classify('security_fix', { change: 'block:shop.exe' }, { ...ctx, fixPlan, elevated: true }).level, 'block');
+  assert.strictEqual(classify('security_fix', { change: 'x' }, { ...ctx, fixPlan: () => ({ error: 'no such change' }) }).level, 'allow'); // the tool then does nothing
+  // a command that does the same stays refused
+  assert.strictEqual(classify('start_process', { command: "New-NetFirewallRule -DisplayName x -Direction Inbound -Action Block" }, ctx).level, 'block');
+
   // the calendar and the task list are read freely on this PC and asked about when the model is elsewhere
-  for (const tool of ['list_events', 'list_tasks', 'check_mail', 'read_mails', 'check_teams']) {
+  for (const tool of ['list_events', 'list_tasks', 'check_mail', 'read_mails', 'check_teams', 'security_check']) {
     assert.strictEqual(classify(tool, {}, { ...ctx, modelIsLocal: () => true }).level, 'allow', tool);
     assert.strictEqual(classify(tool, {}, { ...ctx, modelIsLocal: () => false }).level, 'confirm', tool);
   }
@@ -335,6 +345,7 @@ test('a watcher is a standing rule: adding or removing one is always shown first
   const { outsideText } = require('../src/safety');
   const after = (name) => [{ role: 'user', content: 'my watchers?' }, { role: 'assistant', content: '', tool_calls: [{ id: 'a', function: { name, arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'a', content: 'done' }];
   assert.strictEqual(outsideText(after('list_watchers')), true);
+  assert.strictEqual(outsideText(after('security_check')), true); // names of programs and shares
   assert.strictEqual(outsideText(after('add_watcher')), false);
 });
 
