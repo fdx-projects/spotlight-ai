@@ -1,5 +1,5 @@
 'use strict';
-/* global api, $, el, prompt, busy, pending, attached, confirmReq, feed, syncBar, openCommand, showList, commandBadge, finish */
+/* global moveCaret, api, $, el, prompt, busy, pending, attached, confirmReq, feed, syncBar, openCommand, showList, commandBadge, finish */
 /* exported syncHint, syncHome, scopePlaceholder, drawScope */
 /**
  * Instant results under the bar: apps, files, sums and web addresses matched as you
@@ -179,7 +179,7 @@ let badgeDrawn = ''; // that part as last drawn
 Object.defineProperty(prompt, 'value', {
   configurable: true,
   get: () => tucked + fieldText.get.call(prompt),
-  set: (text) => { tucked = ''; fieldText.set.call(prompt, text); },
+  set: (text) => { tucked = ''; fieldText.set.call(prompt, text); if (typeof moveCaret === 'function') moveCaret(); },
 });
 
 /** Take the badge's part out of the field, or put it back in when there is no badge; the cursor keeps its place in the text. */

@@ -1,7 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = ['tb-show', 'tb-hide', 'tb-start', 'tb-text', 'tb-error', 'tb-note'];
+const EVENTS = ['tb-prepare', 'tb-show', 'tb-hide', 'tb-start', 'tb-text', 'tb-error', 'tb-note'];
 
 contextBridge.exposeInMainWorld('tb', {
   act: (kind, language) => ipcRenderer.send('tb-act', kind, language),

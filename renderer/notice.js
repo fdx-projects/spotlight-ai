@@ -1,5 +1,5 @@
 'use strict';
-/* global nt, markdown, startBackdrop, stopBackdrop, riseIn, stillOnly */
+/* global nt, markdown, startBackdrop, stopBackdrop, glassDrawn, drawBackdrops, riseIn, stillOnly */
 // The corner cards' page: draws what main sends, keyed by card so a typed question survives the next update.
 const box = document.getElementById('cards');
 const SHOWN = 3; // the newest three; the rest wait behind "+N more"
@@ -208,7 +208,9 @@ function leave(root) {
 }
 
 // The window is now as tall as the cards, and on screen: the ones waiting may appear.
-nt.on('nt-sized', () => {
+nt.on('nt-sized', async () => {
+  await glassDrawn(600); // nobody waits for a card, so it comes with its glass
+  drawBackdrops(); // a card added to others: over a still screen the next picture can be long in coming
   // two frames on, so a window that was hidden a moment ago has drawn itself once before anything moves
   requestAnimationFrame(() => requestAnimationFrame(() => {
     for (const root of box.querySelectorAll('.card.pre')) { root.classList.remove('pre'); root.classList.add('in'); }

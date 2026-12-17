@@ -8,6 +8,7 @@
 const palette = $('palette');
 
 const COMMANDS = [
+  { name: 'settings', hint: 'Shortcuts, languages, voice, model, search and cards; keys and server', run: () => { finish(); toggleSettings(true); } },
   { name: 'models', hint: 'Choose which model answers', run: showModels },
   { name: 'get', hint: 'Download a model', builtIn: true, run: () => openCommand('/get ') },
   { name: 'tune', hint: 'How the model in use loads: context size, graphics card, memory', builtIn: true, run: () => openCommand('/tune ') },
@@ -35,7 +36,6 @@ const COMMANDS = [
   { name: 'connect', hint: 'Open a terminal on your servers, or connect to another PC of yours', run: () => { farChosen = null; showList('/connect '); } },
   { name: 'clear', hint: 'Start a new conversation', run: () => { finish(); newChat(); } },
   { name: 'engine', hint: 'What runs the model: the built-in engine, its updates, the models folder', run: () => openCommand('/engine ') },
-  { name: 'settings', hint: 'Shortcuts, languages, voice, model, search and cards; keys and server', run: () => { finish(); toggleSettings(true); } },
 ];
 
 let rows = []; // what the list currently shows: { label, hint, tag, run, disabled }

@@ -203,6 +203,31 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
     }, LINGER_MS);
   }
 
+  // The video behind the glass takes about 0.2 s to open, and only a window on screen may open it: so the window is shown at the
+  // press of the shortcut, empty and without taking the mouse, and the toolbar appears in it once the text is copied.
+  let prepared = false;
+
+  function prepareGlass() {
+    ensureWindow();
+    if (stage !== 'hidden' || win.isVisible() || win.webContents.isLoading()) return; // the very first time the page has to load first
+    const info = backdrop ? backdrop(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())) : null;
+    if (!info || info.freeze) return;
+    prepared = true;
+    win.setIgnoreMouseEvents(true);
+    win.showInactive();
+    send('tb-prepare', info);
+  }
+
+  /** Nothing came of it: no text was selected. */
+  function dropGlass() {
+    if (!prepared) return;
+    prepared = false;
+    win.setIgnoreMouseEvents(false);
+    if (stage !== 'hidden') return;
+    send('tb-prepare', null);
+    win.hide();
+  }
+
   function showFor(copied, original) {
     if (abort) abort.abort();
     text = copied;
@@ -223,6 +248,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
     w.setBounds({ x, y, width: WIDTH, height: PILL_HEIGHT });
     if (helper) helper.stdin.write('mark\n');
     stage = 'pill';
+    dropGlass(); // the window is the toolbar's now
     const reveal = () => {
       if (stage !== 'pill') return;
       w.showInactive();
@@ -500,6 +526,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
       const { snapshot } = pending;
       pending = null;
       await readAndShow(false);
+      dropGlass(); // shown or not
       await restoreSnapshot(snapshot); // the user did not ask to copy, so give their clipboard back
       lastClipboard = null;
       return;
@@ -514,6 +541,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
       log(`[${new Date().toISOString()}] toolbar: shortcut pressed but the helper is not running`);
       return;
     }
+    prepareGlass();
     helper.stdin.write('mask\n'); // at once, while Alt is still down, so releasing it does not open the app's menu
     let snapshot = null;
     try {
@@ -525,6 +553,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
       if (pending && Date.now() > pending.until) {
         pending = null;
         log(`[${new Date().toISOString()}] toolbar: shortcut pressed but nothing was copied (no text selected?)`);
+        dropGlass();
       }
     }, 3100);
   }
@@ -772,6 +801,7 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
     hide,
     /** Show the toolbar for a given text right now (used by the developer demo switch). */
     showFor,
+    prepareGlass,
     fromSelection,
     dispose() {
       disposed = true;

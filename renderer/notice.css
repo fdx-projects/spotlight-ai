@@ -3,7 +3,9 @@ body.notice { overflow: hidden; }
 #cards { padding: 16px 16px 30px 28px; display: grid; gap: 10px; }
 #cards:empty { padding: 0; }
 
+.card .backdrop { transition: none; } /* the card waits for its glass (notice.js), so the glass does not fade in after it */
 .card {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26); /* no wider than the room the window leaves around the cards */
   border-radius: 22px; padding: 16px; /* the windows' margin (--inset in style.css), on all four sides */
   --more: 0.24; --low: 9, 9, 12; /* as dark as the windows */
 }

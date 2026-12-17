@@ -1,5 +1,5 @@
 'use strict';
-/* global api, $, startBackdrop, movedTo */
+/* global api, $, startBackdrop, stopBackdrop, restBackdrop, glassDrawn, backdrop, pointerMoved, movedTo */
 /* exported swapWindow, swapping, settleHome */
 // The chat window and the settings window: how one gives way to the other, and moving them with the mouse.
 
@@ -92,7 +92,22 @@ async function settleHome(change) {
 let movedAt = null;
 api.on('moved', (at) => {
   away = true;
-  if (!movedAt) requestAnimationFrame(() => { const last = movedAt; movedAt = null; movedTo(last); });
+  if (!movedAt) requestAnimationFrame(() => { const last = movedAt; movedAt = null; movedTo(last); if (dragging) pointerMoved(); });
   movedAt = at;
 });
 api.on('backdrop', (info) => startBackdrop(info, () => api.backdropFrozen())); // moved onto another screen
+
+// Keep the video of the screen while the bar is hidden, or stop keeping it (main.js syncGlass). With `info` the hidden window was
+// put on screen, unseen, just to open the video: a hidden one may not. It goes away again at 'glass-ready'.
+backdrop.lost = () => { if (document.body.classList.contains('closed')) { stopBackdrop(); api.glassReady(false); } };
+api.on('glass', async ({ keep, info }) => {
+  backdrop.keep = keep;
+  const unseen = () => document.body.classList.contains('closed');
+  if (!unseen()) return;
+  if (!keep) return stopBackdrop();
+  if (!info) return;
+  await startBackdrop(info);
+  await glassDrawn(2500);
+  void getComputedStyle(document.querySelector('.pill .backdrop')).opacity; // settled now, or it would still fade in once the bar shows
+  api.glassReady(unseen() ? restBackdrop() : true); // opened by the user meanwhile: it is in use
+});

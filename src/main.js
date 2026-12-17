@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, clipboard, desktopCapturer, Tray, Menu, globalShortcut, ipcMain, screen, nativeImage, nativeTheme, safeStorage, shell, dialog, Notification } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, Tray, Menu, globalShortcut, ipcMain, screen, nativeImage, nativeTheme, powerMonitor, safeStorage, shell, dialog, Notification } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
 const { ClickAway } = require('./clickaway');
@@ -113,6 +113,7 @@ const DEFAULTS = {
   ],
   translateLanguages: [], // languages typed into the toolbar's Translate, newest first: offered there as one-click choices
   preloadModel: false, // true loads the model into memory when the app starts (at login)
+  instantGlass: true, // keep a slow video of the screen while the bar is hidden, so its glass is there at once (not in games, on battery or while locked); false: it starts with the bar, about 0.2 s later
   keepModelLoaded: false, // true: load at start and never unload when idle; a game still gets the card, and the model comes back when the game ends
   modelIdleSeconds: 3600, // the model is unloaded after this long without a request; 0 leaves that to LM Studio
   settingsVersion: 3, // raised when a default changes, so a settings file still holding the old default is moved along once
@@ -1069,9 +1070,11 @@ const barTop = (area) => Math.round(area.y + area.height * 0.18); // where the b
 
 function showWindow() {
   if (!win) return;
-  if (win.isVisible() && !hideTimer && windowed()) { win.focus(); return; } // an open window behind other work: it only gets the keyboard, where it is
+  const unseen = !!preparing; // on screen, but only for its page to open the video of the screen
+  endPreparing();
+  if (!unseen && win.isVisible() && !hideTimer && windowed()) { win.focus(); return; } // an open window behind other work: it only gets the keyboard, where it is
   if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
-  let display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  let display = screen.getDisplayNearestPoint(pointer());
   let area = display.workArea;
   const height = pageHeight || win.getSize()[1];
   // Like Spotlight, the bar opens empty. Only a quick reopen (or unfinished work) keeps the last conversation.
@@ -1091,6 +1094,7 @@ function showWindow() {
   const there = screen.getDisplayNearestPoint(top);
   placed = placed && !fresh && windowed() && top.x > there.bounds.x && top.x < there.bounds.x + there.bounds.width && top.y > there.bounds.y && top.y < there.bounds.y + there.bounds.height;
   if (placed) { display = there; area = there.workArea; bounds.x = was.x; bounds.y = was.y; }
+  glassScreen = display.id;
   win.setBounds(bounds);
   if (fresh) {
     agent.reset();
@@ -1113,7 +1117,7 @@ function showWindow() {
 function hideWindow() {
   clickAway.stop();
   endDrag();
-  if (!win || !win.isVisible() || hideTimer) return;
+  if (!win || !win.isVisible() || hideTimer || preparing) return;
   send('hiding', {});
   hideTimer = setTimeout(() => {
     hideTimer = null;
@@ -2617,7 +2621,7 @@ async function smallCommand(name, arg) {
   }
   if (name === 'card') {
     arrived({ ...SAMPLE_MAIL, id: `sample-${Date.now()}` });
-    return { text: gameWatch && gameWatch.playing ? 'A sample message is waiting; its card appears when the game ends.' : 'A sample message has arrived. Its card appears at the top right once the model has summarized it.' };
+    return { text: config.ejectForGames !== false && gameWatch && gameWatch.playing ? 'A sample message is waiting; its card appears when the game ends.' : 'A sample message has arrived. Its card appears at the top right once the model has summarized it.' };
   }
   if (name === 'glossary') {
     const file = glossaryLib.ensure(glossaryFile());
@@ -3216,11 +3220,67 @@ function modelIsLocal() {
   }
 }
 
+// ------------------------------------------------------------------ the glass, ready before the bar is
+
+let glassKept = false; // does the bar's page keep its video of the screen while the bar is hidden?
+let glassScreen = 0; // of which screen
+let glassLook = 0; // the screen the pointer was on at the last look
+let glassRetry = 0; // when to try again after it could not, and how long to wait after that
+let glassWait = 5000;
+let pageLoaded = false;
+let preparing = null; // the bar's window is on screen, unseen, only so that its page may open the video
+let pcAway = false; // locked or asleep
+
+/** Keeping it costs a little all the time, so not where that is missed: in a game, on battery, or while nobody is there. */
+function glassWanted() {
+  if (config.instantGlass === false || screenshotMode || pcAway || powerMonitor.isOnBatteryPower()) return false;
+  return !!gameWatch && gameWatch.looked && !gameWatch.playing; // also when the model stays loaded in games (ejectForGames)
+}
+
+/** Looked at all the time: what it depends on changes in many places, and the bar opens on the screen the pointer is on. */
+function syncGlass() {
+  if (!win || win.isDestroyed() || preparing || !pageLoaded) return; // a page still loading would miss the word
+  const want = glassWanted();
+  if (!want || win.isVisible()) { // while the bar is open its video runs anyway
+    if (want !== glassKept) { glassKept = want; send('glass', { keep: want }); }
+    return;
+  }
+  const here = screen.getDisplayNearestPoint(pointer());
+  const stays = here.id === glassLook; // not for a pointer that is only passing
+  glassLook = here.id;
+  if (glassKept ? here.id === glassScreen || !stays : Date.now() < glassRetry) return;
+  const info = backdropInfo(null, here);
+  if (!info) return;
+  glassKept = true;
+  glassScreen = here.id;
+  preparing = setTimeout(() => glassReady(false), 4000);
+  win.setIgnoreMouseEvents(true);
+  win.showInactive();
+  send('glass', { keep: true, info });
+}
+
+/** The page has its video (or could not get one, or lost it): the window goes away again, unless the user opened it meanwhile. */
+function glassReady(kept) {
+  if (preparing) { endPreparing(); win.hide(); }
+  if (kept) { glassWait = 5000; return; }
+  glassKept = false;
+  glassRetry = Date.now() + glassWait;
+  glassWait = Math.min(glassWait * 2, 600000);
+}
+
+function endPreparing() {
+  if (!preparing) return;
+  clearTimeout(preparing);
+  preparing = null;
+  win.setIgnoreMouseEvents(false);
+}
+
 function backdropInfo(bounds, display) {
   const sourceId = screenSources.get(String(display.id)) || screenSources.get('only');
   if (!sourceId) return screenshotMode ? { freeze: true } : null; // no blur to wait for: the page says so at once
   // Without bounds the page works out where its window is itself (the toolbar moves when it grows).
-  return { sourceId, display: display.bounds, win: bounds ? { x: bounds.x, y: bounds.y } : null, freeze: screenshotMode };
+  // The pointer: it is in the picture of the screen, and the page has to take it out before it has seen it move.
+  return { sourceId, display: display.bounds, win: bounds ? { x: bounds.x, y: bounds.y } : null, pointer: pointer(), freeze: screenshotMode };
 }
 
 // ------------------------------------------------------------------ moving a window
@@ -3251,7 +3311,7 @@ function startDrag() {
     send('moved', to);
     const display = screen.getDisplayNearestPoint(at);
     if (display.id !== on) {
-      on = display.id;
+      on = glassScreen = display.id;
       if (!screenshotMode) send('backdrop', backdropInfo(to, display)); // the blur watches the screen the window is on
     }
   }, 8);
@@ -3323,6 +3383,7 @@ function refreshTrayMenu() {
           screenshotMode = item.checked;
           logLine(`[${new Date().toISOString()}] screenshot mode: ${screenshotMode ? 'on' : 'off'}`);
           // Off: back out of screen captures at once. On: each window is let in after its backdrop has frozen.
+          syncGlass();
           if (!screenshotMode) for (const w of BrowserWindow.getAllWindows()) w.setContentProtection(true);
         },
       },
@@ -3528,7 +3589,7 @@ function askUser(request, signal) {
     const onAbort = () => finish(false);
     signal.addEventListener('abort', onAbort);
     pendingConfirms.set(request.id, finish);
-    if (win && !win.isVisible()) showWindow();
+    if (win && (!win.isVisible() || preparing)) showWindow();
     send('confirm', request);
   });
 }
@@ -4150,6 +4211,7 @@ function wireIpc() {
   };
   // Screenshot mode: the page has stopped watching the screen, so its window can now be photographed.
   // It goes back out of captures when it hides, before the next live backdrop starts.
+  ipcMain.on('glass-ready', (_e, kept) => glassReady(kept === true));
   ipcMain.on('backdrop-frozen', (e) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!screenshotMode || !w || w.isDestroyed()) return;
@@ -4176,7 +4238,7 @@ function wireIpc() {
     const own = await applyModelForm(s.values);
     // Kept loaded: load now, when that was switched on (the engine restarts without its idle timer) or the model or its
     // settings changed. Switched off: the idle timer returns with the next request.
-    if (config.keepModelLoaded && (!kept || own.changed) && !agent.busy && !(gameWatch && gameWatch.playing)) loadModelNow(kept ? 'the model or its settings changed' : '"keep the model loaded" was switched on');
+    if (config.keepModelLoaded && (!kept || own.changed) && !agent.busy && !(config.ejectForGames !== false && gameWatch && gameWatch.playing)) loadModelNow(kept ? 'the model or its settings changed' : '"keep the model loaded" was switched on');
     saveConfig();
     applyAutostart();
     refreshTrayMenu();
@@ -4221,8 +4283,10 @@ app.whenReady().then(() => {
   gameWatch = new GameWatch({
     // With "keep loaded" the watch goes on while the model is out, so it can come back when the game ends.
     // The same while things wait to be summarized: they must not load the model in the middle of a game.
-    always: () => config.ejectForGames !== false && (!!config.keepModelLoaded || sourcesOn || (config.mailAccounts || []).length > 0 || !!(background && background.waiting)),
+    // And the glass makes way for a game whether or not the model does (glassWanted).
+    always: () => config.instantGlass !== false || config.ejectForGames !== false && (!!config.keepModelLoaded || sourcesOn || (config.mailAccounts || []).length > 0 || !!(background && background.waiting)),
     onClear: () => {
+      if (config.ejectForGames === false) return; // nothing made way for the game but the glass
       if (config.keepModelLoaded) loadModelNow('the game has ended');
       if (background && background.waiting) { logLine(`[${new Date().toISOString()}] background: the game has ended; ${background.waiting} waiting`); background.kick().catch(() => {}); }
     },
@@ -4238,6 +4302,9 @@ app.whenReady().then(() => {
     },
   });
   gameWatch.start();
+  // The first look at once, not after the first interval: until it is known that no game runs, the glass is not kept, and the
+  // bar opened twice without it after every start.
+  const firstLook = gameWatch.tick().catch(() => {});
   tasks = new tasksLib.Tasks({ file: path.join(app.getPath('userData'), 'tasks.json'), log: (text) => logLine(`[${new Date().toISOString()}] ${text}`) });
   reminders = new remindersLib.Reminders({ file: path.join(app.getPath('userData'), 'reminders.json'), notify: showReminder, log: (text) => logLine(`[${new Date().toISOString()}] ${text}`) });
   reminders.start();
@@ -4511,7 +4578,9 @@ app.whenReady().then(() => {
   // Developer aid: `--demo-toolbar` shows the toolbar with sample text, without touching the clipboard.
   if (process.argv.includes('--demo-toolbar')) {
     const sample = process.env.SPOTLIGHT_AI_DEMO_TEXT || 'The meeting has been moved to Friday at 10 am, and the report is due on Thursday evening.';
-    setTimeout(() => toolbar.showFor(sample), Number(process.env.SPOTLIGHT_AI_DEMO_DELAY) || 2500);
+    const wait = Number(process.env.SPOTLIGHT_AI_DEMO_DELAY) || 2500;
+    for (const before of [2000, 300]) setTimeout(() => toolbar.prepareGlass(), wait - before); // the page loads first; then as long before as copying a selection takes
+    setTimeout(() => toolbar.showFor(sample), wait);
   }
   buildTray();
   registerHotkey();
@@ -4559,8 +4628,13 @@ app.whenReady().then(() => {
   } else if (config.preloadModel || config.keepModelLoaded) loadModelNow('the app started');
   const sourcesReady = refreshScreenSources();
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, refreshScreenSources);
+  for (const [event, away] of [['lock-screen', true], ['suspend', true], ['unlock-screen', false], ['resume', false]]) powerMonitor.on(event, () => { pcAway = away; syncGlass(); });
+  setInterval(syncGlass, 400).unref();
   win.webContents.once('did-finish-load', async () => {
-    await sourcesReady; // so the very first appearance already has its blur
+    await Promise.all([sourcesReady, firstLook]);
+    pageLoaded = true;
+    syncGlass();
+    for (let i = 0; preparing && i < 60; i++) await new Promise((r) => setTimeout(r, 25)); // the very first appearance already has its glass
     if (!START_HIDDEN || !hotkeyOk || fs.existsSync(dataFile('restored.json'))) showWindow(); // after a restore the bar says what came back
   });
 });

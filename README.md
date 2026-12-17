@@ -239,14 +239,14 @@ While you type in the bar, a line under your words says "— Ask Spotlight AI" w
 model. When Enter will open an app or file instead, the rest of its name appears after your words, with its icon at the right.
 While you are typing a sentence, matches wait behind a small "Show results" pill (Down arrow shows them).
 
-The glass lets the screen behind show through, and darkens by itself over a bright screen so the
+The glass lets the screen behind show through, bends it at its edges like a lens, and darkens by itself over a bright screen so the
 text stays readable.
 
 ### The settings window
 
-`/settings`, `/mail` and `/watchers` open one settings window (also Ctrl+, the tray menu, or the
+`/settings`, `/mail` and `/watchers` open one settings window (also first under Actions, Ctrl+, the tray menu, or the
 sliders button at the top right of the answer window). Its pages are listed on the left: General,
-Shortcuts, Languages, Voice, Model, Search and files, Past chats, Mail, calendar and tasks, then Accounts
+Shortcuts, Languages, Voice, Model, Search and files, Look, Past chats, Mail, calendar and tasks, then Accounts
 and calendars, and Watchers. Click a page to see it. Save keeps what you changed on all the settings pages at once; × or Esc closes the window and brings back the bar, or the chat you were in.
 
 The answer window, the past chats and the settings window stay open when you click into another program; only the
@@ -255,7 +255,7 @@ back in its usual place.
 
 ### Past chats
 
-The clock button at the left of the bar, or the round button at the top right of the answer window (or Ctrl+H), widens the window and lists your earlier chats beside
+The speech bubble at the right of the bar, or the same button at the top right of the answer window (or Ctrl+H), widens the window and lists your earlier chats beside
 it, newest first: today, yesterday, this week, earlier. Click one to see it, then just keep typing to
 carry on where you left off. The search field above the list finds chats by any words in them. The
 pencil button starts a new chat, and × beside a chat removes it.
@@ -1179,6 +1179,7 @@ encrypted for your Windows user and would not work elsewhere, so on another PC y
 | `explorerMenu` | `true` | "Ask Spotlight AI" in File Explorer's right-click menu (also in the tray menu). Written under your own user account only; removed when the app is uninstalled |
 | `ejectForGames` | `true` | When a game starts, unload the model and the speech model so the game has the whole graphics card. They load again on your next request. Games are the programs Windows itself has marked as games; built-in engine only |
 | `showSpeed` | `false` | Show how fast each answer was written (tokens per second) under it. Also a checkbox in `/settings`. Built-in engine only |
+| `instantGlass` | `true` | Keep a slow video of the screen while the bar is hidden (in memory only, nothing is stored or sent), so the glass is there the moment the bar opens. It pauses in games, on battery and while the PC is locked. `false`: the video starts with the bar and the glass follows about 0.2 seconds later. Also in `/settings` under Look |
 | `clipboardHistory` | `true` | Keep the last 30 pieces of copied text in memory (never on disk) for `/clipboard` and questions about what you copied. `false` turns it off |
 | `mailAccounts` | `[]` | The inboxes watched for new mail, set with `/mail`. Passwords are stored encrypted |
 | `modelProfile` | `auto` | Which model family's settings a model gets: `auto` goes by the model's name, or name a family from `src/profiles.js` (`qwen`, `general`) |

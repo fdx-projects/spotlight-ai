@@ -40,6 +40,9 @@ const FORM = [
     { key: 'explorerMenu', kind: 'check', label: '"Ask Spotlight AI" in File Explorer\'s right-click menu' },
     { key: 'clipboardHistory', kind: 'check', label: 'Keep the last copied texts in memory (/clipboard)' },
   ] },
+  { group: 'Look', items: [
+    { key: 'instantGlass', kind: 'check', label: 'Keep the glass ready while the bar is hidden, so it is there at once', help: 'Takes a little of the processor all the time. Pauses in games, on battery and while the PC is locked.' },
+  ] },
   { group: 'Past chats', items: [
     { key: 'chatHistory', kind: 'check', label: 'Keep past chats beside the bar (your requests and the answers, encrypted on this PC)', help: 'Turning this off deletes the past chats.' },
     { key: 'chatDays', kind: 'number', label: 'Keep a chat for this many days after it was last used', min: 1, max: 365 },

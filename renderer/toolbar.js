@@ -1,5 +1,5 @@
 'use strict';
-/* global tb, markdown, startBackdrop, stopBackdrop, riseIn, stillOnly */
+/* global tb, markdown, startBackdrop, stopBackdrop, glassDrawn, riseIn, stillOnly */
 const $ = (id) => document.getElementById(id);
 const root = $('root');
 const thread = $('thread');
@@ -115,7 +115,13 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Enter' && document.activeElement && document.activeElement.id === 'language' && document.activeElement.value.trim()) tb.act('translate', document.activeElement.value.trim());
 });
 
-tb.on('tb-show', (d) => {
+let shows = 0; // which showing this is: one that was hidden while it waited for its glass does not appear after all
+
+// The shortcut was pressed: the glass is prepared while the text is still being copied. Nothing was selected: let it go.
+tb.on('tb-prepare', (info) => { if (info) startBackdrop(info, () => {}); else if (document.body.classList.contains('closed')) stopBackdrop(); });
+
+tb.on('tb-show', async (d) => {
+  const mine = ++shows;
   reset();
   $('presets').replaceChildren(...((d && d.presets) || []).map((preset) => {
     const button = el('button', null, preset.label);
@@ -124,10 +130,13 @@ tb.on('tb-show', (d) => {
     return button;
   }));
   startBackdrop(d && d.backdrop, () => tb.backdropFrozen());
+  await glassDrawn(300);
+  if (mine !== shows) return;
   document.body.classList.remove('closed', 'closing');
   document.body.classList.add('open');
 });
 tb.on('tb-hide', () => {
+  shows++;
   document.body.classList.remove('open');
   document.body.classList.add('closing');
   setTimeout(() => {

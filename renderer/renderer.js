@@ -1,5 +1,5 @@
 'use strict';
-/* global enterPrefs, leavePrefs, showGroup, api, markdown, startBackdrop, stopBackdrop, voicePlaceholder, swapping, historyOpen, setHistory, chatsCleared, setChatMode, syncHint, syncHome, scopePlaceholder */
+/* global enterPrefs, leavePrefs, showGroup, api, markdown, startBackdrop, restBackdrop, backdrop, voicePlaceholder, swapping, historyOpen, setHistory, chatsCleared, chatMode, prefsComing, setChatMode, syncHint, syncHome, scopePlaceholder */
 const $ = (id) => document.getElementById(id);
 const root = $('root');
 const prompt = $('prompt');
@@ -166,7 +166,7 @@ function syncBar() {
   prompt.placeholder = listening ? listening : busy ? '' : !talking && typeof scopePlaceholder === 'function' && scopePlaceholder() ? scopePlaceholder() : attached.length ? (attached.length === 1 && attached[0].kind === 'picture' ? 'Ask about this picture, or just press Enter' : 'Ask about what you attached, or just press Enter') : talking ? 'Ask a follow-up' : `Search or ask${indexNote}${jobNote}`;
   $('clear').hidden = busy || !talking;
   $('talk').hidden = busy || !!listening;
-  $('bar-gear').hidden = busy || !!listening;
+  $('chats-btn').hidden = busy || !!listening;
   $('plus').disabled = busy;
   if (typeof syncHint === 'function') { syncHint(); syncHome(); }
 }
@@ -647,7 +647,6 @@ $('card-close').addEventListener('click', () => {
   setHistory(false);
 });
 $('card-gear').addEventListener('click', () => toggleSettings(true));
-$('bar-gear').addEventListener('click', () => toggleSettings(true));
 $('card-more').addEventListener('click', () => setHistory(!historyOpen));
 $('talk').addEventListener('click', () => api.voiceStart());
 $('plus').addEventListener('click', () => api.command('attach'));
@@ -709,7 +708,7 @@ api.on('hidden', () => {
   document.body.classList.add('closed');
   document.body.classList.remove('morphed', 'back'); // the next time it shows, the bar or the chat window pops in as a whole
   setThrough(false);
-  stopBackdrop(); // unsent attachments are dropped by main.js, which sends the empty list
+  if (!restBackdrop() && backdrop.keep) api.glassReady(false); // unsent attachments are dropped by main.js, which sends the empty list
   if (historyOpen) setHistory(false); // the bar opens alone again
 });
 api.on('open-settings', () => toggleSettings(true));
@@ -808,7 +807,11 @@ new ResizeObserver(() => {
     const limit = `${Math.max(180, room - (root.offsetHeight - panel.offsetHeight))}px`;
     if (panel.style.maxHeight !== limit) panel.style.maxHeight = limit;
   }
-  api.resize(root.offsetHeight);
+  // A window keeps room for its full height, also while a conversation alone takes less: growing then needs no new window
+  // size. And from the moment it is on its way: the bar still changing its height cut the window short for a frame.
+  const tall = document.body.classList.contains('chat') || (typeof chatMode !== 'undefined' && (chatMode || historyOpen)) || (typeof prefsComing !== 'undefined' && prefsComing);
+  const full = tall ? (parseFloat(document.documentElement.style.getPropertyValue('--hist-h')) || 0) + 152 : 0;
+  api.resize(Math.max(root.offsetHeight, full));
   drawBackdrops();
 }).observe(root);
 api.getState().then(applyState);

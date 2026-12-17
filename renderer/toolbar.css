@@ -1,5 +1,6 @@
 /* Selection toolbar: same glass as the Spotlight bar (style.css), smaller. */
 body.toolbar { --pad: 48px; }
+body.toolbar .glass { box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28); }
 body.toolbar .pill { overflow: visible; transition: --tint 0.5s ease; } /* the bar's own pill changes shape; this one never does */
 body.toolbar #stage { transform-origin: 50% 22px; }
 
