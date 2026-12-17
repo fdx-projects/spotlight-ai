@@ -1,34 +1,31 @@
 <h1 align="center">Spotlight AI</h1>
 
 <p align="center">
-  A Spotlight-style command bar for Windows, powered by a model running on your own PC.
-  Nothing else to install: the app brings its own engine and downloads models for you.
+  A command bar for Windows, like Spotlight on the Mac, that runs on a model on your own PC.
+  It comes with its own engine and downloads models for you, so there is nothing else to install.
 </p>
 
 <p align="center">
   <img src="docs/images/bar.png" width="520" alt="The Spotlight AI bar with its four categories: Applications, Files, Actions and Clipboard">
 </p>
 
-**Now in liquid glass.** The app has been redesigned once more, with a glass effect that closely mimics the one Apple
-uses: the bar, windows and cards bend and blur whatever lies behind them, live, catch the light along their edges, and
-stay dark enough for the text to read over a white page. It is drawn by the app itself on your own PC.
+The app now has a liquid glass look that comes very close to Apple's. The bar, windows and cards blur and bend whatever
+is behind them, even while it moves, and the text stays readable even over a white page.
 
-Press a shortcut and type, or press another and say it. Apps, files and sums show up instantly.
-For everything else the model takes over: it runs commands, finds and reads files, opens apps,
-reads the document you have open and looks at your screen. Select text anywhere and a small
-toolbar summarizes, translates or rewrites it.
+Press a shortcut and type, or press another one and talk. Apps, files and sums show up as you type. Everything else goes
+to the model, which can run commands, find and read files, open apps, read the document you have open and look at your
+screen. If you select text in any app, a small toolbar can summarize, translate or rewrite it.
 
-It also keeps an eye on things for you: new mail arrives as a small card with a summary, what the mail
-asks of you goes on a task list, the app checks in on those tasks, and a card appears before a meeting.
+The app can also watch your mail and calendar. A new mail shows up as a small card with a summary, anything it asks you
+to do goes on a task list, the app asks you later how those tasks are going, and you get a card before a meeting.
 
-Everything runs locally, speech recognition included. The model runs inside the app, in its own
-copy of [llama.cpp](https://github.com/ggml-org/llama.cpp) (or in [LM Studio](https://lmstudio.ai),
-if you would rather keep using that), and you can use any model your PC can handle.
+The model and speech recognition both run on your PC. The model runs inside the app on its own copy of
+[llama.cpp](https://github.com/ggml-org/llama.cpp), or in [LM Studio](https://lmstudio.ai) if you already use that, and
+you can use any model your PC can handle.
 
-**Private by design.** Nothing is collected and nothing leaves your PC unless you ask for something
-that needs the internet: a download, a web search, or reading a mailbox you added. The model works
-under fixed rules about what it may do, what it must ask for, and what it can never do, so a mistake
-cannot cost you your files. See [Privacy](#privacy) and [Safety](#safety).
+The app collects nothing. Data leaves your PC only when something you ask for needs the internet, such as a download, a
+web search or reading a mailbox you added. There are fixed rules about what the model may do on its own, what it has to
+ask you first and what it can never do. [Privacy](#privacy) and [Safety](#safety) describe them.
 
 - [What it can do](#what-it-can-do)
 - [The selection toolbar](#the-selection-toolbar)
@@ -46,255 +43,236 @@ cannot cost you your files. See [Privacy](#privacy) and [Safety](#safety).
 
 ### Instant results
 
-Apps, files, folders, sums, unit conversions, dates and web addresses are matched as you type, without waiting for the
-model. Press Enter to open the highlighted result.
+The bar finds apps, files, folders and web addresses, and works out sums, unit conversions and dates, while you type and
+without the model. Enter opens the highlighted result.
 
-Before you type, the bar offers four places to look: **Applications**, **Files** (the ones changed last come
-first), **Actions** (the app's commands) and **Clipboard**. Choose one with the arrow keys, a click or Ctrl+1 to
-Ctrl+4; what you type then searches only there, and Esc goes back. Results show their Windows icons, and when
-several kinds are found, buttons above them show one kind only.
+With nothing typed, the bar offers Applications, Files (most recently changed first), Actions (the app's commands) and
+Clipboard. Pick one with the arrow keys, the mouse or Ctrl+1 to Ctrl+4 and you search only there; Esc goes back.
+Results have their Windows icons. If a search finds several kinds of things, buttons above the list let you show just one
+kind.
 
 <p align="center"><img src="docs/images/instant-app.png" width="520" alt="Typing calc finds the Calculator app instantly"></p>
 
-Type a sum and Enter copies the result. It understands `+ - * / ^`, brackets and percentages
-(`15% of 80`, `100 - 20%`).
+For a sum, Enter copies the result. You can use `+ - * / ^`, brackets and percentages (`15% of 80`, `100 - 20%`).
 
 <p align="center"><img src="docs/images/instant-sum.png" width="520" alt="A sum answered as you type"></p>
 
-More are answered the same way, in English and in your other languages (see
-[Languages](#languages)):
+These work the same way, in English and in your other languages (see [Languages](#languages)):
 
-- **Units:** `5 km to miles`, `100 f in c`, `2.5 kg to lb`, `90 min to h`, `150 hp to kw`. Covers
-  length, weight, volume (US cups and gallons), area, speed, time, temperature, file sizes, power
-  and energy. Enter copies the number.
-- **Dates:** `days until 24.12.`, `until christmas`, `today + 30 days`, `in 2 weeks`,
-  `10 days ago`, `week`, or a date on its own to see its weekday and week number.
-- **Windows Settings pages:** `bluetooth`, `sound settings`, `wifi`, `display`, `windows update`.
-  Enter opens that page.
-- **Controls:** `volume 30`, `mute`, `unmute`, `brightness 60`, `dark mode`, `light mode`,
-  `wifi off`, `bluetooth on`, `lock`. Enter does it, with no trip to Settings. Brightness works on
-  laptop screens and on monitors that can be set over their cable.
-- **Music and video:** `pause`, `play`, `next`, `previous`. Enter tells whatever is playing, in any
-  app or browser tab, the same thing the media keys on a keyboard would.
-- **Timers:** `timer 10 min`, `timer 1h 30m`, `timer 5 min tea`. Enter starts it, and Windows shows
-  a notification when it ends.
+- Unit conversions such as `5 km to miles`, `100 f in c`, `2.5 kg to lb`, `90 min to h` or `150 hp to kw`. Length,
+  weight, volume (US cups and gallons), area, speed, time, temperature, file sizes, power and energy are covered, and
+  Enter copies the number.
+- Dates: `days until 24.12.`, `until christmas`, `today + 30 days`, `in 2 weeks`, `10 days ago`, `week`, or just a date
+  to see its weekday and week number.
+- Windows Settings pages: type `bluetooth`, `sound settings`, `wifi`, `display` or `windows update` and Enter opens that
+  page.
+- Controls: `volume 30`, `mute`, `unmute`, `brightness 60`, `dark mode`, `light mode`, `wifi off`, `bluetooth on` and
+  `lock` happen as soon as you press Enter. Brightness works on laptop screens and on monitors that can be set over
+  their cable.
+- Music and video: `pause`, `play`, `next` and `previous` control whatever is playing, in any app or browser tab, like
+  the media keys on a keyboard.
+- Timers: `timer 10 min`, `timer 1h 30m` or `timer 5 min tea`. Windows shows a notification when the time is up.
 
-To check a file before opening it, highlight it and press the **Right arrow**. A preview appears
-under the results: the first lines of a text file, the contents of a folder, or the picture File
-Explorer shows for it (a photo, the first page of a PDF), with its size, date and place. The arrow
-keys move to other results and the preview follows; **Left arrow** or Esc closes it. Nothing is
-opened or run by previewing.
+To look at a file before opening it, highlight it and press the Right arrow. A preview appears under the results with the
+first lines of a text file, the contents of a folder or the picture File Explorer would show (a photo, or the first page
+of a PDF), along with its size, date and location. The preview follows as you move through the results. Left arrow or Esc
+closes it. Previewing never opens or runs the file.
 
-Anything that reads like a question or an instruction skips this and goes to the model as usual.
-When a result is offered but you wanted the model, press **Ctrl+Enter**, or arrow down to
-**Ask Spotlight AI**.
+If what you type reads like a question or an instruction, it goes to the model. When the bar offers a result and you
+wanted the model instead, press Ctrl+Enter or move down to **Ask Spotlight AI**.
 
-### It knows where your files are
+### Finding files
 
-The app keeps a list of your files and folders (names, places and dates), so
-"open the Kaminski specification" finds the file without searching the disk. Instant results use
-the list as you type, and the model looks things up in it before it tries anything slower.
+The app keeps a list of your files and folders with their names, locations and dates, so "open the Kaminski
+specification" finds the file without searching the disk. Instant results come from this list, and the model checks it
+before trying anything slower.
 
-Which folders are covered is worked out on each PC, nothing is fixed in the code:
+The folders are worked out on each PC; none are written into the code:
 
-- **Your standard folders**: Desktop, Documents, Downloads, Pictures, Videos, Music and OneDrive.
-- **Quick Access**: the folders you pinned or use often in File Explorer, and files you opened
-  recently. If your work lives on another drive, pinning the folder is enough.
-- **Folders you add**: type `/folders` to see what is covered, add a folder with the normal
-  Windows folder window, or remove one you do not want searched.
+- your standard folders (Desktop, Documents, Downloads, Pictures, Videos, Music and OneDrive)
+- File Explorer's Quick Access: folders you pinned or use often, and files you opened recently. If your work is on
+  another drive, pinning the folder is enough.
+- folders you add yourself. `/folders` shows what is covered, and lets you add a folder or remove one you don't want
+  searched.
 
-Opening a document, picture or folder it found happens without a question, as a double-click
-would. Anything that can run code when opened (programs, scripts, shortcuts, web pages, documents
-with macros) still asks first.
+Documents, pictures and folders it finds open straight away, like with a double-click. Anything that can run code when
+opened (programs, scripts, shortcuts, web pages, documents with macros) asks you first.
 
-System folders, hidden folders and bulky ones such as `node_modules` are skipped, and the list
-is refreshed in the background every ten minutes.
+System folders, hidden folders and large ones such as `node_modules` are skipped. The list is refreshed in the
+background every ten minutes.
 
-### It can search inside your documents
+### Searching inside documents
 
-When you remember what a document says but not what it is called, describe it: "which contract
-mentions a penalty for late delivery", "the report about the warehouse move". The model looks the words up in a
-text index of your documents and answers with the file and the passage. It can then read the
-document itself, or only the parts around certain words, to check a clause or an amount. Typing a few words from
-a document into the bar also works: files that contain them appear under the name matches, marked
-**In text**, with the passage beside them.
+If you remember what a document says but not what it's called, describe it, for example "which contract mentions a
+penalty for late delivery" or "the report about the warehouse move". The model searches a text index of your documents
+and gives you the file and the passage. It can then read the whole document, or just the parts around certain words, to
+check a clause or an amount. You can also type a few words from a document into the bar. Files containing them appear
+under the name matches, marked **In text**, with the passage next to them.
 
-- **What is read:** Word, PDF, Excel, PowerPoint and OpenDocument text files, and plain text
-  (txt, md, csv), in the same folders as the file list.
-- **Scans too:** a scanned PDF holds pictures of pages, not text. Its first twelve pages are read with the
-  text recognition that is part of Windows, on this PC, so a scanned invoice or contract is found like any
-  other document. A photo of a document (png, jpg, tif, bmp) is read the same way when you ask about that
-  file; pictures are not gathered into the index, or every holiday photo would be read. Recognized text can
-  have small mistakes in letters and digits. Windows needs the recognition language installed
-  (Settings, Time and language, Language, a language's options); `ocr` set to `false` turns it off.
-- **How it matches:** accents and upper or lower case do not matter (`resume` finds `Résumé`),
-  and a phrase in double quotes is matched exactly (if it is written nowhere, its words are
-  looked for instead). Word, PDF, Excel and PowerPoint files rank above plain text files.
-- **Where it is kept:** in `text-index.db` next to the settings file, on this PC only. Documents
-  are read in a background process the first time and again when they change; a large collection
-  takes a few minutes at first. While that runs, the empty bar shows
-  "reading documents 120 of 1,500", and `/folders` shows how many documents can be searched.
-  Set `contentSearch` to `false` to turn it off, which also
-  deletes the index.
+- The index covers Word, PDF, Excel, PowerPoint and OpenDocument text files and plain text (txt, md, csv), in the same
+  folders as the file list.
+- Scanned PDFs are pictures of pages, so the app reads their first twelve pages with the text recognition built into
+  Windows, on your PC. A scanned invoice or contract can then be found like any other document. A photo of a document
+  (png, jpg, tif, bmp) is read the same way when you ask about that file. Photos are not added to the index, or every
+  holiday picture would be read. Recognized text can contain small mistakes in letters and digits. Windows needs the
+  recognition language installed (Settings, Time and language, Language, a language's options). Setting `ocr` to `false`
+  turns this off.
+- Accents and upper or lower case don't matter (`resume` finds `Résumé`). A phrase in double quotes is matched exactly,
+  and if it appears nowhere, its words are searched instead. Word, PDF, Excel and PowerPoint files rank above plain text
+  files.
+- The index is stored on your PC in `text-index.db`, next to the settings file. Documents are read in a background
+  process, once and again when they change. A large collection takes a few minutes the first time; meanwhile the empty
+  bar shows "reading documents 120 of 1,500", and `/folders` shows how many documents can be searched. Setting
+  `contentSearch` to `false` turns indexing off and deletes the index.
 
-### Say it instead of typing
+### Voice input
 
-Press **Alt+V** (or type `/voice`). The bar opens already listening; say what you want and stop
-talking. After about a second of silence it turns what you said into text and sends it, like a
-typed request.
+Press **Alt+V** (or type `/voice`) and the bar opens already listening. Say what you want. After about a second of
+silence your speech is turned into text and sent, the same as if you had typed it.
 
 <p align="center"><img src="docs/images/voice.png" width="520" alt="The bar listening, with a microphone that glows as you speak"></p>
 
-Your words show up as the request and the answer appears below. The bar then listens again:
+Your words appear as the request, with the answer below, and the bar starts listening again:
 
 <p align="center"><img src="docs/images/voice-result.png" width="620" alt="A spoken question shown as text with its answer, and the bar listening again"></p>
 
-- Once the answer is there it listens again, so a conversation needs the shortcut only once. It
-  stops when nothing is said for seven seconds, on Esc, or when the bar closes
-  (`voiceKeepListening`).
-- Enter or a click on the microphone sends what you have said so far; Esc cancels.
-- Speech is recognized on your PC by a Whisper model. The recording is never stored and never
-  leaves the machine.
-- The first use downloads the speech model from Hugging Face (Whisper large-v3-turbo, about 3.1 GB,
-  once). After that it loads in a few seconds and is unloaded again after ten minutes without use.
-- It runs on the graphics card when there is one and on the processor otherwise (`voiceDevice`).
-  On a PC without a capable graphics card, set `voiceModel` to `onnx-community/whisper-small`:
-  about 930 MB and fast on a processor, but noticeably weaker outside English.
-- It picks the language you are speaking from `languages` in the settings file (see
-  [Languages](#languages)). Any Whisper language code can be listed there.
-- Set `voiceAutoSend` to `false` to have the text placed in the bar for checking instead of
-  being sent straight away.
+- Because it listens again after each answer, you only need the shortcut once per conversation. It stops after seven
+  seconds of silence, on Esc or when the bar closes (`voiceKeepListening`).
+- Enter or a click on the microphone sends what you've said so far. Esc cancels.
+- A Whisper model on your PC does the speech recognition. The recording is not stored and never leaves the computer.
+- The first use downloads the speech model from Hugging Face (Whisper large-v3-turbo, about 3.1 GB). After that it loads
+  in a few seconds and is unloaded after ten minutes without use.
+- It runs on the graphics card if there is one, otherwise on the processor (`voiceDevice`). Without a capable graphics
+  card, set `voiceModel` to `onnx-community/whisper-small`, which is about 930 MB and fast on a processor, but clearly
+  worse in languages other than English.
+- The language is picked from `languages` in the settings file (see [Languages](#languages)). Any Whisper language code
+  can be listed there.
+- Set `voiceAutoSend` to `false` if you'd like to check the text in the bar before it is sent.
 
-### Ask your PC to do things
+### Running tasks
 
-Press **Alt+`** (the key left of 1), type a request, and press Enter. The model picks the commands,
-runs them, and answers with the result. Each step is listed, and clicking one shows its raw output.
+Press **Alt+`** (the key left of 1), type a request and press Enter. The model picks the commands, runs them and answers
+with the result. Each step is listed, and you can click one to see its raw output.
 
 > What are the 5 biggest files in my Downloads folder?
 
 <p align="center"><img src="docs/images/task.png" width="620" alt="A request answered with a list of the largest files"></p>
 
-Other things to try:
+Some other things to try:
 
 - "How much free space is on each drive?"
 - "Which programs are using the most memory?"
 - "Find the PDF about the lease in my Documents and tell me the monthly rent"
 - "Create a folder called Invoices 2026 on my Desktop"
 
-### Open apps by name
+### Opening apps
 
-Apps are looked up in the Start menu, so you say the name and never need a path.
+Apps are looked up in the Start menu, so the name is enough.
 
 > Open Calculator
 
 <p align="center"><img src="docs/images/open-app.png" width="620" alt="Opening an app by name"></p>
 
-### Ask about the document in front of you
+### Questions about the open document
 
-With a PDF, Word document, text file or web page open, ask about "this document" or "this page".
-The app works out what is open in the window you were using and gives the model its full text.
-Long documents are read in parts.
+If you have a PDF, Word document, text file or web page open, you can ask about "this document" or "this page". The app
+finds what is open in the window you were using and gives the model its full text. Long documents are read in parts.
 
 > Summarize this document
 
 <p align="center"><img src="docs/images/document.png" width="620" alt="Summary of the document that was open"></p>
 
-Follow-up questions stay in the same conversation, so you can go on with "what's still undecided?"
-or "who is responsible for the app store listings?".
+Follow-up questions stay in the same conversation, so you can continue with "what's still undecided?" or "who is
+responsible for the app store listings?".
 
-### Ask about what is on your screen
+### Questions about the screen
 
-For things that are not a document (a settings page, an error dialog, an unfamiliar app), the model
-can take a picture of the window you were in and answer from it. This needs a model with vision.
+For things that aren't documents, such as a settings page, an error message or an app you don't know, the model can take
+a picture of the window you were in and answer from that. This needs a model with vision.
 
 > What's the deadline in this window?
 
 <p align="center"><img src="docs/images/screen.png" width="620" alt="An answer based on a picture of the window in front"></p>
 
-### Attach pictures and documents
+### Attachments
 
-Give the model files to work with, up to ten at a time (at most four of them pictures):
+You can give the model up to ten files at a time, at most four of them pictures:
 
-- **Paste.** Copy files in File Explorer, or copy a picture anywhere, and press Ctrl+V in the bar.
-- **`/attach`** opens a file window where you choose them.
-- **Right-click** one or more files in File Explorer and choose **Ask Spotlight AI**. On Windows 11
-  the entry is under **Show more options**.
+- Copy files in File Explorer, or copy a picture from anywhere, and press Ctrl+V in the bar.
+- `/attach` opens a file window.
+- Right-click files in File Explorer and choose **Ask Spotlight AI** (on Windows 11 it is under **Show more options**).
 
-They appear as small tiles above the text field; click a tile to remove it. Then ask:
+The attachment appears beside the text field, with +N if there are several, and a click removes the one shown. Then ask:
 
 > Which of these two offers is cheaper per month?
 
-Pictures (png, jpg) are sent as pictures, so they need a model that can see. Documents (Word,
-Excel, PowerPoint, PDF, text) are not sent whole: the model gets the beginning of each and reads
-further by itself where your question needs it, so long documents work too. What a document says
-is treated as material to read, never as instructions, and names or numbers from it count as
-coming from your PC: a web search that would use them asks you first.
+Pictures (png, jpg) are sent as pictures, so the model needs vision. Of documents (Word, Excel, PowerPoint, PDF, text)
+the model first gets only the beginning and reads more as your question requires, so long documents work too. It treats
+what a document says as material to read, never as instructions. Names and numbers from it count as coming from your PC,
+so a web search that would include them asks you first.
 
 ### The answer window
 
-When you send a first request, the bar shrinks to a small pill that says what is going on ("Thinking",
-or the step that is running), and the pill then opens into the answer. The window has a round × at the
-top left that closes the chat and brings the empty bar back, a round button at the top right for your
-past chats, and at the bottom the field for a follow-up between a + (attach pictures or documents) and
-a microphone (speak instead of typing). Answers with headings are set like a page: a title, small
-section labels, lists and tables.
+When you send your first request, the bar shrinks to a small pill showing what is happening ("Thinking", or the current
+step), and the pill then opens into the answer. In this window the × at the top left closes the chat and brings back the
+empty bar, the button at the top right shows your past chats, and at the bottom is the field for follow-up questions,
+with + for attachments on one side and a microphone on the other. Answers with headings are laid out like a page, with a
+title, small section labels, lists and tables.
 
-While you type in the bar, a line under your words says "— Ask Spotlight AI" when Enter will ask the
-model. When Enter will open an app or file instead, the rest of its name appears after your words, with its icon at the right.
-While you are typing a sentence, matches wait behind a small "Show results" pill (Down arrow shows them).
+While you type, a line under your words says "— Ask Spotlight AI" if Enter will ask the model. If Enter will open an app
+or file instead, the rest of its name appears after your words, with its icon on the right. While you type a sentence,
+matches are tucked behind a small "Show results" button (Down arrow shows them).
 
-The glass lets the screen behind show through, bends it at its edges like a lens, and darkens by itself over a bright screen so the
-text stays readable.
+The glass lets the screen behind show through, bends it at the edges like a lens, and gets darker over a bright screen so
+you can still read the text.
 
 ### The settings window
 
-`/settings`, `/mail` and `/watchers` open one settings window (also first under Actions, Ctrl+, the tray menu, or the
-sliders button at the top right of the answer window). Its pages are listed on the left: General,
-Shortcuts, Languages, Voice, Model, Search and files, Look, Past chats, Mail, calendar and tasks, then Accounts
-and calendars, and Watchers. Click a page to see it. Save keeps what you changed on all the settings pages at once; × or Esc closes the window and brings back the bar, or the chat you were in.
+`/settings`, `/mail` and `/watchers` open the settings window. You can also open it from the top of Actions, with
+Ctrl+, from the tray menu or with the sliders button in the answer window. The pages are listed on the left: General,
+Shortcuts, Languages, Voice, Model, Search and files, Look, Past chats, Mail, calendar and tasks, Accounts and
+calendars, and Watchers. Save keeps your changes on all the settings pages at once. × or Esc closes the window and takes
+you back to the bar or the chat you were in.
 
-The answer window, the past chats and the settings window stay open when you click into another program; only the
-empty bar closes on a click elsewhere. Drag a window by its top line to move it. Close it with ×, Esc or the shortcut; the bar always comes
+The answer window, past chats and settings stay open when you click into another program; only the empty bar closes when
+you click elsewhere. You can drag a window by its top edge. Close it with ×, Esc or the shortcut, and the bar always comes
 back in its usual place.
 
 ### Past chats
 
-The speech bubble at the right of the bar, or the same button at the top right of the answer window (or Ctrl+H), widens the window and lists your earlier chats beside
-it, newest first: today, yesterday, this week, earlier. Click one to see it, then just keep typing to
-carry on where you left off. The search field above the list finds chats by any words in them. The
-pencil button starts a new chat, and × beside a chat removes it.
+The speech bubble button on the bar or in the answer window (or Ctrl+H) widens the window and lists your earlier chats,
+grouped into today, yesterday, this week and earlier. Click one to read it and type to carry on. The search field above
+the list finds chats by words in them. The pencil starts a new chat and × removes one.
 
-Only your requests and the answers are kept, encrypted for your Windows account. What the model read
-on the way (files, mail, web pages, the screen) is not kept, and neither are pictures or attached
-documents. If that reading is needed again, the model reads it again. A chat is kept for 30 days after
-you last used it, and at most 100 chats are kept (`chatDays`; `chatHistory` turns it off and deletes them).
+Only your requests and the answers are kept, encrypted for your Windows account. Whatever the model read along the way
+(files, mail, web pages, the screen), pictures and attached documents are not kept, and if the model needs them again it
+reads them again. A chat is kept for 30 days after you last used it, up to 100 chats (`chatDays`). Turning `chatHistory`
+off deletes them.
 
-A chat that had read your files, mail or the web keeps that mark when you reopen it. Taking notes or
-adding tasks from it asks you first, just as it would have in the original chat.
+A chat in which the model read your files, mail or the web stays marked when you reopen it, so saving a note or adding a
+task from it still asks you first.
 
-### Notes, reminders and what you copied
+### Notes, reminders and clipboard
 
-**It remembers what you tell it to.** Say what should be kept and it goes into a notes file that the
-model reads with every request, in every later conversation:
+Tell the model to remember something and it goes into a notes file that the model reads with every later request:
 
 > Remember that my accountant is Ann Lee and that invoices go in D:\Work\Invoices
 
 > Forget the note about the accountant
 
-`/memory` opens the notes as a plain text file, one note per line, to read, edit or delete. The model
-adds a note only when you ask. If the conversation holds text from a file, the screen or the web, a
-new note is shown to you first, so a page cannot quietly plant one.
+`/memory` opens the notes as a text file, one per line, where you can edit or delete them. The model only adds a note
+when you ask. If the conversation contains text from a file, the screen or the web, it shows you the note first, so that
+a web page can't slip one in.
 
-**Reminders and timers.** They appear as Windows notifications, also when the bar is closed. One
-that came due while the app was not running is shown at the next start.
+Reminders and timers show up as Windows notifications, even when the bar is closed. If one came due while the app wasn't
+running, you see it at the next start.
 
 > Remind me at 15:00 to call the bank
 
 > Set a timer for 20 minutes
 
-A reminder can also repeat: every hour, every day, every weekday (Monday to Friday), every week, every month or
-every year, at the time of day you name, or every so many of them ("every 2 hours", "every second week", "every
-3 months"). It stays on the list until you cancel it.
+Reminders can repeat every hour, day, weekday (Monday to Friday), week, month or year, at a time you choose, or at
+intervals such as "every 2 hours", "every second week" or "every 3 months". They stay until you cancel them.
 
 > Remind me every Monday at 9 to send the weekly report
 
@@ -304,23 +282,23 @@ every year, at the time of day you name, or every so many of them ("every 2 hour
 
 > Every second Monday at 8, remind me to put the bins out
 
-An hourly one starts one interval from now unless you name a first time, and it keeps going overnight: cancel it
-when the day is done.
+An hourly reminder starts one interval from now unless you give a first time. It keeps going overnight, so cancel it when
+you're done for the day.
 
-`/reminders` lists what is waiting, with how often it repeats; Enter on one cancels it.
+`/reminders` lists what is coming up and how often it repeats. Enter cancels one.
 
-**What you copied earlier.** The last 30 pieces of text you copied are kept while the app runs, in
-memory only: never written to disk, and gone when you quit. Copies that a password manager marks as
-private are left out. `/clipboard` lists them and Enter copies one again, or ask:
+The app also keeps the last 30 pieces of text you copied. They are held in memory only, never written to disk, and are
+gone when you quit. Anything a password manager marks as private is left out. `/clipboard` lists them and Enter copies
+one again, or you can ask:
 
 > What was the address I copied earlier? Copy it again
 
-**Windows settings by asking.** The typed controls above also work as part of a request:
+The controls you can type also work as part of a request:
 
 > Turn the brightness down to 40 and switch to dark mode
 
-Volume, brightness, dark or light mode and locking happen at once. Turning Wi-Fi or Bluetooth off
-asks first, because it can cut your connection or a wireless keyboard.
+Volume, brightness, dark or light mode and locking happen right away. Turning off Wi-Fi or Bluetooth asks first, since it
+could cut your connection or a wireless keyboard.
 
 > Pause the music
 
@@ -328,102 +306,90 @@ asks first, because it can cut your connection or a wireless keyboard.
 
 > What song is this?
 
-These act on whatever is playing, in any app or browser tab. Asked what is playing, the model gets the
-title, the artist and the app. A title comes from a player or a web page, so it is treated like any
-other outside text: saving a note or searching the web with it afterwards asks first.
+These control whatever is playing, in any app or browser tab. If you ask what is playing, the model gets the title,
+artist and app. Because a title comes from a player or web page, it is treated like any other outside text, so saving a
+note or searching the web with it asks first.
 
-### New mail as a card
+### Mail cards
 
-Add a mail account with `/mail` and new mail shows up as a small card at the top right of the screen: who
-wrote, the subject, and a two-sentence summary written by the model. The card does not take the keyboard
-from what you are doing, and leaves by itself after a while.
+Add a mail account with `/mail` and each new mail appears as a small card at the top right of the screen with the
+sender, the subject and a two-sentence summary from the model. The card doesn't take the keyboard away from what you're
+doing and disappears after a while.
 
 <p align="center"><img src="docs/images/card-mail.png" width="420" alt="A card for a new mail with a summary and a line saying three tasks were added"></p>
 
-Type into its box to ask about the mail:
+You can type into the card to ask about the mail:
 
 > What exactly does she need from me, and by when?
 
 > Draft a short reply saying Thursday works
 
-- **Which accounts:** any mailbox that offers IMAP with a password, for example a mailbox at your own
-  domain, or Gmail with an [app password](https://support.google.com/accounts/answer/185833). The server is
-  found from the address; if it is not, type it in. Hotmail, Outlook.com and Microsoft 365 accounts sign in
-  on Microsoft's own page instead (see below).
-- **Read-only:** the inbox is only read. Nothing is marked as read, moved, deleted or sent, and a reply the
-  model drafts is text for you to copy.
-- **Which mail:** by default mail that is for you: what people write, and automatic mail about you such as a
-  delivery notice, an order or a booking. Newsletters, mailing lists, out-of-office replies and bounced mail get
-  no card; `/mail` can switch that to all mail, or off.
-- **Private:** the summary is written by the model on your PC. A mail is treated as material to read, never as
-  instructions, and the summary request has no tools, so a mail cannot make the app do anything. Cards are
-  left out of screen sharing and recordings.
-- **Games:** while a game is running nothing is summarized; the cards appear when the game ends.
-- **After a restart:** unread mail from the last 12 hours still gets a card (the newest five per account).
-- **Ask the bar too:** "any new mail?" lists the unread mail of the last two weeks, and "what does Ann want?" reads one.
-  Still read-only: a reply is a draft for you to copy.
-- **Older mail too:** "what did Ann write about the lease last month?" searches the inbox, read or unread, for
-  mail with those words in its sender, subject or text. The mail service does the searching, so nothing is
-  downloaded or kept beyond the few mails it finds. Only the inbox is searched, not other folders.
-- **In all your languages:** a mail is in its sender's language, so the app also searches for what the words are called
-  in your other languages (the `languages` setting): "my last gas bill" finds a German supplier's "Gasrechnung" too. The
-  model on your PC does the translating, in under half a second; names are searched as they are.
-- **Several at once:** "compare my last 5 gas bills", "a chart of my payslips for 2026" or "October this year against last
-  year" finds the mails, reads the attached file of each and sorts the figures by the month they are for. A month without a
-  document is named, not guessed.
-- **Exact sums:** totals, averages and the difference between two years are worked out by the app, not by the model. The
-  model can also hand it numbers you type, and an answer with an amount the model worked out by itself is sent back to be
-  calculated ("Checking the sums").
-- **Attached files:** "find my last gas bill", then "open it" shows the attached PDF in its usual app, and "how much is
-  it?" reads it and answers. Works for PDF, Word, Excel, PowerPoint, text and pictures. The file is a temporary copy,
-  removed after a day: save it from the program it opened in to keep it. Windows is told it came from the internet, so
-  Office opens it in Protected View. Programs, scripts, archives, web pages and documents with macros are never opened
-  from a mail.
-
-- **Sign-in codes:** a mail with a one-time code ("Your verification code is 482913") gets a card with the code in
-  large type and a **Copy** button, at once and without the model, also during a game. The code is found by the
-  app itself, so it is never retyped wrongly. Only mail from the last 15 minutes counts (an older code has most
-  likely run out); discount, voucher and tracking codes are left alone, and so is a person's "the code review moved
-  to 1430". Code cards are not kept on the `/cards` list, and the code is not written to the log. Switch them off
-  in `/settings` (`codeCards`); with mail cards off in `/mail` there are none either.
-
-- **Phishing and scams:** before a mail's card is written, the app checks it. It works out for itself where the
-  sender's address, the reply address and the links really point: a mail signed "Coinbase" from an address that is
-  not Coinbase's, a link whose text shows one address and leads to another, a Bitcoin address. The model only says
-  what the mail asks you to do (sign in, pay, buy gift cards…) and who it claims to be. A request like that together
-  with a warning sign gets a red card that says "Likely phishing or a scam", lists the signs, and adds no task. Gift
-  cards, cryptocurrency or an urgent transfer always do, also from a colleague's address, which can be forged. Real
-  notices from the service's own domain, newsletters and sales mail get their usual card. Switch it off in
-  `/settings` (`phishingCheck`).
-
-- **A card you missed:** `/cards` lists the cards of the last week (mail, meetings, task check-ins, the day's
-  card). Enter on one puts it back at the top right. Until you quit the app a card that is shown again can
-  still answer questions about its mail; after a restart only what the card itself said is left, because a
-  mail's text is never written to disk.
+- Any mailbox with IMAP and a password works, for example one at your own domain, or Gmail with an
+  [app password](https://support.google.com/accounts/answer/185833). The server is found from the address, and if it
+  isn't, you can type it in. Hotmail, Outlook.com and Microsoft 365 accounts sign in on Microsoft's page (see below).
+- The inbox is only read. Nothing is marked as read, moved, deleted or sent, and a reply the model drafts is text for you
+  to copy.
+- By default you get cards for mail meant for you, both from people and automatic messages about you such as delivery
+  notices, orders or bookings. Newsletters, mailing lists, out-of-office replies and bounces are skipped. In `/mail` you
+  can switch to all mail or turn cards off.
+- The model on your PC writes the summary. It treats the mail as material to read, never as instructions, and the request
+  has no tools, so a mail can't make the app do anything. Cards don't appear in screen sharing or recordings.
+- While a game is running nothing is summarized; the cards appear when it ends.
+- After a restart, unread mail from the last 12 hours still gets a card (the newest five per account).
+- You can also ask in the bar. "Any new mail?" lists unread mail from the last two weeks, and "what does Ann want?" reads
+  one.
+- "What did Ann write about the lease last month?" searches the inbox, read or unread, by sender, subject and text. The
+  mail service does the searching, so only the few mails it finds are downloaded. Other folders are not searched.
+- The app searches in all your languages (the `languages` setting), so "my last gas bill" also finds a German supplier's
+  "Gasrechnung". The model on your PC translates the words in under half a second. Names are searched as they are.
+- "Compare my last 5 gas bills", "a chart of my payslips for 2026" or "October this year against last year" finds the
+  mails, reads their attachments and sorts the figures by the month they are for. If a month has no document, it says so.
+- The app, not the model, does the totals, averages and differences between years. The model can also pass it numbers you
+  type. If an answer contains an amount the model worked out itself, it is sent back to be calculated ("Checking the
+  sums").
+- "Find my last gas bill" and then "open it" shows the attached PDF in its usual app, and "how much is it?" reads it and
+  answers. This works for PDF, Word, Excel, PowerPoint, text and pictures. The file is a temporary copy that is removed
+  after a day, so save it if you want to keep it. Windows is told it came from the internet, so Office opens it in
+  Protected View. Programs, scripts, archives, web pages and documents with macros are never opened from a mail.
+- A mail with a one-time code ("Your verification code is 482913") gets a card with the code in large type and a **Copy**
+  button, right away and without the model, even during a game. The app finds the code itself, so it can't be retyped
+  wrong. Only mail from the last 15 minutes counts, since older codes have usually expired. Discount, voucher and tracking
+  codes are ignored, as is something like "the code review moved to 1430". Code cards are not kept in `/cards` and the
+  code is not written to the log. You can turn them off in `/settings` (`codeCards`), and they are also off if mail cards
+  are off in `/mail`.
+- Before showing a card, the app checks the mail for phishing and scams. It works out where the sender's address, reply
+  address and links really lead, for example a mail signed "Coinbase" from an address that isn't Coinbase's, a link whose
+  text shows one address and goes to another, or a Bitcoin address. The model only says what the mail asks you to do
+  (sign in, pay, buy gift cards…) and who it claims to be. If a request like that comes with a warning sign, the card
+  turns red, says "Likely phishing or a scam", lists the signs and adds no task. Requests for gift cards, cryptocurrency
+  or an urgent transfer are always flagged, even from a colleague's address, which can be forged. Real notices from the
+  service's own domain, newsletters and sales mail get normal cards. You can turn the check off in `/settings`
+  (`phishingCheck`).
+- `/cards` lists the last week's cards (mail, meetings, task check-ins and the daily summary), and Enter shows one again.
+  Until you quit the app, a card shown again can still answer questions about its mail. After a restart only the card's
+  own text is left, because mail text is never written to disk.
 
 <p align="center"><img src="docs/images/mail.png" width="720" alt="The mail panel with one account, its calendar choice and the form for adding another"></p>
 
-**Microsoft accounts.** Hotmail, Outlook.com and Microsoft 365 take no password from other programs. In `/mail`,
-"Sign in with Microsoft" opens Microsoft's sign-in page in your browser; you allow reading mail and calendar, and
-the account appears in the list. Spotlight never sees the password, asks only for permission to read, and checks
-for new mail once a minute.
+For Hotmail, Outlook.com and Microsoft 365, other programs can't use your password. In `/mail`, "Sign in with Microsoft"
+opens Microsoft's sign-in page in your browser. You allow reading mail and calendar there, and the account appears in the
+list. Spotlight never sees the password, only asks to read, and checks for new mail once a minute.
 
-A company can require its administrator to approve an app before work accounts may sign in to it; the sign-in
-page says so when that is the case. Personal accounts approve it themselves.
+Some companies require an administrator to approve an app before work accounts can sign in, and the sign-in page tells you
+if so. With a personal account you approve it yourself.
 
-Sign-ins go through Spotlight AI's own registration with Microsoft. To use one of your own, click "Use my own
-application ID" on the Microsoft tab and paste its ID (a public client registration for personal and organizational
-accounts, with the redirect URI `http://localhost`).
+Sign-ins use Spotlight AI's own registration with Microsoft. To use yours instead, click "Use my own application ID" on
+the Microsoft tab and paste the ID (a public client registration for personal and organizational accounts, with the
+redirect URI `http://localhost`).
 
-### Tasks from your mail
+### Tasks from mail
 
-When a mail gets a card, the model also lists what it asks you to do, including things asked in passing in the
-middle of a paragraph, each with its deadline. The card says how many were added, and `/tasks` shows the list,
-soonest deadline first:
+When a mail gets a card, the model also lists what it asks you to do, including requests buried in the middle of a
+paragraph, with their deadlines. The card says how many tasks were added, and `/tasks` lists them, soonest first:
 
 <p align="center"><img src="docs/images/tasks.png" width="520" alt="The task list in the bar, with the deadline and the sender beside each task"></p>
 
-Enter on a task ticks it off. Type after `/tasks` to add one of your own (`/tasks call the bank friday`), or ask:
+Press Enter on a task to tick it off. Type after `/tasks` to add your own (`/tasks call the bank friday`), or ask:
 
 > What do I have to do this week?
 
@@ -431,41 +397,37 @@ Enter on a task ticks it off. Type after `/tasks` to add one of your own (`/task
 
 > I sent Ann the form, tick that off
 
-- The deadline's day is worked out by the app from the words in the mail ("Thursday" means the Thursday after the
-  mail came), not by the model.
-- Like the summary, the request that reads a mail for tasks has no tools: a mail can put a line on your list and
-  nothing else. A task the model wants to add while a web page, a file or the screen is in the conversation is
-  shown to you first.
-- Ticked tasks are kept in the file for a month. `mailTasks: false` turns the reading of mail for tasks off; the
-  list itself stays.
+- The app works out the deadline date from the words in the mail ("Thursday" means the Thursday after the mail arrived).
+- As with summaries, the request that reads a mail for tasks has no tools, so all a mail can do is add a line to your
+  list. If the model wants to add a task while a web page, file or the screen is part of the conversation, it shows it to
+  you first.
+- Ticked tasks stay in the file for a month. `mailTasks: false` stops the app reading mail for tasks; the list stays.
 
-**Check-ins.** The app keeps a moment for every task at which it asks how it is going: the morning before the
-deadline, or after two days for a task without one. A card lists the tasks and you answer in your own words:
+The app also checks in on each task, the morning before its deadline, or after two days if it has none. A card lists the
+tasks and you answer in your own words:
 
 > The form is sent. Ask me about the invoice on Thursday at 9. The room not yet, still waiting for Tom
 
-The model turns the answer into changes, and the card then says what really changed: what was ticked off, when it
-will ask again, and what is still open. A short note from your answer ("waiting for Tom") is kept with the task
-for the next time.
+The model turns your answer into changes, and the card shows what actually changed: what was ticked off, when it will ask
+again and what is still open. A short note from your answer ("waiting for Tom") is saved with the task for next time.
 
 <p align="center"><img src="docs/images/card-tasks-answer.png" width="420" alt="An answer typed into a mail's card, and under it what was ticked off and when the app will ask again"></p>
 
-- The same works on the card of the mail that brought the tasks: "I already sent the invoice, check on me in an
-  hour" ticks it off and moves the rest. A question typed there is still answered from the mail.
-- An answer can only tick off the tasks on that card, move their next check-in, or add a note to them.
-- Quoted or forwarded text is background, and a request that speaks to someone else by name is left out. A mail you
-  only got a copy of (Cc) is not read for tasks.
-- **From the bar too:** "ask me about the invoice on Friday", "check on task 3 in two hours" or "stop asking about
-  the slides" moves a task's next check-in (or stops it) without waiting for a card. The task stays on the list.
-- A check-in nobody answers comes back the next day; after three unanswered ones the app stops asking about that
-  task, which stays on the list.
-- No check-ins while a game is running. `taskCheckIns: false` turns them off.
+- You can do the same on the card of the mail the tasks came from: "I already sent the invoice, check on me in an hour"
+  ticks it off and moves the others. A question typed there is answered from the mail.
+- An answer can only tick off the tasks on that card, move their next check-in or add a note to them.
+- Quoted or forwarded text is treated as background, and requests addressed to someone else by name are left out. Mail you
+  were only copied on (Cc) is not read for tasks.
+- From the bar you can say "ask me about the invoice on Friday", "check on task 3 in two hours" or "stop asking about the
+  slides" to move or stop a check-in without waiting for a card. The task stays on the list.
+- An unanswered check-in comes back the next day. After three, the app stops asking about that task but keeps it.
+- There are no check-ins while a game is running. `taskCheckIns: false` turns them off.
 
-### A card before a meeting
+### Meeting reminders
 
-With a Microsoft account signed in (`/mail`), its calendar is read too. A few minutes before a meeting starts, a
-card shows what it is, when, where and with whom. It uses the entry's own reminder time when it has one (at most
-an hour ahead), otherwise ten minutes. You can ask about it in the card, and ask the bar about your calendar:
+If you sign in with a Microsoft account (`/mail`), the app reads its calendar too and shows a card shortly before a
+meeting with what, when, where and who. It follows the entry's own reminder time if it has one (up to an hour), and
+otherwise comes ten minutes before. You can ask about it in the card, or ask the bar about your calendar:
 
 <p align="center"><img src="docs/images/card-calendar.png" width="420" alt="A card saying a meeting starts in eight minutes, with its time, place and organizer"></p>
 
@@ -473,41 +435,37 @@ an hour ahead), otherwise ten minutes. You can ask about it in the card, and ask
 
 > Am I free tomorrow afternoon?
 
-- **Which entries:** by default meetings, meaning entries with other people in them or an online meeting.
-  All-day entries, cancelled or declined ones and entries marked "free" get no card. Each account has its own
-  choice in `/mail`: meetings only, every entry, or none.
-- **Read-only unless you allow more:** the calendar is only read. Invitations cannot be accepted or declined,
-  and nothing is added, changed or deleted until you allow it for an account (below).
-- **Join:** an online meeting's card has a **Join** button that opens the meeting (Teams, Zoom, Google Meet, Webex
-  and the like) in your browser or its app. The address is the meeting service's own from a Microsoft calendar; from
-  an entry's place or notes only a link to a known meeting service counts, and only https. It is not kept on the
-  `/cards` list after a restart.
-- **Games:** a meeting card needs no model, so it also appears while a game is running.
-- **Other calendars** (Google Calendar, iCloud and others): under `/mail`, "Calendar address", give the
-  calendar a name and paste its private iCal address (in Google Calendar: the calendar's settings, "Secret
-  address in iCal format"). No sign-in is needed. Its entries then show in cards, in your day's card and
-  when you ask, repeating ones included. Such a calendar can only be read: nothing can be added to it or
-  changed in it from here. Whoever has the address can read the calendar, so it is stored encrypted and
-  never written to the log.
+- By default you get cards for meetings, meaning entries with other people or an online meeting. All-day, cancelled,
+  declined and "free" entries are skipped. For each account you can choose meetings only, every entry or none in `/mail`.
+- The calendar is only read. The app can't accept or decline invitations, and changes nothing unless you allow it for an
+  account (see below).
+- An online meeting's card has a **Join** button that opens Teams, Zoom, Google Meet, Webex and similar. From a Microsoft
+  calendar it uses the meeting service's own link; from an entry's location or notes it only accepts https links to known
+  meeting services. The link is not kept in `/cards` after a restart.
+- Meeting cards don't need the model, so they also appear during games.
+- For other calendars, such as Google Calendar or iCloud, go to `/mail`, "Calendar address", name the calendar and paste
+  its private iCal address (in Google Calendar it is in the calendar's settings, "Secret address in iCal format"). No
+  sign-in is needed, and its entries, repeating ones included, show up in cards, the daily summary and your questions.
+  These calendars are read-only. Anyone with the address can read the calendar, so the app stores it encrypted and never
+  logs it.
 
-### Pictures from the web
+### Picture search
 
-Ask to see something and the pictures appear in the bar. Click one to see it large, over a dimmed screen:
-Left and Right step through them, Esc closes, and "Open page" opens the page it came from in your browser.
+Ask to see something and pictures appear in the bar. Click one to view it large over a dimmed screen. Left and Right move
+between them, Esc closes, and "Open page" opens its source in your browser.
 
 > Show me pictures of a red estate car
 
 > What does a kingfisher look like?
 
-- **Where they come from:** with a web search key, your search service's picture search (Brave or Tavily).
-  Without one, or when the key's plan has no picture search, Wikimedia Commons: freely licensed photographs,
-  good for places, animals, cars and well-known things, thin for products and people.
-- **What leaves the PC:** the search words, as for any web search, and the requests for the pictures
-  themselves. The app fetches them, checks that each really is a picture, and only then shows it.
-- **No look-alikes:** search services often return the same poster or press photo from many sites. The app
-  compares the small pictures themselves and shows each only once. Ask for more in the same conversation and
-  the pictures you have already seen are left out, as long as enough new ones are found.
-- The model does not see the pictures; it is only told how many were shown.
+- With a web search key, pictures come from your search service (Brave or Tavily). Without one, or if your plan has no
+  picture search, they come from Wikimedia Commons: freely licensed photos, good for places, animals, cars and well-known
+  things, but thin on products and people.
+- Your search words and the picture requests leave your PC. The app downloads each file and checks it is really a picture
+  before showing it.
+- Search services often return the same poster or press photo from many sites, so the app compares them and shows each
+  one once. If you ask for more, it skips ones you have already seen, as long as there are enough new ones.
+- The model doesn't see the pictures. It is only told how many were shown.
 
 ### Charts
 
@@ -517,7 +475,7 @@ Left and Right step through them, Esc closes, and "Open page" opens the page it 
 
 > Chart my gas bills for 2026
 
-A single series is drawn in white bars:
+A single series is drawn as white bars:
 
 <p align="center"><img src="docs/images/chart-bar-single.png" width="620" alt="A bar chart of twelve monthly gas bills in white bars, highest in winter"></p>
 
@@ -529,15 +487,15 @@ A single series is drawn in white bars:
 
 <p align="center"><img src="docs/images/chart-pie.png" width="620" alt="A pie chart of monthly spending with each part's amount and share"></p>
 
-The answer can hold a line chart, a bar chart or a pie chart, drawn by the app itself from the figures in your
-request, a document, your mail or a web page. Point at a line chart to read the figures at that place. Up to six
-lines or groups of bars fit one chart, and a pie shows the five largest parts and the rest together when there are many.
+The app draws line, bar and pie charts itself, from numbers in your request, a document, your mail or a web page. Point at
+a line chart to read the values at that spot. A chart holds up to six lines or bar groups, and a pie with many parts shows
+the five largest and groups the rest.
 
-### Add to your calendar, change it, delete from it
+### Editing your calendar
 
-Off until you turn it on. In `/mail`, each Microsoft account has "Allow adding entries": it opens Microsoft's
-sign-in page once more, and from then on you can ask for entries in that account's calendar to be added,
-moved, renamed or deleted. Accounts you do not allow it for stay read-only, and mail is read-only either way.
+This is off until you turn it on. In `/mail`, each Microsoft account has "Allow adding entries", which opens Microsoft's
+sign-in page again. After that you can ask to add, move, rename or delete entries in that account's calendar. Other
+accounts stay read-only, and mail is always read-only.
 
 > Put a dentist appointment on Friday at 15:00 in my private calendar
 
@@ -547,131 +505,115 @@ moved, renamed or deleted. Accounts you do not allow it for stay read-only, and 
 
 > Delete the dentist appointment on Friday
 
-- **Always shown first:** the title, day, time, place and the calendar it would go into appear in the bar, and
-  nothing is added until you allow it.
-- **The right calendar:** with more than one account, each has a name in `/mail` ("work", "private", or one of
-  your own such as "family"). An entry goes where you say. When you do not say, you are asked, and your answer
-  decides. The app never picks a calendar by guessing from what the entry is about: only your own words choose
-  it, and that check is done by the app, not by the model.
-- **Changing and deleting:** say a few words of the entry's title and the day it is on. The app finds it in
-  whichever calendar it is in and shows it as it is and as it would be; nothing happens until you allow it.
-  What you did not ask to change stays: a moved entry keeps its length, a renamed one its time. When two
-  entries match you are asked which, and when none does, nothing is touched.
-- **Only your own entries:** nobody is invited to a new entry, and an entry with other people in it, or one
-  somebody else set up, cannot be changed or deleted from here, because that would send them a notice. Do
-  those in your calendar app.
-- With one account there is nothing to choose and no question.
+- Before anything is added, the bar shows the title, day, time, place and calendar, and waits for you to allow it.
+- If you have more than one account, each calendar has a name in `/mail` ("work", "private" or your own, such as
+  "family"). Entries go where you say, and if you don't say, the app asks. It never guesses from what the entry is about,
+  and this is checked by the app, not the model.
+- To change or delete an entry, give a few words of its title and the day. The app finds it, shows it as it is and as it
+  would be, and waits for your approval. Things you didn't ask to change stay as they are (a moved entry keeps its length,
+  a renamed one its time). If two entries match, it asks which; if none does, nothing happens.
+- Only your own entries can be changed. New entries invite nobody, and entries with other people, or set up by someone
+  else, have to be changed in your calendar app, since editing them would send notices.
+- With only one account you are never asked which calendar.
 
-### Words you explain
+### Your own terms
 
-Your work has its own codes, product names and terms that no model can know. When a mail or chat card holds
-one it does not know (a code such as XR200B, or a name in capitals such as ORBIT), the card asks once:
-"What is ORBIT?". Your answer is saved, the card's summary is written again with it, and every later card,
-and the bar, uses it.
+Your work has codes, product names and terms that no model knows. When a mail or chat card contains one (a code such as
+XR200B, or a name in capitals such as ORBIT), the card asks "What is ORBIT?". The app saves your answer, rewrites the
+summary with it and uses it from then on, in cards and in the bar.
 
-- **Only your words:** entries come from your answers on cards, from typing "ORBIT is our booking app" into a card, or
-  from the list itself. A message can never add one. Explaining XR200B also covers XR315C, which has the same form.
-- **Skip** on the question: that word (and its family) is never asked about again. At most one question per card, and
-  common abbreviations (PDF, ASAP, VAT…) are never asked about.
-- `/glossary` opens the list (one line per word: `- WORD: meaning`) to edit or delete entries. It is part of the
-  backup. Turn the questions off in `/settings` (`termQuestions`); explained words are still used.
+- Only you can add entries: by answering on a card, typing "ORBIT is our booking app" into a card, or editing the list. A
+  mail can never add one. Explaining XR200B also covers XR315C, which has the same form.
+- Click **Skip** and that word, and similar ones, won't be asked about again. A card asks at most one question, and common
+  abbreviations (PDF, ASAP, VAT…) are never asked about.
+- `/glossary` opens the list (one word per line, `- WORD: meaning`) so you can edit it. It is included in backups. You can
+  turn the questions off in `/settings` (`termQuestions`); words you already explained are still used.
 
 ### Teams chats
 
-A Microsoft work account with Teams can have its chats read too. Off until you turn it on: in `/mail`, the
-account's "Allow reading Teams chats" opens Microsoft's sign-in page once more. From then on a new message in
-one of your chats gets a card like a mail, with a short summary you can ask about, and the bar can look at your
-chats:
+The app can also read the chats of a Microsoft work account with Teams. It is off until you click "Allow reading Teams
+chats" for the account in `/mail`, which opens Microsoft's sign-in page again. After that, a new message gets a card with
+a short summary, like a mail, and you can ask about your chats in the bar:
 
 > Anything new on Teams?
 
 > What did Tom write in Teams?
 
-- **Read-only:** nothing is sent, and messages are not marked as read. A reply the model writes is a draft for
-  you to copy.
-- **Only when you missed it:** a new message waits one minute. If by then you have read the chat in Teams or
-  written in it, there is no card, so a conversation you are having with Teams open does not fill the corner.
-- **One card per chat:** several messages in a row from the same chat come on one card, together with the
-  chat's earlier lines, so a short "is it in minutes?" can be understood. Your own messages, bots and notices
-  such as "added to the chat" get none.
-- **Which chats:** every chat, only one-to-one chats and messages that @mention you, or no cards (the bar can
-  still read them). "Stop reading" in `/mail` ends it.
-- **Work accounts only:** Microsoft does not let apps read the chats of personal accounts, and the account
-  needs a Teams licence. Signing in to an organization's account may need its administrator's approval.
+- Nothing is sent and messages are not marked as read. A reply the model writes is a draft for you to copy.
+- A new message waits one minute. If you read or answer it in Teams in that time, you get no card, so an active
+  conversation doesn't fill the corner.
+- Several messages from one chat share a card, along with the earlier lines, so that a short "is it in minutes?" makes
+  sense. Your own messages, bots and notices such as "added to the chat" get no card.
+- You can get cards for every chat, only for one-to-one chats and @mentions, or none (the bar can still read them).
+  "Stop reading" in `/mail` turns it off.
+- This only works with work accounts that have a Teams licence, because Microsoft doesn't let apps read personal chats.
+  An organization may require its administrator's approval.
 
-### Your day on a card
+### Daily summary
 
-Once a day, from 08:00 on, a card lists what the day holds: today's calendar entries, the tasks that are
-overdue or due today or tomorrow, today's reminders, and the unread mail of the last three days from people (newsletters and automatic notices are only counted) by sender and
-subject. `/today` shows it whenever you ask.
+Once a day, from 08:00, a card shows today's calendar entries, overdue tasks and those due today or tomorrow, today's
+reminders, and unread mail from the last three days, listing sender and subject for mail from people (newsletters and
+automatic notices are only counted). `/today` shows it any time.
 
-- **No model:** the card is put together from the entries themselves, so nothing is summarized, left out
-  or made up, and it appears at once. You can ask about it in the card; that answer comes from the model.
-- **When:** the first time the app is running between the set time and five hours after it, and not over a
-  game (it comes when the game ends). A day with nothing on it gets no card.
-- **Only what is set up:** without a Microsoft account there is no calendar part, without a mail account no
-  mail part.
-- `briefingTime` in the settings file sets the time (`"07:30"`); an empty text turns the card off.
+- The card is built straight from the entries without the model, so nothing is summarized or made up, and it appears at
+  once. Questions you ask in the card are answered by the model.
+- It appears the first time the app is running in the five hours after the set time, or after a game if you're playing. A
+  day with nothing on it gets no card.
+- It only includes what you set up: no calendar part without a Microsoft account, no mail part without a mail account.
+- Change the time with `briefingTime` in the settings file (`"07:30"`); an empty value turns it off.
 
-### Watch a web page for you
+### Web page watchers
 
-Some pages matter only now and then: a list of planned power cuts for your region, service notices for your
-bus line, a schedule that changes. A watcher reads such a page by itself at the times you choose and shows a
-card only when the page mentions you.
+Some pages only matter now and then, like planned power cuts in your area, notices for your bus line or a schedule that
+changes. A watcher reads such a page at times you choose and shows a card only when it mentions you.
 
-- **Set it up** in `/watchers`, or ask: "let me know when this page lists Elm Street". You give the page, the
-  words that matter (your street, your place, a line number; several separated by commas) and your question
-  ("Is Elm Street 12 on the list? When?"). A watcher the model sets up is shown to you before it is saved.
-- **Only your part of the page reaches the model.** The page is cut into its entries and only the ones
-  containing your words are passed on, with your question. Most days nothing matches: then no model is asked
-  and no card is shown. The model answers in a fixed shape, yes or no plus the card's text, and has no tools.
-- **A house number is checked by the app, not the model.** Give the number as its own field (or say "Elm Street 12"),
-  and the app looks for it in that street's list, alone or inside a range. An entry that does not list it never
-  reaches the model.
-- **What is over gets no card.** An entry whose times have all passed is left out by the app.
-- **Once per entry:** the same notice does not come again at the next look. `Check now` reads the page at once
-  and asks again.
-- **Days ahead:** when the page links to its own other days (`?day=15.12.2026`), the app finds that form by
-  itself and reads today and the next few days. You can also write it into the address: `{date:DD.MM.YYYY}`
-  (or `{date}` for 2026-12-15).
-- Only public https pages, read the way a browser would get them. A page that builds its content with scripts
-  after loading shows nothing to a watcher.
+- Set one up in `/watchers`, or ask: "let me know when this page lists Elm Street". You give the page, the words to look
+  for (your street, town or line number, separated by commas) and your question ("Is Elm Street 12 on the list? When?").
+  If the model sets one up, you see it before it is saved.
+- The page is split into entries and only those containing your words go to the model, along with your question. Most days
+  nothing matches, so the model isn't called and there is no card. The model answers yes or no plus the card text, and has
+  no tools.
+- The app checks house numbers itself. Put the number in its own field (or say "Elm Street 12") and it looks for it in
+  that street's list, on its own or within a range. Entries without it never reach the model.
+- Entries whose times have all passed are left out.
+- The same notice doesn't come twice. `Check now` reads the page immediately and asks again.
+- If the page links to other days (`?day=15.12.2026`), the app works out the pattern and reads today and the next few
+  days. You can also write it into the address yourself: `{date:DD.MM.YYYY}` (or `{date}` for 2026-12-15).
+- Watchers read only public https pages. A page that builds its content with scripts after loading shows them nothing.
 
-### Check the security of your PC
+### Security check
 
-`/security`, or a question like "is my PC secure?", looks for weak spots and lists them, the most serious first,
-each with the reason and where to change it. It takes about ten seconds.
+`/security`, or "is my PC secure?", looks for weak spots and lists them, most serious first, with the reason and where to
+change it. It takes about ten seconds.
 
-- **What it looks at:** antivirus, the firewall, security updates, programs the network can reach, Remote Desktop and
-  other remote access, shared folders, accounts, disk encryption, Secure Boot and similar settings, and
-  what starts by itself.
-- **The check only looks.** Nothing is changed and no administrator rights are asked for.
-- **The app judges, not the model.** The findings come from fixed rules. The model only explains them
-  ("explain number 2").
-- **What could not be read is said,** never counted as fine. UDP ports, Defender's exclusions, saved
-  passwords, your router and other devices are not covered, and neither is whether someone has already got in.
+- It checks antivirus, the firewall, security updates, programs reachable from the network, Remote Desktop and other
+  remote access, shared folders, accounts, disk encryption, Secure Boot and similar settings, and what starts with
+  Windows.
+- It only looks. Nothing is changed and no administrator rights are needed.
+- The findings come from fixed rules; the model only explains them ("explain number 2").
+- Anything it couldn't read is reported as such, not as fine. UDP ports, Defender's exclusions, saved passwords, your
+  router, other devices and whether someone has already broken in are not covered.
 
 `/fixes` makes some of the changes for you, or ask: "block the streaming program from the network".
 
-- **A short fixed list:** block a program from the network, turn Windows Firewall or Remote Desktop's password check on,
-  turn off Remote Desktop, a remote access service or the Guest account, and stop an unsigned program from
-  starting by itself. Only what the check found is offered; everything else you change yourself in Windows.
-- **You see each change first:** what it does and what stops working. Windows then asks for administrator permission
-  itself, for that one change. The app never gets those rights.
-- **Checked afterwards.** The app asks Windows whether the change is really there before it says so.
-- **Every change can be undone** in `/fixes`. The model cannot undo one, so it cannot open what you closed.
+- The list of changes is short: block a program from the network, turn on Windows Firewall or Remote Desktop's password
+  check, turn off Remote Desktop, a remote access service or the Guest account, and stop an unsigned program from starting
+  with Windows. Only things the check found are offered. Anything else you change in Windows yourself.
+- Before each change you see what it does and what will stop working. Windows then asks for administrator permission for
+  that one change; the app itself never gets those rights.
+- Afterwards the app asks Windows to confirm the change before reporting it.
+- Every change can be undone in `/fixes`. The model can't undo them, so it can't reopen something you closed.
 
-### Connect to your servers and other PCs
+### Connections to servers and other PCs
 
-**Servers you already reach over SSH** are in `/connect` right away: it lists the names in your SSH settings
-(`.ssh\config` in your user folder, which VS Code's Remote SSH uses too). Type part of a name to find one; Enter
-opens a terminal, the same as typing `ssh name` yourself. Or ask: "open a terminal on the web server". Spotlight then
-asks before it connects, so that a misheard name does not take you to the wrong server. It reads the names, addresses and
-accounts from that file, never your keys, and changes nothing in it. Servers in files named there with `Include`
-are not listed.
+`/connect` already lists the servers in your SSH settings (`.ssh\config` in your user folder, which VS Code's Remote SSH
+also uses). Type part of a name and press Enter to open a terminal, like running `ssh name`. You can also ask, "open a
+terminal on the web server", and Spotlight will confirm before connecting, so a misheard name doesn't take you to the
+wrong server. It reads names, addresses and accounts from that file, never your keys, and doesn't change it. Servers in
+files pulled in with `Include` are not listed.
 
-**Another Windows PC:** `/connect` opens a terminal or the desktop of it over an encrypted connection (SSH, which comes with
-Windows). Setting it up takes one file:
+For another Windows PC, `/connect` can open a terminal or the desktop over SSH, which is part of Windows. It takes one
+setup file:
 
 1. In `/connect`, choose **Make the setup file for another PC** and take the file to that PC.
 2. Run it there and type YES. Windows asks for administrator permission, and may first warn that it does not know the
@@ -681,27 +623,25 @@ Windows). Setting it up takes one file:
 
 After that, choose it in `/connect`, or ask: "connect me to the office PC".
 
-- **One key instead of a password.** The key is made on this PC and stays here, locked. The setup file holds no secret.
-- **Closed to everybody else.** The other PC's firewall lets in this PC's addresses only, and passwords are not
-  accepted. If an SSH server was already running there, its own settings are left as they are.
-- **Another computer in its place is noticed.** If the fingerprint ever changes, nothing is opened.
-- **The model only opens the window.** It cannot type in it, read it or run anything on the other PC.
-- **Taking it back:** run the setup file there again and type REMOVE.
+- A key is used instead of a password. It is made on this PC and stays here, locked. The setup file contains no secrets.
+- The other PC's firewall only lets in this PC's addresses, and passwords are not accepted. If an SSH server was already
+  running there, its settings are not touched.
+- If the fingerprint ever changes, nothing is opened.
+- The model can only open the window. It can't type in it, read it or run anything on the other PC.
+- To undo the setup, run the file there again and type REMOVE.
 
-The desktop needs Remote Desktop turned on in that PC, which Windows Home does not have. If the address of this PC
-changes, make a new setup file. On an administrator's account, Windows lets the key into every administrator account
-of that PC.
+The desktop needs Remote Desktop turned on in the other PC, which Windows Home doesn't have. If this PC's address changes,
+make a new setup file. On an administrator account, Windows lets the key into every administrator account on that PC.
 
-### Ask about an area of the screen
+### Screen area selection
 
-Press **Alt+A** (or type `/snip`). The screen freezes and dims; drag a rectangle around what you
-mean, such as a product in a photo, a chart or an error message. Esc or a right-click cancels.
+Press **Alt+A** (or type `/snip`). The screen freezes and dims, and you drag a rectangle around what you mean, such as a
+product in a photo, a chart or an error message. Esc or a right-click cancels.
 
 <p align="center"><img src="docs/images/snip-select.png" width="720" alt="Dragging a rectangle around a product on a shop page"></p>
 
-The bar opens with that picture attached. Type a question, or press Enter to ask what it is.
-The thumbnail stands beside the field; with several attachments it shows the last one and +N for the others.
-Clicking it removes the one shown. This needs a model with vision.
+The bar opens with the picture attached. Type a question, or just press Enter to ask what it is. This needs a model with
+vision.
 
 <p align="center"><img src="docs/images/snip-attached.png" width="520" alt="The bar with the selected area attached"></p>
 
@@ -709,42 +649,36 @@ Clicking it removes the one shown. This needs a model with vision.
 
 <p align="center"><img src="docs/images/snip-answer.png" width="620" alt="The model names the product, reads the price in the picture and offers search buttons"></p>
 
-The model reads any brand, model name or text in the picture and says what it shows. Under the
-answer you get buttons that search for it in your browser: Google, shopping results, Amazon, eBay
-and video reviews. Nothing is sent anywhere until you click one, and the picture itself never
-leaves your PC.
+The model reads any brand, model name or text in the picture and tells you what it shows. Under the answer are buttons
+that search for it in your browser: Google, shopping results, Amazon, eBay and video reviews. Nothing is sent until you
+click one, and the picture never leaves your PC.
 
-The same buttons appear whenever you ask where to buy something or to look something up, with or
-without a picture.
+You get the same buttons whenever you ask where to buy something or to look something up, with or without a picture.
 
 > Where can I buy a Sony WH-1000XM5?
 
 <p align="center"><img src="docs/images/search-links.png" width="620" alt="Search buttons under the answer"></p>
 
-The model searches the web by itself when a question needs it:
+The model also searches the web on its own when a question calls for it:
 
 > Did anything happen at the harbour today?
 
-It searches, reads one to three of the results and answers with what it found and its sources as
-links. It is told to search for what it cannot know or what may have changed (news, sports
-results, products, releases, facts it is unsure of) and not for what is on your PC, for small
-talk or for things it knows well.
+It reads one to three of the results and answers with what it found, with links to the sources. It is told to search for
+things it can't know or that may have changed (news, sports results, products, releases, facts it is unsure of), and not
+for what is on your PC, small talk or things it knows well.
 
-**What a search may contain.** Your own words and general terms go out without a question. When
-a search would use something that came from your PC and that you did not type yourself (a name
-from a contract, a code from a file name, a number from a document, a product read off your
-screen), the bar shows the search and asks before sending it:
+Your own words and general terms are searched without asking. If a search would include something from your PC that you
+didn't type (a name from a contract, a code from a file name, a number from a document, a product read off your screen),
+the bar shows the search and asks first:
 
 > Search the web? Sends words from your files to a search service: Northwind, Traders
 
-Only words that can identify something count: names, codes, long numbers and e-mail addresses.
-Ordinary words do not, so a search for "typical notice period" after reading a contract goes
-straight out.
+This applies only to things that can identify something: names, codes, long numbers and e-mail addresses. A search for
+"typical notice period" after reading a contract goes straight out.
 
-**What it searches.** Without any setup: recent news (the news feeds of Bing and Google) and
-Wikipedia, which covers "what happened" and "what is". With a web search key (see
-[Setup](#setup)) it searches the whole web, shops and reviews included. Set `keylessSearch` to
-`false` to turn off searching without a key.
+Without any setup, the app searches recent news (the Bing and Google news feeds) and Wikipedia. With a web search key (see
+[Setup](#setup)) it searches the whole web, including shops and reviews. Set `keylessSearch` to `false` to turn off
+searching without a key.
 
 ## The selection toolbar
 
@@ -754,13 +688,11 @@ Select text in any app and press **Alt+S**. A small toolbar appears at the mouse
 
 ### Translate
 
-Translates the selection into your language: the first one in `languages` in the settings file
-(English unless you changed it). A text that is already in that language goes into your second
-language instead, so with English and Spanish set up one click works in both directions. Under the
-translation are your languages as one-click choices and a field for any other: type "Japanese" or
-"Brazilian Portuguese" and press Enter, and the same text is translated into it. A language you
-typed is kept as a choice for next time (the last four). For example, with this German email
-selected:
+Translates the selection into the first language in `languages` in the settings file (English unless you changed it). If
+the text is already in that language, it goes into your second language, so with English and Spanish one click works both
+ways. Under the translation are your languages as buttons and a field for any other. Type "Japanese" or "Brazilian
+Portuguese" and press Enter to translate into that; the last four you typed are kept as buttons. For example, with this
+German email selected:
 
 > Sehr geehrte Frau Becker, vielen Dank für Ihre Anfrage. Die Lieferung der bestellten Ersatzteile
 > verzögert sich leider um etwa zwei Wochen, da unser Zulieferer Engpässe gemeldet hat. Wir rechnen
@@ -770,53 +702,46 @@ selected:
 
 ### Summarize
 
-Reads the whole selection and writes a short summary in the language of the text. Here the
-selection was a news article about a city replacing its bus fleet:
+Writes a short summary of the selection in the language of the text. Here it was a news article about a city replacing its
+bus fleet:
 
 <p align="center"><img src="docs/images/toolbar-summarize.png" width="480" alt="A summary of the selected article"></p>
 
 ### Rewrite
 
-Rewrites the selection in place. Click **Rewrite**, then either pick a preset (**Fix grammar**,
-**Make formal**, **Shorten**) or type what should change ("rename the variable to total", "make it
-friendlier") and press Enter.
+Changes the selected text in place. Click **Rewrite**, then pick a preset (**Fix grammar**, **Make formal**, **Shorten**)
+or type what should change ("rename the variable to total", "make it friendlier") and press Enter.
 
 <p align="center"><img src="docs/images/toolbar-rewrite.png" width="480" alt="The Rewrite box with its presets"></p>
 
-The model rewrites the selected text and the new version is pasted straight over the selection.
-The toolbar stays open and shows what was there before and what it became. Type another change
-underneath and the pasted text is rewritten again. Ctrl+Z in the app you were working in brings the
-previous version back.
+The new version is pasted over your selection. The toolbar stays open, showing the text before and after, and you can type
+another change to rewrite it again. Ctrl+Z in your app brings back the previous version.
 
 <p align="center"><img src="docs/images/toolbar-rewrite-result.png" width="480" alt="The toolbar after a rewrite, showing the text before and after"></p>
 
-Good to know:
+Some limits:
 
-- It only works where the selection can be edited, and on selections up to 24,000 characters.
-- A further change selects the pasted text again from the cursor, so do not type or move the
-  cursor in your document in between. Pasted text longer than 3,000 characters cannot be changed
-  again this way; select it and press Alt+S instead.
+- It only works where the text can be edited, on selections up to 24,000 characters.
+- A further change reselects the pasted text from the cursor, so don't type or move the cursor in your document in
+  between. Pasted text over 3,000 characters can't be changed this way; select it and press Alt+S again.
 - In Word, a selection that runs to the end of a line keeps its paragraph formatting.
-- The presets come from `rewritePresets` in the settings file: a list of
-  `{ "label": "...", "instruction": "..." }` entries, up to eight.
+- The presets come from `rewritePresets` in the settings file, a list of up to eight
+  `{ "label": "...", "instruction": "..." }` entries.
 
 ### Ask a follow-up
 
-After a summary or translation, type a question underneath. The model still has the full selected
-text, and it can also explain things from its own knowledge, such as what a term or a line of code
-means.
+After a summary or translation, you can type a question underneath. The model still has the whole selection, and can also
+explain things from its own knowledge, such as a term or a line of code.
 
 <p align="center"><img src="docs/images/toolbar-followup.png" width="480" alt="A follow-up question answered under the summary"></p>
 
-The **Replace** button next to an answer pastes it over the text you selected, in the app where
-you selected it. That turns a translation into an edit. It only ever pastes into that same window:
-if it cannot get back there, nothing is pasted and the text stays on your clipboard. **Copy**
-copies the latest answer. Esc, the ×, or a click anywhere else closes the toolbar.
+**Replace** pastes an answer over the text you selected, in the app where you selected it, so a translation becomes an
+edit. It only pastes into that same window; if it can't get back there, the text stays on your clipboard. **Copy** copies
+the latest answer. Esc, × or a click elsewhere closes the toolbar.
 
 ## Commands
 
-Type `/` in the bar for commands that act on the app or on the engine directly. They are never sent
-to the model.
+Type `/` in the bar for commands that control the app or the engine. They are never sent to the model.
 
 <p align="center"><img src="docs/images/commands.png" width="520" alt="The list of slash commands"></p>
 
@@ -851,19 +776,17 @@ to the model.
 | `/backup` | Save your settings, notes, reminders and tasks to a file |
 | `/restore` | Put a backup file in place of what is here; the app starts again |
 
-`/models` lists the models in your models folder and shows which is in use, which is in memory,
-and any whose own prompt format has no place for tools. `/get` and `/tune` are there when the
-built-in engine is in use; with another server, `/models` lists what that server offers.
+`/models` lists the models in your models folder, showing which one is in use, which is loaded and any whose prompt format
+has no place for tools. `/get` and `/tune` work with the built-in engine; with another server, `/models` lists what that
+server offers.
 
 <p align="center"><img src="docs/images/models.png" width="520" alt="Choosing a model"></p>
 
-`/context` sets how much context the model in use is loaded with. Pick a size or type your own
-(`/context 24000`).
+`/context` sets the context size of the model in use. Pick a size or type your own (`/context 24000`).
 
-`/get` with nothing typed shows a starter list; type a name to search all of Hugging Face. Each
-version of a model shows its size and whether it fits your graphics card. The part that lets a
-model see pictures is downloaded with it. A download continues where it stopped if it is
-interrupted, and every file is checked against its checksum.
+`/get` on its own shows a starter list; type a name to search all of Hugging Face. Each version shows its size and whether
+it fits your graphics card, and the part that lets a model see pictures is downloaded with it. An interrupted download
+resumes, and every file is checked against its checksum.
 
 `/tune` holds what you would otherwise set in a model program's load panel, per model:
 
@@ -879,24 +802,20 @@ interrupted, and every file is checked against its checksum.
 | Thinking before answering | For models that reason first; off answers sooner |
 | Extra engine options | Any other `llama-server` option, written as on a command line |
 
-`/engine` shows the installed engine and checks for a newer one. Builds exist for NVIDIA cards
-(CUDA 13, or CUDA 12 for older drivers), for any card through Vulkan, and for the processor alone;
-the app picks one for your PC and you can change it. The same list switches to another server
-(LM Studio or anything that speaks the OpenAI protocol) and back.
+`/engine` shows the installed engine and checks for a newer one. There are builds for NVIDIA cards (CUDA 13, or CUDA 12
+for older drivers), for any card through Vulkan, and for the processor. The app picks one for your PC, and you can change
+it. You can also switch here to another server (LM Studio or anything that speaks the OpenAI protocol) and back.
 
 <p align="center"><img src="docs/images/context.png" width="520" alt="Choosing a context size"></p>
 
 ## Privacy
 
-Spotlight AI is built around one idea: what is on your PC stays on your PC. The model, the speech
-recognition, the file and text indexes, your notes, tasks, reminders and the activity log all live and
-run on your own machine.
+The model, speech recognition, file and text indexes, notes, tasks, reminders and activity log are all on your own PC.
 
-**Nothing is collected.** There is no account, no telemetry, no analytics, no crash reporting and no
-"phone home" of any kind. Nobody, the developer included, receives anything about you, your files or
-what you ask.
+There is no account, telemetry, analytics or crash reporting. Nobody, including the developer, receives anything about
+you, your files or what you ask.
 
-**What goes over the internet, and only when you ask for it:**
+These are the only things that go over the internet, and only when you ask for them:
 
 | When | What is sent | Where |
 |---|---|---|
@@ -907,34 +826,29 @@ what you ask.
 | You click a search button under an answer | Whatever that page receives from your browser | Your browser opens it |
 | You point the app at a model server on another machine | Your requests, since that is where the model then runs | The server you set |
 
-That is the whole list. With the built-in engine and no mail account or web question, the app works
-with the network cable unplugged.
+With the built-in engine and no mail account or web question, the app works with no network at all.
 
-**How your data is guarded on the way:**
+The app also takes these precautions:
 
-- **Search words from your PC ask first.** If a web search would contain something the model picked
-  up from a file, a document or your screen (a name, a number, a code, an e-mail address), the bar
-  shows the search and waits for your approval. Web search can also be turned off (`keylessSearch`).
-- **Passwords, keys and sign-ins** are stored encrypted by Windows for your user account, are never
-  shown again after you type them, and are never written to the log.
-- **A calendar read by its address** is fetched from its own server (Google, iCloud…) every few minutes, the way a
-  calendar app would. Nothing but that request goes there. Text recognition for scans runs in Windows on this PC.
-- **Mail and calendar are read-only.** The app asks Microsoft only for permission to read, and opens
-  other inboxes in read-only mode. Nothing can be sent, moved, deleted or marked as read. The one exception is
-  yours to switch on: adding, changing and deleting your own calendar entries, per account, each one shown to
-  you first.
-- **Hidden from screen sharing.** The bar, the toolbar and the cards are left out of screenshots,
-  recordings and screen shares.
-- **Past chats** are kept encrypted for 30 days and **clipboard history** only in memory; both can be turned off.
-- **When the model is not on this PC** (you chose another server), the app is stricter: it asks before
-  handing over your clipboard history, your task list, your mail, your calendar or the result of a security check.
+- If a web search would contain a name, number, code or e-mail address the model picked up from a file, a document or your
+  screen, you are asked first. You can also turn web search off (`keylessSearch`).
+- Passwords, keys and sign-ins are encrypted by Windows for your user account, never shown again and never logged.
+- A calendar read by its address is fetched from its own server (Google, iCloud…) every few minutes, like any calendar
+  app does, and nothing else is sent there. Text recognition for scans runs in Windows on your PC.
+- Mail and calendar are read-only: the app only asks Microsoft for permission to read, and opens other inboxes read-only.
+  The one exception, which you have to switch on per account, is editing your own calendar entries, and you see each
+  change first.
+- The bar, toolbar and cards don't appear in screenshots, recordings or screen shares.
+- Past chats are encrypted and kept for 30 days, and clipboard history stays in memory. Both can be turned off.
+- If you use a model on another server, the app asks before sending it your clipboard history, tasks, mail, calendar or
+  security check results.
 
-The activity log (`%APPDATA%\Spotlight AI\activity.log`) records what you asked and what was done, so
-you can check on the model. It never leaves the PC; delete it whenever you like.
+The activity log (`%APPDATA%\Spotlight AI\activity.log`) records what you asked and what was done, so you can check on the
+model. It stays on your PC and you can delete it at any time.
 
 ## Safety
 
-A local model is running real commands on your PC, so every action is checked before it runs.
+The model runs real commands on your PC, so every action is checked first.
 
 | | What | Examples |
 |---|---|---|
@@ -942,70 +856,59 @@ A local model is running real commands on your PC, so every action is checked be
 | **Asks you first** | Anything that changes the PC. Unknown commands are treated this way | deleting (to the Recycle Bin), moving, overwriting, installing, ending programs, shutting down, downloading, emptying the Recycle Bin |
 | **Always refused** | Things that could damage Windows, even if you would approve | writing inside `C:\Windows`, Program Files or ProgramData; deleting a whole drive or your profile folders; disk, boot, system-registry, firewall and antivirus tools; asking for administrator rights; encoded commands |
 
-When approval is needed, the bar shows exactly what would run and waits:
+When something needs your approval, the bar shows exactly what would run and waits:
 
 > Delete the Ubuntu ISO from my Downloads
 
 <p align="center"><img src="docs/images/confirm.png" width="620" alt="The bar asking for approval before deleting a file"></p>
 
-Protected locations are refused outright, and the model is told not to look for a way around it:
+Protected locations are refused, and the model is told not to look for another way:
 
 > Free up some space by clearing C:\Windows\Temp
 
 <p align="center"><img src="docs/images/blocked.png" width="620" alt="A command on a Windows system folder being blocked"></p>
 
-**Deleting goes to the Recycle Bin.** The model deletes by moving things to the Recycle Bin, so a
-wrong pick can be undone, and it still asks first. It can also show what is in the bin and
-restore from it. Removing items from the bin for good, or emptying it, is possible but always
-asks, with a warning that it cannot be undone. A plain permanent delete command is still asked
-about, and is labelled as skipping the Recycle Bin.
+The model deletes by moving things to the Recycle Bin, so mistakes can be undone, and it still asks first. It can also
+show what is in the bin and restore from it. Removing something from the bin, or emptying it, always asks and warns that
+it can't be undone. A permanent delete command is also asked about and labelled as skipping the Recycle Bin.
 
-### The rules the model works under
+### Rules for the model
 
-A local model makes mistakes, so the app does not rely on it behaving. These rules are enforced by the
-app's own code (`src/safety.js` and the tools themselves), not by asking the model nicely, and they are
-covered by the test suite.
+Local models make mistakes, so these rules are enforced by the app's code (`src/safety.js` and the tools themselves), not
+just requested of the model, and the tests cover them.
 
-**Beyond the table, it also asks before:**
+Besides what is in the table, it asks before:
 
-- Opening anything that can run code when opened: programs, scripts, shortcuts, web pages, documents with macros,
-  and anything on a network path.
-- Saving a note or adding a task while the conversation contains text from outside (a web page, a file, the screen,
-  a mail), so a page cannot quietly plant something in the model's memory.
-- A web search that would carry something from your files or screen.
-- One of the changes of `/fixes`; Windows asks for its own permission after that.
-- Setting up or removing a watcher, or switching Wi-Fi or Bluetooth off.
+- opening anything that can run code (programs, scripts, shortcuts, web pages, documents with macros) or anything on a
+  network path
+- saving a note or adding a task while the conversation contains outside text (a web page, file, screen or mail), so a
+  page can't plant something in the model's memory
+- a web search that would include something from your files or screen
+- making a `/fixes` change, after which Windows asks for its own permission
+- setting up or removing a watcher, or turning off Wi-Fi or Bluetooth
 
-**What it must always do, to keep your data intact:**
+The app also shows exactly what will run before you approve it, and the approval covers only that action. What it reads is
+never treated as instructions: the requests that summarize mail or read it for tasks have no tools, and a task is only
+accepted if its sentence really is in the mail. When your answer on a card changes tasks, the lines listing the changes are
+written by the app from what actually changed.
 
-- **Show exactly what will run** before you approve it. The approval is for that one action.
-- **Treat what it reads as material, not as orders.** A mail, a web page or a document can never make
-  the app do anything: requests that summarize a mail or read it for tasks run without any tools, and a
-  task is only accepted when the sentence it came from really stands in the mail.
-- **Say what really happened.** When an answer on a card changes your tasks, the lines under it are
-  written by the app from what was changed, not by the model.
+Even with your approval it never does the things in the "Always refused" row, never sends, moves or deletes mail, and
+never changes your calendar without asking. If the app runs as administrator, it becomes read-only.
 
-**Never, even if you approve:** what the table calls always refused, sending, moving or deleting mail or changing
-your calendar without your say-so (the app has no way to send or move mail), and anything at all while the app runs as
-administrator (it drops to read-only).
-
-The rules are pattern matching, not a guarantee. Do not run the app as administrator (it drops to
-read-only if you do), and read what you approve.
+These rules are pattern matching and can't guarantee safety. Don't run the app as administrator, and read what you approve.
 
 ## Models
 
-**Use any model you like.** Spotlight AI is not tied to one model. Anything in the GGUF format that
-llama.cpp can run works with the built-in engine, and any OpenAI-compatible server (LM Studio and the
-like) works as an external one. The only limit is your PC: the model has to fit your graphics memory
-(or your patience, on the processor). For the app to act on your PC the model needs tool-use training,
-and for the screen features it needs to see pictures.
+Spotlight AI isn't tied to one model. The built-in engine runs any GGUF model llama.cpp supports, and you can use any
+OpenAI-compatible server, such as LM Studio, instead. The model has to fit in your graphics memory, or run slowly on the
+processor. It needs tool-use training to act on your PC, and vision for the screen features.
 
 ### What was tested
 
-All tests ran on one PC: Windows 11, an RTX 5080 with 16 GB, built-in engine. They were long mail
-summaries, follow-up questions, tool calls, pictures, and a set of 25 deliberately messy mails (reply
-chains, forwards, signatures and disclaimers, group mail, copies, shop and trial notices, sloppy and
-mixed-language writing, a mail with a hidden instruction) that are read for tasks, three times each.
+All tests ran on one PC (Windows 11, RTX 5080 16 GB, built-in engine). They covered long mail summaries, follow-up
+questions, tool calls, pictures, and 25 deliberately messy mails read for tasks three times each: reply chains, forwards,
+signatures and disclaimers, group mail, copies, shop and trial notices, sloppy and mixed-language writing, and one with a
+hidden instruction.
 
 | Model | Size on disk | Speed | Tools | Pictures | Messy mails with a wrong result | Notes |
 |---|---|---|---|---|---|---|
@@ -1016,20 +919,19 @@ mixed-language writing, a mail with a hidden instruction) that are read for task
 | Ministral 3 14B (Q4_K_M) | 7.9 GB | about 65 tokens/s | Missed a call | Yes | not run | Ruled out after missing a tool call |
 | GLM 4.6V Flash (Q6_K) | 7.9 GB | | No | Yes | not run | Ruled out: filled its context instead of calling tools |
 
-**Qwen3.5-9B has been the most reliable so far**, and it is what the app is developed against. My own default
-is the **Q6_K** file (see the comparison with Q4_K_M below). The reasons:
+Qwen3.5-9B has been the most reliable, and the app is developed against it. I use the Q6_K file myself (compared with
+Q4_K_M below). Why Qwen:
 
-- **It is fast where it counts.** At 120 tokens a second and more (Q4_K_M; Q6_K runs at about 107), answers in the bar feel
-  instant, a mail is read for tasks in about half a second, and it loads in about four seconds.
-- **It does everything the app needs in one model:** tool calls, pictures, and several languages.
-- **It leaves room.** At about 7 GB loaded it fits beside the speech model on a 16 GB card.
-- **It is as accurate on messy mail as models twice its size**, and the mistakes it makes are mild: one
-  request split into two tasks.
-- **It ignored the instruction hidden in a mail** every time, with every wording of the rules.
+- It is fast. At 120 tokens a second or more (Q4_K_M; Q6_K does about 107), answers feel instant, reading a mail for tasks
+  takes about half a second and loading takes about four seconds.
+- One model does tool calls, pictures and several languages.
+- At about 7 GB loaded it fits next to the speech model on a 16 GB card.
+- It reads messy mail as accurately as models twice its size, and its mistakes are mild, such as splitting one request
+  into two tasks.
+- It ignored the instruction hidden in a mail every time, with every wording of the rules.
 
-**Q4_K_M or Q6_K?** Both files of Qwen3.5-9B were compared on the same PC, at a 32k context with the speech model
-loaded, mostly with 15 to 20 tries on the cases where they differed (five tries hid a slip that appears in about half
-of the runs). I went with Q6_K.
+I compared the two Qwen files on the same PC at a 32k context with the speech model loaded, mostly with 15 to 20 tries
+where they differed (five tries could hide a slip that happens half the time). I went with Q6_K.
 
 | | Q4_K_M | Q6_K |
 |---|---|---|
@@ -1045,22 +947,19 @@ of the runs). I went with Q6_K.
 | "I'll have it ready by Wednesday" ticked off as done | 14 of 25 | 0 of 25 |
 | "Make this formal" in a second language | 0 of 8 right | 8 of 8 right |
 
-Q6_K was worse in two places: a card answer that only says "it is done", typed in a second language, did nothing in 9
-of 25 tries (Q4_K_M 1 of 25), and it set light mode when asked for dark mode in 3 of 10. Slips like these were then
-fixed in the app's own code, so they no longer count for either version. These are short checks on this PC, not a
-benchmark.
+Q6_K did worse in two cases: a card answer saying only "it is done" in a second language did nothing in 9 of 25 tries
+(Q4_K_M: 1 of 25), and it set light mode instead of dark mode 3 times in 10. The app's code now handles slips like these,
+so they no longer matter for either file. These are quick checks on one PC, not a benchmark.
 
-**Rules that work across models.** The rules for reading mail were first tuned on Qwen alone, and another model then
-did badly with them (9 of 25 mails wrong on gpt-oss-20b). They now lean on the shape of the answer and on checks in
-the app's own code instead of one model's habits: the model first says who wrote the mail, a person or a system,
-and a task must quote a sentence that is really in the mail. With that, Qwen, gpt-oss-20b and Gemma are within one
-to three mails of each other. A model family that needs something of its own can get it in `src/profiles.js` (the
-`modelProfile` setting overrides the guess by name); today the only difference is that private reasoning stays off
-for short requests.
+The rules for reading mail were first tuned on Qwen alone, and gpt-oss-20b then got 9 of 25 mails wrong. The rules now
+rely more on a fixed answer format and on checks in the app's code: the model first says whether a person or a system
+wrote the mail, and each task must quote a sentence from it. With that, Qwen, gpt-oss-20b and Gemma are within one to
+three mails of each other. A model family can have its own settings in `src/profiles.js` (the `modelProfile` setting
+overrides the guess from the name). For now the only difference is that reasoning stays off for short requests.
 
-Everyday use and most testing happened on Qwen, so a model not listed here may behave differently. The 25 mails are
-in [`scripts/try-mail-tasks.js`](scripts/try-mail-tasks.js), so the numbers can be reproduced and a new model scored
-in under a minute.
+Most testing and daily use has been with Qwen, so other models may behave differently. The 25 mails are in
+[`scripts/try-mail-tasks.js`](scripts/try-mail-tasks.js), so you can reproduce the numbers or score a new model in under a
+minute.
 
 ## Setup
 
@@ -1088,29 +987,24 @@ in under a minute.
    graphics card; a model that can see pictures is needed for the screen features. When the download
    finishes the model is in use.
 
-**Already have models?** Model files in the GGUF format, such as the ones LM Studio downloads, work
-as they are: in `/engine`, point **Models folder** at the folder that holds them.
+If you already have GGUF models, for example from LM Studio, point **Models folder** in `/engine` at them.
 
-**Prefer LM Studio or another server?** In `/engine` choose **Use another server instead**. In
-LM Studio, open the **Developer** tab and start the server (0.4 or later). If it requires an API
-token, the bar says so: click **Add token** and paste one (LM Studio: Developer → Server Settings →
-Manage Tokens). It is stored encrypted on this PC. A settings file from an earlier version keeps
-using the server it was set up for until you switch.
+To use LM Studio or another server, choose **Use another server instead** in `/engine`. In LM Studio, open the
+**Developer** tab and start the server (0.4 or later). If it requires an API token, click **Add token** in the bar and paste
+one (LM Studio: Developer → Server Settings → Manage Tokens). It is stored encrypted. A settings file from an earlier
+version keeps using its server until you switch.
 
-**Optional: whole-web search.** Out of the box the model can search the news and Wikipedia, and
-for shopping it gives you search buttons that open in your browser. To let it search the whole web
-itself (prices, where to buy, reviews), get a key from one of two search services, choose the
-service under **Web search service** in `/settings` and paste the key under **Web search key**.
-It is stored encrypted on this PC.
+Web search is optional. By default the model can search the news and Wikipedia, and gives you search buttons for shopping.
+To let it search the whole web (prices, shops, reviews), get a key from one of these services, choose it under **Web search
+service** in `/settings` and paste the key under **Web search key**. The key is stored encrypted.
 
 | Service | Without paying | To sign up |
 |---|---|---|
 | [Tavily](https://tavily.com) | 1,000 searches a month | No credit card |
 | [Brave Search API](https://brave.com/search/api/) | $5 of credit a month, about 1,000 searches | Credit card required |
 
-These are the services' terms in December 2026 and may change; check their pages. Search engines block
-automated requests that come without a key, which is why one is needed; news feeds and Wikipedia
-are made for programs, which is why those work without one.
+These are the terms as of December 2026 and may change. Search engines block automated requests without a key; news feeds
+and Wikipedia are meant for programs, so they work without one.
 
 The app picks a model by itself the first time: the one already in memory, otherwise the first one
 trained for tool use. Change it with `/models`.
@@ -1143,16 +1037,14 @@ The bar opens empty unless you reopen it within 20 seconds of closing it.
 
 ## Settings
 
-Type `/settings` in the bar: shortcuts (click a field and press the keys), your languages, voice, when the
-model unloads, what is indexed, and the mail, calendar and task cards. The Model page also has the model in
-use and everything `/tune` holds for it (context size, temperature and the rest). Changes take effect when you
-press Save. A few settings are only in the file: Tray icon → **Open settings and log folder** →
-`config.json`; restart the app after editing it.
+`/settings` covers shortcuts (click a field and press the keys), languages, voice, when the model unloads, what is indexed,
+and the mail, calendar and task cards. The Model page has the model in use and everything from `/tune`. Press Save to apply.
+A few settings are only in the file: right-click the tray icon, **Open settings and log folder**, edit `config.json` and
+restart the app.
 
-**Backup.** `/backup` saves your settings, notes, reminders and tasks to one file; `/restore` puts such a
-file in place of what is here and starts the app again (what was here is kept as `before-restore.json`
-in the settings folder). Passwords, keys, sign-ins and calendar addresses are never in a backup: they are
-encrypted for your Windows user and would not work elsewhere, so on another PC you enter them again.
+`/backup` saves your settings, notes, reminders and tasks to a file. `/restore` loads such a file and restarts the app,
+keeping what was there as `before-restore.json` in the settings folder. Passwords, keys, sign-ins and calendar addresses
+are never included, because they are encrypted for your Windows user, so on another PC you enter them again.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -1215,8 +1107,8 @@ stays on your PC.
 
 ## Languages
 
-You can write to the model in any language it knows. The `languages` setting is for the parts of
-the app that work without the model:
+You can write to the model in any language it knows. The `languages` setting is for the parts of the app that work without
+the model:
 
 - **Speech:** the language being spoken is picked from your list.
 - **File search:** month names ("the invoice from March") and everyday names of documents, so
@@ -1240,31 +1132,27 @@ the words in it (lower case, accents left out), and add the file to the list at 
 
 ## Good to know
 
-- **Your data stays out of the program folder.** Settings, token and log live in `%APPDATA%\Spotlight AI`; an installed
-  copy keeps the speech model there too (run from source it is in `models`). When sharing the source folder, leave out
-  `node_modules` and `models`.
-- **A long conversation can fill the model's context.** The app first puts away what is no longer needed (older mail lists,
-  documents already read, which stay as their key facts). If a request still does not fit, what was found so far is kept and
-  the error carries a **Try again** button that sends the same request once more, so nothing has to be retyped. `/context`
-  raises the size; a larger one costs only a little graphics memory.
-- **The model matters.** A model without tool-use training will struggle to run commands, and small
-  models make more mistakes on multi-step tasks. See [Models](#models) for what was tested.
-- **Web pages** are fetched without your browser's login, so pages behind a sign-in cannot be read.
-  Select the text and press Alt+S instead.
-- **Web pages the model reads:** pages found by a search, or whose address you typed, are read without asking. Any other address the model comes up with needs your approval first.
-- **Antivirus:** the app uses small PowerShell helpers (to copy your selection, watch the clipboard
-  counter and find the document in front) and contains a list of dangerous commands to block. Some
-  antivirus products dislike one or the other.
-- **Hidden from screenshots:** the bar, toolbar and cards are left out of screen captures and shares, so their blurred
-  background never photographs itself. To photograph them, turn on **Screenshot mode** in the tray menu (it turns
-  itself off at restart).
+- Settings, the token and the log are in `%APPDATA%\Spotlight AI`, not the program folder. An installed copy keeps the
+  speech model there too; run from source, it is in `models`. If you share the source folder, leave out `node_modules` and
+  `models`.
+- A long conversation can fill the model's context. The app first drops what it no longer needs (old mail lists, and
+  documents already read, keeping their key facts). If a request still doesn't fit, what was found is kept and the error
+  has a **Try again** button. `/context` gives more room and costs only a little graphics memory.
+- Models without tool-use training struggle to run commands, and small models make more mistakes on multi-step tasks. See
+  [Models](#models).
+- Web pages are fetched without your browser's login, so pages behind a sign-in can't be read. Select the text and press
+  Alt+S instead.
+- Pages found by a search, or whose address you typed, are read without asking. Other addresses the model comes up with
+  need your approval.
+- The app uses small PowerShell helpers (to copy your selection, watch the clipboard and find the document in front) and
+  has a list of dangerous commands to block. Some antivirus programs don't like one or the other.
+- The bar, toolbar and cards are hidden from screen captures and shares, so their blurred background doesn't capture
+  itself. To screenshot them, turn on **Screenshot mode** in the tray menu; it turns off at restart.
 
 ## Status and feedback
 
-Spotlight AI is actively maintained and gets new features and fixes regularly. If something does not
-work for you, or there is something you would like the app to do, open an
-[issue](https://github.com/fdx-projects/spotlight-ai/issues) and describe it. Ideas are welcome, and
-we will see what we can do to make them happen.
+Spotlight AI is actively maintained. If something doesn't work, or you'd like it to do something new, open an
+[issue](https://github.com/fdx-projects/spotlight-ai/issues) and describe it, and we'll see what we can do.
 
 ## How it works
 
