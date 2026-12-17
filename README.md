@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/bar.png" width="520" alt="The Spotlight AI bar">
+  <img src="docs/images/bar.png" width="520" alt="The Spotlight AI bar with its four categories: Applications, Files, Actions and Clipboard">
 </p>
 
 Press a shortcut and type, or press another and say it. Apps, files and sums show up instantly.
