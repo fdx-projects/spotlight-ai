@@ -648,6 +648,37 @@ each with the reason and where to change it. It takes about ten seconds.
 - **Checked afterwards.** The app asks Windows whether the change is really there before it says so.
 - **Every change can be undone** in `/fixes`. The model cannot undo one, so it cannot open what you closed.
 
+### Connect to your servers and other PCs
+
+**Servers you already reach over SSH** are in `/connect` right away: it lists the names in your SSH settings
+(`.ssh\config` in your user folder, which VS Code's Remote SSH uses too). Type part of a name to find one; Enter
+opens a terminal, the same as typing `ssh name` yourself. Or ask: "open a terminal on the web server". Spotlight then
+asks before it connects, so that a misheard name does not take you to the wrong server. It reads the names, addresses and
+accounts from that file, never your keys, and changes nothing in it. Servers in files named there with `Include`
+are not listed.
+
+**Another Windows PC:** `/connect` opens a terminal or the desktop of it over an encrypted connection (SSH, which comes with
+Windows). Setting it up takes one file:
+
+1. In `/connect`, choose **Make the setup file for another PC** and take the file to that PC.
+2. Run it there and type YES. Windows asks for administrator permission, and may first warn that it does not know the
+   file. At the end it shows an address and a fingerprint.
+3. Back here, type `/connect ann@192.168.1.20 Office`, with the address it showed. Add it only if the fingerprint is
+   exactly the same.
+
+After that, choose it in `/connect`, or ask: "connect me to the office PC".
+
+- **One key instead of a password.** The key is made on this PC and stays here, locked. The setup file holds no secret.
+- **Closed to everybody else.** The other PC's firewall lets in this PC's addresses only, and passwords are not
+  accepted. If an SSH server was already running there, its own settings are left as they are.
+- **Another computer in its place is noticed.** If the fingerprint ever changes, nothing is opened.
+- **The model only opens the window.** It cannot type in it, read it or run anything on the other PC.
+- **Taking it back:** run the setup file there again and type REMOVE.
+
+The desktop needs Remote Desktop turned on in that PC, which Windows Home does not have. If the address of this PC
+changes, make a new setup file. On an administrator's account, Windows lets the key into every administrator account
+of that PC.
+
 ### Ask about an area of the screen
 
 Press **Alt+A** (or type `/snip`). The screen freezes and dims; drag a rectangle around what you
@@ -799,6 +830,7 @@ to the model.
 | `/today` | Your day on a card: calendar, tasks due, reminders, unread mail |
 | `/security` | Look for weak spots of this PC: firewall, updates, programs the network can reach, accounts |
 | `/fixes` | What Spotlight can change after a security check, and undo what it changed |
+| `/connect` | Open a terminal on the servers in your SSH settings, or connect to another PC of yours |
 | `/clear` | Start a new conversation |
 | `/engine` | What runs the model: install or update the built-in engine, choose its build, the models folder, or another server |
 | `/settings` | Shortcuts, languages, voice, model, search, cards; the web search key; another server's address and token |

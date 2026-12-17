@@ -738,3 +738,4 @@ body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { flex: 1 1
 #settings > .actions { padding-top: 4px; }
 /* a page longer than the window fades out at the bottom, as the conversation does */
 body.prefs #below > section:not([hidden]):not(#banner):not(#confirm) { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent 100%); mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent 100%); }
+#palette .row.strong:disabled .label { color: #fff; font-family: Consolas, monospace; opacity: 1; }

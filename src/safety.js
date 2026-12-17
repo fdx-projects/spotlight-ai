@@ -717,6 +717,16 @@ function classify(tool, args, ctx) {
       if (!plan) return guardElevated(out('confirm', 'Change a security setting', String(args.change || '').slice(0, 200), 'Changes a security setting of this PC'));
       return guardElevated(out('confirm', plan.title, `${plan.detail}\n${plan.note}`, plan.elevate ? 'Changes a setting of this PC. Windows asks for administrator permission next; /fixes can undo it' : 'Changes a setting of your account; /fixes can undo it'));
     }
+    case 'connect_computer': {
+      // Opens a window for the user to a computer they added and checked themselves. The model cannot type in it or read it.
+      // A server of their SSH settings is asked about first: there can be many with similar names, some of them live.
+      const plan = ctx.connectPlan ? ctx.connectPlan(args) : null;
+      if (plan && !plan.computer) return out('allow', 'Connect to a computer', 'nothing is opened: it is not clear which one');
+      if (ctx.elevated) return out('block', 'Connect to a computer', args.computer, 'the assistant is running as administrator, so no connection is opened');
+      if (!plan) return out('confirm', 'Connect to a computer', String(args.computer || '').slice(0, 200), 'Opens a connection to another computer');
+      if (plan.computer.own) return out('confirm', `Connect to ${plan.computer.name}`, plan.computer.where, 'Opens a terminal on this server, with your own SSH settings');
+      return out('allow', args.window === 'desktop' ? 'Open the desktop of another computer' : 'Open a terminal on another computer', plan.computer.name);
+    }
     case 'clipboard_history':
       // What the user copied can be anything; it stays on this PC unless the model is somewhere else.
       if (ctx.modelIsLocal && !ctx.modelIsLocal()) return out('confirm', 'Share what you copied', 'The model server is not on this PC, so the text you copied recently would leave it.', 'Sends recently copied text to the model server');

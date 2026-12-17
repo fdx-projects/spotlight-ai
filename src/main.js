@@ -32,6 +32,7 @@ const { GameWatch } = require('./gamewatch');
 const controls = require('./controls');
 const security = require('./security');
 const fixesLib = require('./fixes');
+const remoteLib = require('./remote');
 const memory = require('./memory');
 const remindersLib = require('./reminders');
 const { ClipHistory } = require('./cliphistory');
@@ -908,6 +909,7 @@ function systemPrompt() {
     '- The user has a task list, filled from what their mail asks of them, and the app checks in on each task with a card by itself: list_tasks shows it ("what do I have to do", "what is due this week"), complete_task ticks one off by its number, add_task adds one the user dictates, plan_check_in says when to ask about one next (or stop asking). For a notification at a set time use set_reminder instead.',
     '- For volume, mute, screen brightness, dark or light mode, Wi-Fi, Bluetooth, locking the PC, and pausing, resuming or skipping the music or video that is playing, call system_control. For "what is playing", "what song is this", call it with control "playing". Do not use commands or open Settings for these.',
     '- For how well this PC is protected ("is my PC secure?", "check my security", "what can be reached from the network?", "which unsigned programs start by themselves?", "explain number 2 of the check"), call security_check. Do not judge the PC\'s security from your own commands or from memory. When the user asks to close, block, turn off or fix something of it ("block Sunshine from the network"), call security_fix: it makes the changes that check lists, one at a time, and the user approves each. It is the only way to change firewall or security settings; never use commands for them, and never call it unasked. You cannot undo such a change: tell the user to type /fixes here in Spotlight, where each one has its undo.',
+    '- To open a terminal or the desktop of another computer of the user or of one of their servers ("connect me to the office PC", "open a terminal on the web server"), call connect_computer, if you have it. To add or remove such a computer, tell the user to type /connect here in Spotlight. Never use ssh commands yourself. You can do nothing on that computer, also not once the window is open: what the user wants done there, they do in that window, so never offer or promise to do it.',
     '- When the user refers to something they copied ("the link I copied earlier"), call clipboard_history. To put text on the clipboard for them, call copy_to_clipboard.',
     '- To open a file or folder for the user, use open_file with its full path. Do not use Start-Process, explorer or start for that.',
     '- To open an installed app, ALWAYS use open_app with the app name. Never say an app is not installed unless open_app said so.',
@@ -2134,6 +2136,108 @@ async function fixesCommand(arg) {
   return { message, elevated, items: shownFixes.map((p, index) => ({ index, title: p.title, detail: p.detail, note: p.note, undo: p.undo, asks: p.elevate })) };
 }
 
+// The user's other computers, reached over SSH (remote.js). The model only ever opens a window the user then works in.
+let remoteStore = null;
+function remote() {
+  if (!remoteStore) {
+    remoteStore = new remoteLib.Remote({
+      dir: path.join(app.getPath('userData'), 'ssh'),
+      servers: (isTestCopy() && process.env.SPOTLIGHT_AI_SSH_CONFIG) || path.join(app.getPath('home'), '.ssh', 'config'),
+      seal: (text) => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows cannot encrypt the key right now.'); return safeStorage.encryptString(text).toString('base64'); },
+      open: (text) => safeStorage.decryptString(Buffer.from(text, 'base64')),
+    });
+  }
+  return remoteStore;
+}
+
+/** A window to a computer that was added: a terminal, or Remote Desktop through the same connection. */
+async function openRemote(computer, how) {
+  if (elevated) return { ok: false, text: 'Spotlight is running as administrator. Start it normally to connect to another computer.' };
+  let res;
+  if (isTestCopy()) res = { ok: true, text: `Test copy: would open ${how} to ${computer.name}.` };
+  else try { res = await (computer.own ? remote().server(computer) : how === 'desktop' ? remote().desktop(computer) : remote().terminal(computer)); } catch (err) { res = { ok: false, text: `This did not work: ${err.message}` }; }
+  logLine(`[${new Date().toISOString()}] connect: ${how} to ${computer.name} -> ${res.ok ? 'open' : res.text}`);
+  return res;
+}
+
+const CONNECT_SPEC = {
+  type: 'function',
+  function: {
+    name: 'connect_computer',
+    description: "Open a window to another computer or server of the user's over an encrypted SSH connection: a terminal, or its desktop. It knows the computers added in /connect and the servers in the user's own SSH settings. Only when the user asks to connect to one. The user works in that window; you cannot see it or run anything there.",
+    parameters: { type: 'object', properties: { computer: { type: 'string', description: 'The name of the computer or server as the user says it. Always give it.' }, window: { type: 'string', enum: ['terminal', 'desktop'], description: 'desktop only when the user wants to see its screen (Remote Desktop); otherwise terminal.' } }, required: ['computer'] },
+  },
+};
+
+const connectPlans = new Map(); // which computer connect_computer means, looked up before the safety check; only that one is opened
+function prepareConnect(args) {
+  if (connectPlans.size > 20) connectPlans.clear();
+  connectPlans.set(planKey('connect_computer', args), remote().choose(args.computer));
+}
+
+async function connectTool(args) {
+  const how = 'To add a computer, the user types /connect here in Spotlight and follows the list; you cannot do it.';
+  const plan = connectPlans.get(planKey('connect_computer', args));
+  connectPlans.delete(planKey('connect_computer', args));
+  const c = plan && plan.computer;
+  if (!c) {
+    const added = remote().list().map((x) => x.name).join(', ');
+    const why = !plan || !String(args.computer || '').trim() ? 'say which computer.'
+      : plan.several ? `several fit: ${plan.several.slice(0, 12).join(', ')}. Ask the user which one.`
+        : `there is no computer or server of that name.${added ? ` Added are: ${added}.` : ''} The user sees all of them in /connect. ${how}`;
+    return { isError: true, text: `ERROR: nothing was opened: ${why}` };
+  }
+  if (c.own && args.window === 'desktop') return { isError: true, text: `ERROR: nothing was opened: ${c.name} is a server from the user's SSH settings, and only a terminal can be opened to it.` };
+  const res = await openRemote(c, args.window === 'desktop' ? 'desktop' : 'terminal');
+  return { isError: !res.ok, detail: c.name, text: res.ok ? res.text : `ERROR: ${res.text}` };
+}
+
+// /connect. A computer that answered is kept here until the user has compared its fingerprint.
+let met = null; // { target, hostKey }
+async function connectCommand(arg = {}) {
+  const r = remote();
+  let message = '';
+  let pending = null;
+  if (!r.available()) return { items: [], error: 'The SSH client of Windows is missing: Settings > System > Optional features > OpenSSH Client.' };
+  if (elevated) return { items: [], error: 'Spotlight is running as administrator. Start it normally to connect to another computer.' };
+  if (arg.look) {
+    met = null;
+    const target = remoteLib.parseTarget(arg.look);
+    const seen = target ? await r.look(target) : { error: 'Type it as account@address, for example ann@192.168.1.20' };
+    if (seen.error) message = seen.error;
+    else {
+      met = { target, hostKey: seen.hostKey };
+      pending = { name: target.name, user: target.user, host: target.host, fingerprint: seen.fingerprint };
+    }
+  } else if (arg.trust) {
+    const now = met;
+    met = null;
+    // the page says which fingerprint it showed: only that one counts
+    if (!now || remoteLib.fingerprint(now.hostKey) !== arg.trust) message = 'Start again: that computer is no longer being added.';
+    else message = (await r.add(now.target, now.hostKey)).text;
+    logLine(`[${new Date().toISOString()}] connect: adding a computer -> ${message}`);
+  } else if (String(arg.id || '').startsWith('ssh:')) {
+    const s = r.servers().find((x) => x.id === arg.id);
+    message = s ? (await openRemote(s, 'terminal')).text : 'That server is no longer in your SSH settings.';
+  } else if (arg.id) {
+    const c = r.list().find((x) => x.id === arg.id);
+    if (!c) message = 'That computer is no longer on the list.';
+    else if (arg.action === 'remove') { r.remove(c.id); message = `${c.name} is removed here. To shut the door there too, run the setup file on it again and type REMOVE.`; logLine(`[${new Date().toISOString()}] connect: ${c.name} removed`); }
+    else if (arg.action === 'test') message = (await r.test(c)).text;
+    else message = (await openRemote(c, arg.action === 'desktop' ? 'desktop' : 'terminal')).text;
+  } else if (arg.setup) message = await saveSetupFile();
+  return { message, pending, addresses: remoteLib.ownAddresses(), items: r.list().map((c) => ({ id: c.id, name: c.name, where: `${c.user}@${c.host}${c.port === 22 ? '' : `:${c.port}`}` })), servers: r.servers().map(({ id, name, where }) => ({ id, name, where })) };
+}
+
+async function saveSetupFile() {
+  const text = await remote().setup();
+  const file = await withFileWindow(async () => (await dialog.showSaveDialog({ title: 'Save the setup file for the other PC', defaultPath: path.join(app.getPath('documents'), 'Spotlight AI connection setup.cmd'), filters: [{ name: 'Setup file', extensions: ['cmd'] }] })).filePath);
+  if (!file) return 'No file was saved.';
+  fs.writeFileSync(file, text);
+  logLine(`[${new Date().toISOString()}] connect: setup file saved`);
+  return `Saved as ${path.basename(file)}. Run it on the other PC and type YES; it then shows what to type here.`;
+}
+
 const CLIPS_SPEC = {
   type: 'function',
   function: {
@@ -2467,6 +2571,9 @@ async function smallCommand(name, arg) {
   }
   if (name === 'fixes') {
     try { return await fixesCommand(arg); } catch (err) { return { error: `The check did not work: ${err.message}`, items: [] }; }
+  }
+  if (name === 'connect') {
+    try { return await connectCommand(arg || {}); } catch (err) { return { error: `This did not work: ${err.message}`, items: [] }; }
   }
   if (name === 'backup') return saveBackup();
   if (name === 'restore') return restoreBackup();
@@ -4027,6 +4134,7 @@ app.on('will-quit', () => {
   if (background) background.stop();
   if (notices) notices.dispose();
   if (clipHistory) clipHistory.stop();
+  if (remoteStore) remoteStore.stopAll();
   textSearch.stop();
   mcp.close();
   if (engine) engine.stop(); // the engine must not outlive the app: it would keep the graphics memory
@@ -4115,6 +4223,7 @@ app.whenReady().then(() => {
   localTools.register(CONTROL_SPEC, systemControlTool);
   localTools.register(SECURITY_SPEC, securityTool);
   localTools.register(SECURITY_FIX_SPEC, securityFixTool);
+  localTools.register(CONNECT_SPEC, connectTool, () => remote().list().length > 0 || remote().servers().length > 0);
   localTools.register(CLIPS_SPEC, clipboardHistoryTool, () => config.clipboardHistory !== false);
   localTools.register(COPY_SPEC, copyToClipboardTool);
   localTools.register(ADD_WATCHER_SPEC, addWatcherTool);
@@ -4125,7 +4234,7 @@ app.whenReady().then(() => {
     ensureModel: () => ensureModelForRequest((text) => send('status', { text })),
     mcp,
     local: localTools,
-    safetyCtx: { ...safety.buildContext({ elevated, extraProtected: [app.getAppPath(), ...(app.isPackaged ? [path.dirname(process.execPath)] : []), app.getPath('userData')] }), modelIsLocal, conversation: () => (agent ? agent.history : []), eventPlan: (args) => planEvent(args), prepare: (name, args) => { asTheUserSaid(name, args); return name === 'security_fix' ? prepareFix(name, args) : prepareEvent(name, args); }, fixPlan: (args) => fixPlans.get(planKey('security_fix', args)) || null, changePlan: (name, args) => eventPlans.get(planKey(name, args)) || null, isKnownUrl: (url) => knownUrls.has(url) },
+    safetyCtx: { ...safety.buildContext({ elevated, extraProtected: [app.getAppPath(), ...(app.isPackaged ? [path.dirname(process.execPath)] : []), app.getPath('userData')] }), modelIsLocal, conversation: () => (agent ? agent.history : []), eventPlan: (args) => planEvent(args), prepare: (name, args) => { asTheUserSaid(name, args); if (name === 'connect_computer') return prepareConnect(args); return name === 'security_fix' ? prepareFix(name, args) : prepareEvent(name, args); }, fixPlan: (args) => fixPlans.get(planKey('security_fix', args)) || null, connectPlan: (args) => connectPlans.get(planKey('connect_computer', args)) || null, changePlan: (name, args) => eventPlans.get(planKey(name, args)) || null, isKnownUrl: (url) => knownUrls.has(url) },
     confirm: askUser,
     onTurn: keepTurn,
     digest: async (text, request, signal) => {

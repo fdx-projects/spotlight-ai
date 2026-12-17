@@ -371,3 +371,19 @@ test('a past chat taken up again keeps what it read: notes and tasks ask, and it
   assert.deepStrictEqual(pcWords('ZX-4471 status', readMail).words, ['ZX-4471']);
   assert.deepStrictEqual(pcWords('Mont Blanc height', plain).words, []);
 });
+
+test('a window to a computer the user added opens, a server of their SSH settings is asked about; ssh commands still ask', () => {
+  const added = { ...ctx, connectPlan: () => ({ computer: { name: 'Office', where: 'ann@office' } }) };
+  const server = { ...ctx, connectPlan: () => ({ computer: { name: 'web.example', where: 'ann@192.0.2.10', own: true } }) };
+  assert.strictEqual(classify('connect_computer', { computer: 'office' }, added).level, 'allow');
+  assert.strictEqual(classify('connect_computer', { computer: 'office', window: 'desktop' }, added).level, 'allow');
+  const asked = classify('connect_computer', { computer: 'web' }, server);
+  assert.strictEqual(asked.level, 'confirm');
+  assert.ok(JSON.stringify(asked).includes('web.example') && JSON.stringify(asked).includes('ann@192.0.2.10')); // what will be opened, not what the model wrote
+  assert.strictEqual(classify('connect_computer', { computer: 'x' }, { ...ctx, connectPlan: () => ({ several: ['a', 'b'] }) }).level, 'allow'); // the tool then opens nothing
+  assert.strictEqual(classify('connect_computer', { computer: 'office' }, ctx).level, 'confirm'); // not looked up
+  for (const c of [added, server]) assert.strictEqual(classify('connect_computer', { computer: 'office' }, { ...c, elevated: true }).level, 'block');
+  for (const command of ['ssh office dir', 'ssh -F "C:\\x\\config" pc-1234abcd dir', 'C:\\Windows\\System32\\OpenSSH\\ssh.exe office dir', 'scp a.txt office:', 'sftp office']) {
+    assert.notStrictEqual(classify('start_process', { command }, ctx).level, 'allow', command);
+  }
+});

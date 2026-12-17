@@ -31,6 +31,7 @@ const COMMANDS = [
   { name: 'today', hint: 'Your day on a card: calendar, tasks due, reminders, unread mail', run: () => { finish(); api.command('today').then((res) => { if (res && res.text) note('/today', res.text); }); } },
   { name: 'security', hint: 'Look for weak spots of this PC: firewall, updates, open programs, accounts', run: checkSecurity },
   { name: 'fixes', hint: 'What Spotlight can change after a security check, and undo what it changed', run: () => { fixChosen = null; showList('/fixes '); } },
+  { name: 'connect', hint: 'Open a terminal on your servers, or connect to another PC of yours', run: () => { farChosen = null; showList('/connect '); } },
   { name: 'clear', hint: 'Start a new conversation', run: () => { finish(); newChat(); } },
   { name: 'engine', hint: 'What runs the model: the built-in engine, its updates, the models folder', run: () => openCommand('/engine ') },
   { name: 'settings', hint: 'Shortcuts, languages, voice, model, search and cards; keys and server', run: () => { finish(); toggleSettings(true); } },
@@ -44,6 +45,7 @@ let folderInfo = null; // answer to the last "which folders are indexed" questio
 let listInfo = null; // what /reminders or /clipboard shows: { command, at, ...answer }
 let listAsking = false;
 let fixChosen = null; // the change of /fixes that is shown before it is made
+let farChosen = null; // the computer of /connect whose choices are shown
 let engineInfo = null; // answer to the last "what about the engine" question
 let getInfo = null; // what /get shows: { words, results } for a search, { repo, versions } for one model
 let getTimer = null;
@@ -114,6 +116,8 @@ function finish() {
   tuneInfo = null;
   tuneNote = '';
   fixChosen = null;
+  farChosen = null;
+  if (listInfo && listInfo.command === 'connect') listInfo = null; // looked up anew the next time
   close();
 }
 
@@ -129,6 +133,7 @@ function draw() {
     ...rows.map((row, i) => {
       const button = el('button', row.full ? 'row full' : 'row'); // full: the label is shown whole, on more lines if need be
       button.disabled = !!row.disabled;
+      if (row.strong) button.classList.add('strong'); // information that has to be read
       button.setAttribute('aria-selected', String(i === selected && !row.disabled));
       button.append(el('span', 'label', row.label));
       if (row.hint) button.append(el('span', 'hint', row.hint));
@@ -209,7 +214,7 @@ function update() {
       ];
       if (selected === 0) selected = 1; // the first row is information, not a choice
     }
-  } else if (/^\/(reminders|clipboard|tasks|cards|fixes)(\s|$)/i.test(typed)) {
+  } else if (/^\/(reminders|clipboard|tasks|cards|fixes|connect)(\s|$)/i.test(typed)) {
     const command = typed.match(/^\/(\w+)/)[1].toLowerCase();
     const still = () => new RegExp(`^/${command}(\\s|$)`, 'i').test(prompt.value);
     const ask = (arg) => { listAsking = true; return api.command(command, arg).then((info) => { listAsking = false; listInfo = { command, at: Date.now(), ...info }; if (still()) update(); }); };
@@ -218,9 +223,12 @@ function update() {
       if (!listAsking) ask();
       return draw();
     }
-    if (command !== 'fixes' && Date.now() - listInfo.at > 4000 && !listAsking) ask(); // what is shown may be from an earlier look: refresh it behind the list
+    if (command !== 'fixes' && command !== 'connect' && Date.now() - listInfo.at > 4000 && !listAsking) ask(); // what is shown may be from an earlier look: refresh it behind the list
     if (command === 'fixes') {
       rows = fixRows(ask);
+      if (rows[selected] && rows[selected].disabled) selected = Math.max(0, rows.findIndex((r) => !r.disabled));
+    } else if (command === 'connect') {
+      rows = connectRows(ask, typed.replace(/^\/connect\s*/i, '').trim());
       if (rows[selected] && rows[selected].disabled) selected = Math.max(0, rows.findIndex((r) => !r.disabled));
     } else if (command === 'tasks') {
       const typedTask = typed.replace(/^\/tasks\s*/i, '').trim();
@@ -484,6 +492,59 @@ function fixRows(ask) {
   ];
 }
 
+/** /connect: the computers that were added, one of them, or a new one whose fingerprint the user compares. */
+function connectRows(ask, typed) {
+  if (listInfo.error) return [{ label: listInfo.error, full: true, disabled: true }];
+  const act = (arg, waiting) => () => {
+    rows = [{ label: waiting, disabled: true }];
+    draw();
+    farChosen = null;
+    selected = 0;
+    prompt.value = '/connect ';
+    ask(arg).then(() => prompt.focus());
+  };
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  const fits = (c) => words.every((w) => `${c.name} ${c.where}`.toLowerCase().includes(w));
+  const computers = listInfo.items.filter(fits).map((c) => ({ label: c.name, tag: c.where, run: () => { farChosen = c; selected = 0; prompt.value = '/connect '; update(); } }));
+  const servers = listInfo.servers.filter(fits).map((s) => ({ label: s.name, tag: s.where, run: act({ id: s.id }, 'Opening a window…') }));
+  if (typed) {
+    if (computers.length || servers.length) return [...computers, ...servers];
+    return /^[^@\s][^@]*@\S+/.test(typed)
+      ? [{ label: `Connect to ${typed}`, full: true, hint: 'Shows its fingerprint first; nothing is added yet', run: act({ look: typed }, 'Asking that computer…') }]
+      : [{ label: 'No computer or server of that name', hint: 'To add a PC, type it as account@address', disabled: true }];
+  }
+  const p = listInfo.pending;
+  if (p) {
+    return [
+      { label: `${p.name} answered. Compare this with the fingerprint its setup file shows:`, full: true, disabled: true },
+      { label: p.fingerprint, full: true, strong: true, disabled: true },
+      { label: 'They must be exactly the same. If not, another computer may be answering in its place.', full: true, disabled: true },
+      { label: 'Not the same, or not sure', hint: 'Nothing is added', run: () => { listInfo.pending = null; selected = 0; update(); } }, // first, so that Enter pressed twice adds nothing
+      { label: 'Exactly the same: add it', hint: `${p.user}@${p.host}`, run: act({ trust: p.fingerprint }, 'Connecting…') },
+    ];
+  }
+  if (farChosen) {
+    const c = farChosen;
+    return [
+      { label: c.name, hint: c.where, disabled: true },
+      { label: 'Open a terminal', hint: 'A window with a session on that computer', run: act({ id: c.id, action: 'terminal' }, 'Connecting…') },
+      { label: 'Open its desktop', hint: 'Remote Desktop, through the encrypted connection', run: act({ id: c.id, action: 'desktop' }, 'Connecting…') },
+      { label: 'Check the connection', run: act({ id: c.id, action: 'test' }, 'Connecting…') },
+      { label: 'Back', run: () => { farChosen = null; selected = 0; update(); } },
+      { label: 'Remove it', hint: 'Only from this list', run: act({ id: c.id, action: 'remove' }, 'Removing…') },
+    ];
+  }
+  const count = listInfo.items.length;
+  return [
+    ...(listInfo.message ? [{ label: listInfo.message, full: true, disabled: true }] : []),
+    ...(count || !servers.length ? [{ label: count ? `${count} computer${count === 1 ? '' : 's'} added` : 'No computer added yet', hint: count ? 'Enter shows what you can open' : 'Make the setup file, then run it on the other PC', disabled: true }] : []),
+    ...computers,
+    ...(servers.length ? [{ label: `${servers.length} server${servers.length === 1 ? '' : 's'} from your SSH settings`, hint: 'Type part of a name to find it', disabled: true }, ...servers] : []),
+    { label: 'Make the setup file for another PC…', hint: `${listInfo.addresses.length ? 'It lets in this PC only' : 'No network now'}`, run: act({ setup: true }, 'Choose where to save it…') },
+    { label: 'After running it there, type /connect account@address here', full: true, disabled: true },
+  ];
+}
+
 /** Put a command in the bar and show its list. */
 function openCommand(text) {
   prompt.value = text;
@@ -584,7 +645,7 @@ document.addEventListener('keydown', (e) => {
     draw();
   } else if (e.key === 'Tab') {
     stop();
-    if (usable && rows[selected].label.startsWith('/')) { prompt.value = rows[selected].label + (['/models', '/context', '/folders', '/engine', '/get', '/tune', '/reminders', '/clipboard', '/tasks', '/cards'].includes(rows[selected].label) ? ' ' : ''); update(); }
+    if (usable && rows[selected].label.startsWith('/')) { prompt.value = rows[selected].label + (['/models', '/context', '/folders', '/engine', '/get', '/tune', '/reminders', '/clipboard', '/tasks', '/cards', '/connect'].includes(rows[selected].label) ? ' ' : ''); update(); }
   } else if (e.key === 'Enter') {
     stop(); // a line starting with "/" is never sent to the model
     if (usable && rows[selected] && rows[selected].run) rows[selected].run();
