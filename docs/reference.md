@@ -127,7 +127,7 @@ are never included, because they are encrypted for your Windows user, so on anot
 | `excludedFolders` | `[]` | Folders left out of the file list, normally set with `/folders` |
 | `indexQuickAccess` | `true` | Include the folders from File Explorer's Quick Access |
 | `ocr` | `true` | Read scanned PDFs and pictures of documents with Windows' own text recognition, on this PC |
-| `calendars` | `[]` | Calendars read by their private iCal address, set with `/mail`. The address is stored encrypted |
+| `calendars` | `[]` | Calendars read by their private iCal address, or from a CalDAV server (`kind: "caldav"`, with the server, the login and `write` once adding entries is allowed), set with `/mail`. The address or the password is stored encrypted |
 | `contentSearch` | `true` | Index the text inside documents so they can be found by what they say; `false` deletes the index |
 | `voiceModel` | `onnx-community/whisper-large-v3-turbo` | Speech model, downloaded from Hugging Face on first use |
 | `voiceDevice` | `auto` | Where the speech model runs: `auto` (graphics card, else processor), `gpu` or `cpu` |

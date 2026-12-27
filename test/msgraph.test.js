@@ -103,3 +103,26 @@ test('new mail is read through Graph: old mail gets no card, new mail does once,
   assert.ok(ms.calls.every((c) => c.startsWith('GET ') || c === 'POST /login/token')); // nothing but reading
   await ms.close();
 });
+
+test('a 401 on the mailbox with a token /me still accepts means no mailbox, not a lost sign-in', async () => {
+  const { noMailbox } = require('../src/msgraph');
+  const http = require('http');
+  const server = http.createServer((req, res) => {
+    const good = req.headers.authorization === 'Bearer good' && req.url.startsWith('/me');
+    res.writeHead(good ? 200 : 401, { 'Content-Type': 'application/json' });
+    res.end(good ? '{"id":"x"}' : '{}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const before = process.env.SPOTLIGHT_AI_GRAPH_URL;
+  process.env.SPOTLIGHT_AI_GRAPH_URL = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.strictEqual(await noMailbox({ status: 401 }, 'good'), true);
+    assert.strictEqual(await noMailbox({ status: 401 }, 'bad'), false); // the token itself is refused: sign in again
+    assert.strictEqual(await noMailbox({ status: 401 }, ''), false);
+    assert.strictEqual(await noMailbox({ status: 500 }, 'good'), false);
+    assert.strictEqual(await noMailbox(new Error('x'), 'good'), false);
+  } finally {
+    if (before === undefined) delete process.env.SPOTLIGHT_AI_GRAPH_URL; else process.env.SPOTLIGHT_AI_GRAPH_URL = before;
+    server.close();
+  }
+});

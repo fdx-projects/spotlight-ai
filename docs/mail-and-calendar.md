@@ -148,12 +148,21 @@ otherwise comes ten minutes before. You can ask about it in the card, or ask the
   sign-in is needed, and its entries, repeating ones included, show up in cards, the daily summary and your questions.
   These calendars are read-only. Anyone with the address can read the calendar, so the app stores it encrypted and never
   logs it.
+- A calendar on a CalDAV server, such as Spacemail (`https://caldav.spacemail.com/`), Fastmail or Nextcloud: go to
+  `/mail`, "CalDAV", give it a name, the server address, your login (usually your full mail address) and the password.
+  The app asks the server which calendars you have and adds them. It is read like the others, and adding entries is a
+  separate switch (see below). The password is checked against the server, stored encrypted and never logged, and it is
+  only ever sent to the server you named: a redirect to another host is refused.
 
 ## Editing your calendar
 
 This is off until you turn it on. In `/mail`, each Microsoft account has "Allow adding entries", which opens Microsoft's
-sign-in page again. After that you can ask to add, move, rename or delete entries in that account's calendar. Other
-accounts stay read-only, and mail is always read-only.
+sign-in page again. After that you can ask to add, move, rename or delete entries in that account's calendar. A CalDAV
+calendar has its own "Allow adding entries" in its row in `/mail`: it takes new entries only (nothing existing is changed
+or deleted, and nobody is invited). Calendars by address stay read-only, and mail is always read-only. Each calendar's
+name (the one you say when you ask for an entry to go there) can be changed in its row, and no two calendars can share a
+name. Asking for "a reminder 10 minutes before" right after adding a CalDAV entry sets nothing extra, since its card
+already comes then; another time ("30 minutes before") still sets a reminder.
 
 > Put a dentist appointment on Friday at 15:00 in my private calendar
 

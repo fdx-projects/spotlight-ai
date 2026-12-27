@@ -137,3 +137,48 @@ test('which computer is meant', () => {
   r.save([{ id: 'pc-0123abcd', name: 'Web', user: 'ann', host: 'attic', port: 22, hostKey: HOST_KEY }]);
   assert.strictEqual(r.choose('web').computer.id, 'pc-0123abcd'); // one the user added and named comes first
 });
+
+test('saving a server in the SSH settings: checked, appended, nothing else touched', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spot-sshcfg-'));
+  const file = path.join(dir, '.ssh', 'config');
+  const r = new Remote({ dir, seal: (s) => s, open: (s) => s, servers: file });
+  const plan = r.planServer({ host: '192.0.2.55', user: 'sam-web', name: 'maple' });
+  assert.deepStrictEqual(plan, { name: 'maple', host: '192.0.2.55', user: 'sam-web', port: 22, block: 'Host maple\n    HostName 192.0.2.55\n    User sam-web' });
+  assert.strictEqual(r.planServer({ host: 'Web.Example', port: 2222 }).block, 'Host web.example\n    HostName web.example\n    Port 2222'); // no name: the host
+  r.addServer(plan); // no file yet: made
+  assert.deepStrictEqual(r.servers().map((s) => [s.name, s.where]), [['maple', 'sam-web@192.0.2.55']]);
+  fs.writeFileSync(file, 'Host old\n  HostName old.example\n  IdentityFile ~/k'); // no final newline
+  r.addServer(r.planServer({ host: '192.0.2.56', user: 'bob', name: 'two' }));
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.startsWith('Host old\n  HostName old.example\n  IdentityFile ~/k\n'));
+  assert.deepStrictEqual(r.servers().map((s) => s.name), ['old', 'two']);
+  assert.match(r.planServer({ host: '192.0.2.57', name: 'OLD' }).error, /already exists/); // never twice
+  for (const bad of [{ host: '' }, { host: 'a b' }, { host: 'h\nProxyCommand calc' }, { host: '-oProxyCommand=calc' }, { host: 'h', user: 'a b' }, { host: 'h', user: 'a\nHost x' }, { host: 'h', user: '-l' }, { host: 'h', port: 0 }, { host: 'h', port: '22x' }, { host: 'h', name: 'x\ny' }, { host: 'h', name: '-x' }]) {
+    assert.ok(r.planServer(bad).error, JSON.stringify(bad));
+  }
+  assert.throws(() => r.addServer({ error: 'x' }));
+});
+
+test('removing a server from the SSH settings: only its block, a copy kept, shared lines left alone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spot-sshrm-'));
+  const file = path.join(dir, 'config');
+  const r = new Remote({ dir, seal: (s) => s, open: (s) => s, servers: file });
+  const original = 'Host keep\r\n  HostName keep.example\r\n\r\n# added by Spotlight AI\r\nHost maple\r\n    HostName 192.0.2.55\r\n    User bob\r\n\r\nHost a b\r\n  HostName shared.example\r\n\r\nHost last\r\n  HostName last.example\r\n';
+  fs.writeFileSync(file, original);
+  const plan = r.planRemove('Maple');
+  assert.deepStrictEqual(plan, { name: 'Maple', block: '# added by Spotlight AI\nHost maple\n    HostName 192.0.2.55\n    User bob' });
+  r.removeServer(plan);
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), 'Host keep\r\n  HostName keep.example\r\n\r\nHost a b\r\n  HostName shared.example\r\n\r\nHost last\r\n  HostName last.example\r\n');
+  assert.strictEqual(fs.readFileSync(`${file}.spotlight-backup`, 'utf8'), original);
+  assert.deepStrictEqual(r.servers().map((s) => s.name), ['keep', 'a', 'b', 'last']);
+  assert.match(r.planRemove('a').error, /shared/); // a line with two names is the user's to edit
+  assert.match(r.planRemove('nothing').error, /no server/);
+  for (const bad of ['', '*', '-x', 'a b', 'keep\nHost last']) assert.ok(r.planRemove(bad).error, bad);
+  const p2 = r.planRemove('last'); // the last block, and a file that changed after it was shown
+  fs.appendFileSync(file, '  User changed\r\n');
+  assert.throws(() => r.removeServer(p2), /changed/);
+  r.removeServer(r.planRemove('last'));
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('last'));
+  r.save([{ id: 'pc-0123abcd', name: 'Web', user: 'ann', host: 'attic', port: 22, hostKey: HOST_KEY }]);
+  assert.match(r.planRemove('web').error, /\/connect/);
+});

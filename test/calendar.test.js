@@ -422,3 +422,58 @@ test('an entry is changed and deleted only in an account that allows it', async 
   await assert.rejects(watch.alter(account, 'event-999'), /not found/);
   await ms.close();
 });
+
+test('a CalDAV calendar is read and takes a new entry, through the same watcher as the others', async () => {
+  const { CalendarWatch } = require('../src/calendar');
+  const { fakeCaldav, eventText } = require('./fake-caldav');
+  const caldav = require('../src/caldav');
+  const soon = new Date(Date.now() + 8 * MIN);
+  const compact = (d) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
+  const s = await fakeCaldav({ seed: [eventText('d1', 'Design review', compact(soon), compact(new Date(soon.getTime() + 30 * MIN)), 'ATTENDEE;CN=Ann:mailto:ann@example.org\r\n')] });
+  try {
+    const [cal] = await caldav.discover(s.url, s.user, s.password);
+    const account = { id: 'c1', kind: 'caldav', address: 'work', calendar: 'all', write: true };
+    const due = [];
+    const watch = new CalendarWatch({ clientId: () => CLIENT, accounts: () => [account], dav: () => ({ calendarUrl: cal.url, user: s.user, password: s.password }), mode: () => 'all', onDue: (card, event) => due.push(`${card.title} (${event.account})`), log: () => {} });
+    await watch.fetch();
+    assert.strictEqual(watch.status.get('c1'), ''); // read without trouble
+    watch.check();
+    assert.deepStrictEqual(due, ['Design review (work)']); // the card comes shortly before it starts
+    const tomorrow = new Date(Date.now() + 26 * 3600000);
+    await watch.create(account, { title: 'Dentist', start: tomorrow, end: new Date(tomorrow.getTime() + 3600000), allDay: false, place: 'Clinic', notes: '' });
+    const listed = await watch.list(Date.now(), Date.now() + 3 * 86400000);
+    assert.deepStrictEqual(listed.events.map((e) => e.title), ['Design review', 'Dentist']);
+    assert.deepStrictEqual(listed.problems, []);
+    // no login available: the reason is said, nothing crashes
+    const lost = new CalendarWatch({ clientId: () => CLIENT, accounts: () => [account], dav: () => null, onDue: () => {}, log: () => {} });
+    const none = await lost.list(Date.now(), Date.now() + 86400000);
+    assert.match(none.problems[0], /password are not available/);
+  } finally { await s.stop(); }
+});
+
+test('a CalDAV calendar goes by the name the user gave it', () => {
+  const { labelOf } = require('../src/calendar');
+  assert.strictEqual(labelOf({ kind: 'caldav', address: 'Work Spacemail' }), 'work spacemail');
+});
+
+test('a CalDAV calendar is chosen by the name the user gave it, next to Microsoft ones', () => {
+  const { chooseCalendar } = require('../src/calendar');
+  const accounts = [
+    { id: 'g1', address: 'ann@contoso.example', label: 'work', write: true },
+    { id: 'c1', address: 'Spacemail', label: 'Spacemail', write: true },
+    { id: 'c2', address: 'Family', label: 'Family', write: false },
+  ];
+  assert.strictEqual(chooseCalendar({ accounts, userText: 'put the dentist in my spacemail calendar on friday' }).account.id, 'c1');
+  assert.match(chooseCalendar({ accounts, userText: 'put the dentist in my family calendar' }).error, /read-only/); // not allowed to take entries
+  assert.strictEqual(chooseCalendar({ accounts, userText: 'add the dentist on friday' }).ask.length, 2); // not named: the user is asked, among those that can take it
+});
+
+test('a reminder at the moment the entry\'s own card comes is covered by the card; another moment is not', () => {
+  const { cardCovers } = require('../src/calendar');
+  const start = Date.UTC(2026, 11, 18, 18, 0);
+  assert.strictEqual(cardCovers(start, start - 10 * MIN, 10), true);
+  assert.strictEqual(cardCovers(start, start - 10 * MIN + 40000, 10), true); // within a minute
+  assert.strictEqual(cardCovers(start, start - 30 * MIN, 10), false); // the user asked for half an hour before
+  assert.strictEqual(cardCovers(start, start, 10), false);
+  assert.strictEqual(cardCovers(NaN, start, 10), false);
+});

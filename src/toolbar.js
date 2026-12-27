@@ -18,6 +18,7 @@
 const { BrowserWindow, clipboard, ClipboardItem, ipcMain, screen } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
+const thinking = require('./thinking');
 const { stripThinking, explainHttp, explainNetwork, FriendlyError } = require('./agent');
 const { comesBack } = require('./asked');
 
@@ -267,13 +268,15 @@ function createToolbar({ settings, headers, mode, log, ensureModel, hotkey, back
     const { baseUrl, model, idleSeconds, builtIn } = settings(); // after the model is ready: the built-in engine has its address only once it runs
     let res;
     try {
-      res = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
+      res = await thinking.post(`${baseUrl}/chat/completions`, {
         headers: headers(),
         signal,
+        model,
+        think: false,
+        builtIn,
         // No private reasoning before a translation, summary or rewrite (as for the cards): with it on, Qwen thought for many
         // seconds before the first word of a two-line translation, and the toolbar showed nothing meanwhile.
-        body: JSON.stringify({ model, messages, temperature: 0.2, presence_penalty: 0, stream: true, ...(builtIn ? { chat_template_kwargs: { enable_thinking: false, reasoning_effort: 'low' } } : {}), ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}) }),
+        body: { model, messages, temperature: 0.2, presence_penalty: 0, stream: true, ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}) },
       });
     } catch (err) {
       throw explainNetwork(err);

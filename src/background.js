@@ -7,6 +7,7 @@
  */
 const fs = require('fs');
 const glossary = require('./glossary');
+const thinking = require('./thinking');
 const path = require('path');
 const { stripThinking, explainHttp, explainNetwork } = require('./agent');
 
@@ -47,14 +48,16 @@ async function plainChat(server, messages, { maxTokens = 400, onText, signal, fo
   const { baseUrl, model, idleSeconds, builtIn } = server.settings(); // after the model is ready: the built-in engine has its address only once it runs
   let res;
   try {
-    res = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
+    res = await thinking.post(`${baseUrl}/chat/completions`, {
       headers: server.headers(),
       signal,
+      model,
+      think,
+      builtIn,
       // A card's text needs no long private reasoning first. The built-in engine takes the switch with the request: off for models
       // that can switch it off (Qwen), low for those that cannot (gpt-oss ignores the first and reads the second). Whatever reasons
       // anyway gets room for it: the allowance is only a ceiling, so a model that does not reason is not slowed by it.
-      body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: maxTokens + 1500, stream: true, ...(format ? { response_format: format } : {}), ...(builtIn ? { chat_template_kwargs: { enable_thinking: !!think, reasoning_effort: 'low' } } : {}), ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}) }),
+      body: { model, messages, temperature: 0.2, max_tokens: maxTokens + 1500, stream: true, ...(format ? { response_format: format } : {}), ...(idleSeconds > 0 ? { ttl: idleSeconds } : {}) },
     });
   } catch (err) {
     throw explainNetwork(err);

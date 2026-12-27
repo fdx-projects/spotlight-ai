@@ -96,6 +96,50 @@ function readServers(text) {
   return [...found.values()].map((s) => ({ ...s, where: `${s.user ? `${s.user}@` : ''}${s.host || s.name}` }));
 }
 
+/**
+ * A server to write into the user's SSH settings, checked: plain characters only, since these go into a file that ssh reads
+ * line by line. Nothing is written for a name that is already there. @returns {{name, host, user, port, block}|{error: string}}
+ */
+function planServer(args, taken = []) {
+  const a = args || {};
+  const host = String(a.host || '').trim().toLowerCase();
+  const user = String(a.user || '').trim();
+  const port = a.port === undefined || a.port === '' || a.port === null ? 22 : Number(a.port);
+  const name = String(a.name || '').trim() || host;
+  if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(host)) return { error: 'the address is not a plain host name or IPv4 address' };
+  if (user && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/.test(user)) return { error: 'the account name has signs that are not allowed (letters, digits, _ . - only)' };
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: 'the port is not a number from 1 to 65535' };
+  if (!/^[A-Za-z0-9_][A-Za-z0-9._-]{0,60}$/.test(name)) return { error: 'the name has signs that are not allowed (letters, digits, _ . - only)' };
+  if (taken.some((t) => String(t).toLowerCase() === name.toLowerCase())) return { error: `a server or computer called ${name} already exists` };
+  const lines = [`Host ${name}`, `    HostName ${host}`];
+  if (user) lines.push(`    User ${user}`);
+  if (port !== 22) lines.push(`    Port ${port}`);
+  return { name, host, user, port, block: lines.join('\n') };
+}
+
+/**
+ * Where the block of one server stands in the text of the SSH settings: its Host line up to the next Host or Match line, with the
+ * note Spotlight AI writes above its own blocks. Only a Host line with that one name qualifies: a line shared with other names
+ * or patterns is the user's to edit. @returns {{from, to, lines: string[]}|{error: string}}
+ */
+function findBlock(text, name) {
+  const lines = String(text).split(/\r?\n/);
+  const want = String(name || '').trim().toLowerCase();
+  if (!/^[a-z0-9_][a-z0-9._-]{0,200}$/.test(want)) return { error: 'there is no server of that name' };
+  const heads = [];
+  lines.forEach((l, i) => { const m = l.match(/^\s*(host|match)(?:\s*=\s*|\s+)(.*?)\s*$/i); if (m) heads.push({ i, host: m[1].toLowerCase() === 'host', names: m[2].replace(/"/g, '').split(/\s+/).filter(Boolean) }); });
+  const at = heads.filter((h) => h.host && h.names.some((n) => n.toLowerCase() === want));
+  if (!at.length) return { error: 'there is no server of that name in the SSH settings' };
+  if (at.length > 1 || at[0].names.length > 1) return { error: 'its Host line is shared with other names, or the name stands more than once: the user has to edit the file by hand' };
+  const h = at[0];
+  const next = heads.find((x) => x.i > h.i);
+  let to = next ? next.i : lines.length;
+  while (to > h.i + 1 && !lines[to - 1].trim()) to--; // blank lines after it stay
+  let from = h.i;
+  if (from > 0 && /^# added by Spotlight AI\s*$/.test(lines[from - 1])) from--;
+  return { from, to, lines: lines.slice(from, to) };
+}
+
 /** What ssh said when it did not work, in plain words. */
 function whyNot(said, c) {
   if (/host key verification failed|identification has changed/i.test(said)) return { changed: true, text: `STOPPED: ${c.name} does not show the key you confirmed. Either Windows or its SSH server was installed again there, or another computer is answering at ${c.host}. If you cannot explain it, do not connect. If you can, remove the computer in /connect and add it again.` };
@@ -128,13 +172,53 @@ class Remote {
     try { return readServers(fs.readFileSync(this.serversFile, 'utf8')); } catch { return []; }
   }
 
+  /** Check a server the model wants added; the names in use are the added computers and the servers of the file. */
+  planServer(args) {
+    return planServer(args, [...this.list().map((c) => c.name), ...this.servers().map((s) => s.name)]);
+  }
+
+  /** Append a checked plan to the user's SSH settings; the rest of the file is left as it is. */
+  addServer(plan) {
+    if (!plan || plan.error || !this.serversFile) throw new Error('nothing to add');
+    let old = '';
+    try { old = fs.readFileSync(this.serversFile, 'utf8'); } catch { /* no file yet */ }
+    fs.mkdirSync(path.dirname(this.serversFile), { recursive: true });
+    const eol = old.includes('\r\n') || !old ? '\r\n' : '\n';
+    const gap = old && !old.endsWith('\n') ? eol : '';
+    fs.appendFileSync(this.serversFile, `${gap}${old ? eol : ''}# added by Spotlight AI${eol}${plan.block.replace(/\n/g, eol)}${eol}`);
+  }
+
+  /** Check which server of the SSH settings the model wants gone. @returns {{name, block}|{error: string}} */
+  planRemove(name) {
+    if (this.list().some((c) => c.name.toLowerCase() === String(name || '').trim().toLowerCase())) return { error: 'that computer was added in /connect and is removed there, not here' };
+    let text;
+    try { text = fs.readFileSync(this.serversFile, 'utf8'); } catch { return { error: 'there are no SSH settings yet' }; }
+    const b = findBlock(text, name);
+    return b.error ? b : { name: String(name).trim(), block: b.lines.join('\n') };
+  }
+
+  /** Cut that block out of the file. A copy of the file as it was is kept beside it first. The block must still be as it was shown. */
+  removeServer(plan) {
+    if (!plan || plan.error || !this.serversFile) throw new Error('nothing to remove');
+    const text = fs.readFileSync(this.serversFile, 'utf8');
+    const b = findBlock(text, plan.name);
+    if (b.error || b.lines.join('\n') !== plan.block) throw new Error('the file has changed since it was shown');
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const lines = text.split(/\r?\n/);
+    lines.splice(b.from, b.to - b.from);
+    // two blank lines in a row where the block stood become one
+    if (b.from > 0 && b.from < lines.length && !lines[b.from - 1].trim() && !lines[b.from].trim()) lines.splice(b.from, 1);
+    fs.copyFileSync(this.serversFile, `${this.serversFile}.spotlight-backup`);
+    fs.writeFileSync(this.serversFile, lines.join(eol));
+  }
+
   /** The computer the user means, among the added ones and the servers. @returns {{computer}|{several: string[]}|{}} */
   choose(words) {
     const w = String(words || '').trim().toLowerCase();
     const servers = this.servers();
     const computer = this.find(w) || servers.find((s) => s.name.toLowerCase() === w);
     if (computer) return { computer };
-    // "the onyx server" for onyx.dev.local: the words that stand in some name count, the others do not
+    // "the maple server" for maple.dev.local: the words that stand in some name count, the others do not
     const known = w.split(/[\s,]+/).filter((x) => x.length > 2 && servers.some((s) => s.name.toLowerCase().includes(x)));
     const close = known.length ? servers.filter((s) => known.every((x) => s.name.toLowerCase().includes(x))) : [];
     return close.length === 1 ? { computer: close[0] } : close.length ? { several: close.map((s) => s.name) } : {};
@@ -315,4 +399,4 @@ function knock(port) {
   });
 }
 
-module.exports = { Remote, parseTarget, valid, fingerprint, ownAddresses, setupFile, readServers, whyNot, knock, SETUP };
+module.exports = { Remote, parseTarget, valid, fingerprint, ownAddresses, setupFile, readServers, planServer, findBlock, whyNot, knock, SETUP };

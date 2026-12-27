@@ -16,7 +16,7 @@ const { nameOf, MOST_BYTES } = require('./attachments');
 const LOGIN = () => process.env.SPOTLIGHT_AI_MS_LOGIN_URL || 'https://login.microsoftonline.com/common/oauth2/v2.0';
 const GRAPH = () => process.env.SPOTLIGHT_AI_GRAPH_URL || 'https://graph.microsoft.com/v1.0';
 // Spotlight AI's own registration with Microsoft (an identifier, not a secret). A user can put their own in its place (/mail).
-const BUILT_IN_CLIENT_ID = 'd0cf473d-76d3-4f86-ba8f-d59afedd8ca1';
+const BUILT_IN_CLIENT_ID = 'b80ed48c-58c5-49a6-95f4-e6dc50dffe47';
 const SCOPES = 'offline_access User.Read Mail.Read Calendars.Read'; // read-only; nothing here can send or change anything
 // Only for an account the user allowed it for in /mail: entries can then be added to its calendar. Mail stays read-only.
 const SCOPES_WRITE = 'offline_access User.Read Mail.Read Calendars.ReadWrite';
@@ -70,6 +70,12 @@ async function graphGet(pathOrUrl, accessToken, headers = {}) {
     throw fail;
   }
   return res.json();
+}
+
+/** Graph answers 401 to a mailbox call when the user has no Microsoft mailbox (a Teams-only plan), as well as when the sign-in is bad: the token is good when /me still answers. */
+async function noMailbox(err, accessToken) {
+  if (!err || err.status !== 401 || !accessToken) return false;
+  try { await graphGet('/me?$select=id', accessToken); return true; } catch { return false; }
 }
 
 /** The bytes of something Graph holds: an attached file. */
@@ -257,7 +263,7 @@ class GraphWatch {
         again(this.everyMs);
       } catch (err) {
         if (run.stopped) return;
-        if (err.status === 404 || err.code === 'MailboxNotEnabledForRESTAPI') { // signed in, but no Microsoft mailbox (a Teams-only plan): nothing to watch
+        if (err.status === 404 || err.code === 'MailboxNotEnabledForRESTAPI' || await noMailbox(err, await accessToken().catch(() => ''))) { // signed in, but no Microsoft mailbox (a Teams-only plan): nothing to watch
           if (run.status !== 'no mailbox') this.log(`mail: ${account.address}: no Microsoft mailbox (${err.message}); its mail is not read`);
           run.status = 'no mailbox';
           run.error = '';
@@ -418,4 +424,4 @@ class GraphWatch {
   }
 }
 
-module.exports = { GraphWatch, tokenSource, signIn, refresh, graphGet, graphPost, graphSend, pkce, isClientId, readGraphMessage, scopesFor, SCOPES, SCOPES_WRITE, BUILT_IN_CLIENT_ID };
+module.exports = { GraphWatch, tokenSource, signIn, refresh, graphGet, graphPost, graphSend, pkce, isClientId, readGraphMessage, noMailbox, scopesFor, SCOPES, SCOPES_WRITE, BUILT_IN_CLIENT_ID };

@@ -387,3 +387,23 @@ test('a window to a computer the user added opens, a server of their SSH setting
     assert.notStrictEqual(classify('start_process', { command }, ctx).level, 'allow', command);
   }
 });
+
+test('saving an SSH server always asks and shows the lines; a bad plan writes nothing', () => {
+  const plan = { name: 'maple', block: 'Host maple\n    HostName 192.0.2.55' };
+  const asked = classify('add_ssh_server', { host: '192.0.2.55' }, { ...ctx, sshPlan: () => plan });
+  assert.strictEqual(asked.level, 'confirm');
+  assert.ok(asked.detail.includes('HostName 192.0.2.55'));
+  assert.strictEqual(classify('add_ssh_server', { host: 'x' }, ctx).level, 'confirm'); // not checked
+  assert.strictEqual(classify('add_ssh_server', { host: 'x' }, { ...ctx, sshPlan: () => ({ error: 'bad' }) }).level, 'allow'); // the tool then writes nothing
+  assert.strictEqual(classify('add_ssh_server', { host: 'x' }, { ...ctx, sshPlan: () => plan, elevated: true }).level, 'block');
+});
+
+test('removing an SSH server always asks and shows the lines; a bad plan changes nothing', () => {
+  const plan = { name: 'maple', block: 'Host maple\n    HostName 192.0.2.55' };
+  const asked = classify('remove_ssh_server', { name: 'maple' }, { ...ctx, sshRemovePlan: () => plan });
+  assert.strictEqual(asked.level, 'confirm');
+  assert.ok(asked.detail.includes('HostName 192.0.2.55'));
+  assert.strictEqual(classify('remove_ssh_server', { name: 'x' }, ctx).level, 'confirm');
+  assert.strictEqual(classify('remove_ssh_server', { name: 'x' }, { ...ctx, sshRemovePlan: () => ({ error: 'no' }) }).level, 'allow');
+  assert.strictEqual(classify('remove_ssh_server', { name: 'x' }, { ...ctx, sshRemovePlan: () => plan, elevated: true }).level, 'block');
+});

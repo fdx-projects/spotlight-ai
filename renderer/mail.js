@@ -3,7 +3,19 @@
 // The /mail panel: the accounts whose inbox is watched, adding one, and which mail gets a card.
 // A password typed here goes straight to the app's main process, which checks it against the server and stores it encrypted.
 
-const STATUS = { connected: 'watching', connecting: 'connecting…', offline: 'offline, trying again', 'sign-in failed': 'sign-in failed', 'no mailbox': 'no Microsoft mailbox, mail not read', 'no Teams': 'Teams cannot be read' };
+// What an account's chip says, and how it is coloured: ok (green), wait and off (grey), bad (amber).
+const STATUS = {
+  connected: ['Watching', 'ok'],
+  connecting: ['Connecting…', 'wait'],
+  offline: ['Offline, trying again', 'bad'],
+  'sign-in failed': ['Sign-in failed', 'bad'],
+  'no mailbox': ['No Microsoft mailbox', 'off'],
+  'no Teams': ['Teams cannot be read', 'bad'],
+};
+// The same in a sentence, for the opened account.
+const STATUS_LONG = { 'no mailbox': 'This account has no Microsoft mailbox, so no mail is read from it.', 'no Teams': 'The Teams chats of this account cannot be read.' };
+
+let openId = ''; // the account whose options are showing: one at a time, so a long list stays short
 
 let changingId = false; // the saved application ID is being replaced
 let mailKind = 'imap'; // which kind of account the form adds: 'imap' or 'microsoft'
@@ -18,18 +30,22 @@ function showKind(kind) {
   mailKind = kind;
   const ms = kind === 'microsoft';
   const cal = kind === 'calendar';
-  $('mail-kind-imap').setAttribute('aria-selected', String(!ms && !cal));
+  const dav = kind === 'caldav';
+  $('mail-kind-dav').setAttribute('aria-selected', String(dav));
+  $('mail-caldav').hidden = !dav;
+  $('dav-add').hidden = !dav;
+  $('mail-kind-imap').setAttribute('aria-selected', String(!ms && !cal && !dav));
   $('mail-kind-ms').setAttribute('aria-selected', String(ms));
   $('mail-kind-cal').setAttribute('aria-selected', String(cal));
-  $('mail-imap').hidden = ms || cal;
+  $('mail-imap').hidden = ms || cal || dav;
   $('mail-microsoft').hidden = !ms;
   $('mail-calendar').hidden = !cal;
-  $('mail-add').hidden = ms || cal;
+  $('mail-add').hidden = ms || cal || dav;
   $('mail-ms').hidden = !ms;
   $('cal-add').hidden = !cal;
 }
 
-/** One setting under an account: its name on the left, the controls on the right. */
+/** One setting of an opened account: its name on the left, the controls on the right. */
 function mailOpt(name, ...controls) {
   const label = el('label', 'mail-opt');
   const box = el('span', 'mail-opt-controls');
@@ -38,16 +54,91 @@ function mailOpt(name, ...controls) {
   return label;
 }
 
-/** An account's row: address and status with Remove beside them, its settings underneath. */
-function mailRow(who, id, opts) {
-  const row = el('div', 'mail-row');
-  const head = el('div', 'mail-head');
-  const remove = el('button', 'btn', 'Remove');
-  remove.addEventListener('click', async () => { drawMail(await api.mail('remove', { id })); });
-  head.append(who, remove);
-  row.append(head);
-  if (opts.length) { const box = el('div', 'mail-opts'); box.append(...opts); row.append(box); }
+/** A status chip: a dot and a few words. */
+function chip(text, kind, title) {
+  const node = el('span', `chip ${kind || 'wait'}`);
+  node.append(el('span', 'chip-dot'), el('span', 'chip-text', text));
+  if (title) node.title = title;
+  return node;
+}
+
+function statusChip(status, error, prefix) {
+  const [text, kind] = STATUS[status] || [status, 'bad'];
+  return chip(prefix && status !== 'no Teams' ? `${prefix}: ${text.toLowerCase()}` : text, kind, error);
+}
+
+/** What kind of account it is, from where its mail is read. */
+function kindOf(host) {
+  if (host === 'Microsoft') return 'Microsoft';
+  if (/(^|\.)(gmail|googlemail)\.com$/i.test(host || '')) return 'Gmail';
+  return 'IMAP';
+}
+
+/**
+ * An account's line: name, kind and status chips, and a button that opens its options underneath.
+ * `notes` are sentences about what is wrong, `about` the small print beside Remove.
+ */
+function mailRow({ id, name, kind, chips, notes, opts, about }) {
+  const open = openId === id;
+  const row = el('div', `acct${open ? ' open' : ''}`);
+  const head = el('button', 'acct-head');
+  head.type = 'button';
+  head.dataset.id = id;
+  head.setAttribute('aria-expanded', String(open));
+  const who = el('span', 'acct-name', name);
+  who.title = name;
+  const state = el('span', 'acct-chips');
+  state.append(...chips);
+  const arrow = el('span', 'acct-arrow');
+  arrow.setAttribute('aria-hidden', 'true');
+  const left = el('span', 'acct-who');
+  left.append(who, el('span', 'acct-kind', kind));
+  head.append(left, state, arrow);
+  head.addEventListener('click', () => {
+    openId = open ? '' : id;
+    for (const other of $('mail-list').querySelectorAll('.acct')) {
+      const mine = other === row && !open;
+      other.classList.toggle('open', mine);
+      other.querySelector('.acct-head').setAttribute('aria-expanded', String(mine));
+      other.querySelector('.acct-more').hidden = !mine;
+    }
+  });
+  const more = el('div', 'acct-more');
+  more.hidden = !open;
+  if (notes && notes.length) { const box = el('div', 'acct-notes'); for (const text of notes) box.append(el('p', 'acct-note', text)); more.append(box); }
+  if (opts.length) { const box = el('div', 'mail-opts'); box.append(...opts); more.append(box); }
+  const foot = el('div', 'acct-foot');
+  const remove = el('button', 'btn quiet', 'Remove');
+  remove.title = `Remove ${name} from Spotlight AI`;
+  remove.addEventListener('click', async () => { if (openId === id) openId = ''; drawMail(await api.mail('remove', { id })); });
+  foot.append(el('span', 'acct-about', about || ''), remove);
+  more.append(foot);
+  row.append(head, more);
   return row;
+}
+
+/** A named group of account lines in one box. */
+function mailGroup(title, rows) {
+  const group = el('div', 'acct-group');
+  const head = el('h3', 'acct-title', title);
+  head.append(el('span', 'acct-count', String(rows.length)));
+  const box = el('div', 'acct-box');
+  box.append(...rows);
+  group.append(head, box);
+  return group;
+}
+
+/** What a calendar read by address or CalDAV is called: how you say where an entry goes. */
+function calendarNameOpt(c) {
+  const name = el('input');
+  name.type = 'text';
+  name.value = c.name;
+  name.maxLength = 24;
+  name.spellcheck = false;
+  name.title = 'How you call this calendar when asking: work, family, club…';
+  name.addEventListener('change', async () => { drawMail(await api.mail('calendar-rename', { id: c.id, name: name.value })); });
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); name.blur(); } });
+  return mailOpt('Calendar name', name);
 }
 
 /** Which of a calendar's entries get a card before they start. */
@@ -66,18 +157,32 @@ function teamsOpt(a) {
     const allow = el('button', 'btn', 'Allow reading Teams chats');
     allow.title = 'Opens Microsoft\'s sign-in page once more, to also allow reading the chats this account is in (work accounts with Teams only). Nothing is ever sent.';
     allow.addEventListener('click', async (e) => { e.preventDefault(); allow.disabled = true; say('Your browser is opening Microsoft\'s sign-in page. Finish there, then come back.'); const info = await api.mail('teams-read', { id: a.id }); say(''); drawMail(info); });
-    return mailOpt('Teams', allow);
+    return mailOpt('Teams chats', allow);
   }
   const pick = el('select');
   for (const [value, name] of [['all', 'Every chat'], ['direct', 'One-to-one and @mentions'], ['off', 'No cards']]) { const o = el('option', '', name); o.value = value; pick.append(o); }
   pick.value = a.teamsCards;
   pick.title = 'Which new chat messages get a card. The bar can read your chats either way.';
   pick.addEventListener('change', async () => { drawMail(await api.mail('teams-cards', { id: a.id, mode: pick.value })); });
-  const state = el('span', `mail-status ${a.teamsStatus === 'connected' ? 'ok' : a.teamsStatus === 'connecting' ? '' : 'bad'}`, STATUS[a.teamsStatus] || a.teamsStatus);
-  if (a.teamsError) state.title = a.teamsError;
   const stop = el('button', 'btn', 'Stop reading');
   stop.addEventListener('click', async (e) => { e.preventDefault(); drawMail(await api.mail('teams-stop', { id: a.id })); });
-  return mailOpt('Teams cards', pick, state, stop);
+  return mailOpt('Teams cards', pick, stop);
+}
+
+async function addCaldav() {
+  const name = $('dav-name').value.trim();
+  const server = $('dav-server').value.trim();
+  const user = $('dav-user').value.trim();
+  const password = $('dav-pass').value;
+  if (!name || !server || !user || !password) { say('Fill in a name, the server, the login and the password.'); return; }
+  $('dav-add').disabled = true;
+  say('Asking the server for your calendars…');
+  const info = await api.mail('caldav-add', { name, server, user, password });
+  $('dav-add').disabled = false;
+  $('dav-pass').value = ''; // never kept in the page
+  if (info.ok) { $('dav-name').value = ''; $('dav-user').value = ''; $('dav-server').value = ''; }
+  say('');
+  drawMail(info);
 }
 
 async function addCalendar() {
@@ -96,13 +201,21 @@ async function addCalendar() {
 
 function drawMail(info) {
   const list = $('mail-list');
+  const page = $('mail');
+  const top = page.scrollTop;
+  const held = document.activeElement && document.activeElement.closest('#mail-list .acct-head'); // the list is drawn anew: the keyboard stays on its line
+  const heldId = held ? held.dataset.id : '';
   list.textContent = '';
   if (!info.accounts.length && !(info.calendars || []).length) list.append(el('p', 'help', 'No account yet. Add one below: new mail then shows as a card at the top right, with a summary.'));
+  const microsoft = [];
+  const boxes = [];
   for (const a of info.accounts) {
-    const text = el('div', 'mail-who');
+    const kind = kindOf(a.host);
+    const chips = [statusChip(a.status, a.error)];
+    const notes = [];
     const opts = [];
-    text.append(el('span', 'mail-address', a.address), el('span', `mail-status ${a.status === 'connected' ? 'ok' : a.status === 'connecting' ? '' : 'bad'}`, `${STATUS[a.status] || a.status} · ${a.host}`));
-    if (a.error) text.append(el('span', 'mail-error', a.error));
+    if (STATUS_LONG[a.status]) notes.push(STATUS_LONG[a.status]);
+    if (a.error) notes.push(a.error);
     if (a.calendar) { // a Microsoft account: which of its calendar entries get a card before they start
       opts.push(calendarPick(a.id, a.calendar));
       // what the calendar is called ("put it in my work calendar"), and whether entries may be added to it
@@ -114,26 +227,44 @@ function drawMail(info) {
       name.title = 'How you call this calendar when asking: work, private, family…';
       name.addEventListener('change', async () => { drawMail(await api.mail('label', { id: a.id, label: name.value })); });
       name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); name.blur(); } });
+      opts.push(mailOpt('Calendar name', name));
       let extra;
-      if (a.write) extra = el('span', 'mail-status ok', 'can add and change entries');
+      if (a.write) extra = el('span', 'mail-status ok', 'Allowed: entries can be added and changed');
       else {
         const allow = el('button', 'btn', 'Allow adding entries'); // covers changing and deleting too
         allow.title = 'Opens Microsoft\'s sign-in page once more, to also allow adding, changing and deleting entries in this calendar';
         allow.addEventListener('click', async (e) => { e.preventDefault(); allow.disabled = true; say('Your browser is opening Microsoft\'s sign-in page. Finish there, then come back.'); const info = await api.mail('calendar-write', { id: a.id }); say(''); drawMail(info); });
         extra = allow;
       }
-      opts.push(mailOpt('Calendar name', name, extra));
+      opts.push(mailOpt('Calendar entries', extra));
       opts.push(teamsOpt(a));
-      if (a.teams && a.teamsError) text.append(el('span', 'mail-error', a.teamsError));
+      if (a.teams) {
+        // Teams gets a chip of its own only when it is not simply working: the line stays short, a problem stays in view
+        if (a.teamsStatus !== 'connected') chips.push(statusChip(a.teamsStatus, a.teamsError, 'Teams'));
+        if (a.teamsError) notes.push(`Teams: ${a.teamsError}`); // the server's own words say more than ours
+        else if (STATUS_LONG[a.teamsStatus]) notes.push(STATUS_LONG[a.teamsStatus]);
+      }
     }
-    list.append(mailRow(text, a.id, opts));
+    const about = kind === 'Microsoft' ? `Microsoft sign-in · mail and calendar${a.teams ? ', Teams chats' : ''}` : `${a.host} · inbox, read-only`;
+    (kind === 'Microsoft' ? microsoft : boxes).push(mailRow({ id: a.id, name: a.address, kind, chips, notes, opts, about }));
   }
-  for (const c of info.calendars || []) { // calendars read by their address
-    const text = el('div', 'mail-who');
-    text.append(el('span', 'mail-address', c.name), el('span', `mail-status ${c.read ? 'ok' : c.error ? 'bad' : ''}`, `${c.read ? 'read' : c.error ? 'not read' : c.calendar === 'off' ? 'off' : 'reading…'} · calendar by address, read-only`));
-    if (c.error) text.append(el('span', 'mail-error', c.error));
-    list.append(mailRow(text, c.id, [calendarPick(c.id, c.calendar)]));
+  const calendars = [];
+  for (const c of info.calendars || []) { // calendars read by their address, or from a CalDAV server
+    const state = c.read ? chip('Read', 'ok') : c.error ? chip('Not read', 'bad', c.error) : c.calendar === 'off' ? chip('Off', 'off') : chip('Reading…', 'wait');
+    if (c.kind !== 'caldav') { calendars.push(mailRow({ id: c.id, name: c.name, kind: 'iCal', chips: [state], notes: c.error ? [c.error] : [], opts: [calendarNameOpt(c), calendarPick(c.id, c.calendar)], about: 'Calendar by address · read-only' })); continue; }
+    const chips = [state];
+    if (c.write) chips.push(chip('Can add entries', 'ok', 'Entries can be added from the bar; each one is shown to you first'));
+    const toggle = el('button', 'btn', c.write ? 'Stop adding' : 'Allow adding entries');
+    toggle.title = c.write ? 'Spotlight AI will only read this calendar again' : 'Lets Spotlight AI add entries to this calendar. Each one is shown to you first; nothing existing is changed or deleted, and nobody is invited.';
+    toggle.addEventListener('click', async (e) => { e.preventDefault(); toggle.disabled = true; drawMail(await api.mail(c.write ? 'caldav-write-off' : 'caldav-write', { id: c.id })); });
+    const entries = c.write ? mailOpt('Calendar entries', el('span', 'mail-status ok', 'Allowed: new entries can be added'), toggle) : mailOpt('Calendar entries', toggle);
+    calendars.push(mailRow({ id: c.id, name: c.name, kind: 'CalDAV', chips, notes: c.error ? [c.error] : [], opts: [calendarNameOpt(c), calendarPick(c.id, c.calendar), entries], about: `${c.server || 'CalDAV'} · ${c.user || ''}`.replace(/ · $/, '') }));
   }
+  if (microsoft.length) list.append(mailGroup('Microsoft accounts', microsoft));
+  if (boxes.length) list.append(mailGroup('Mailboxes', boxes));
+  if (calendars.length) list.append(mailGroup('Other calendars', calendars));
+  page.scrollTop = top;
+  if (heldId) { const again = [...list.querySelectorAll('.acct-head')].find((b) => b.dataset.id === heldId); if (again) again.focus({ preventScroll: true }); }
   $('mail-mode').value = info.mode;
   $('mail-client-label').hidden = !changingId; // the app has its own ID; the field is only for putting another in its place
   $('mail-client-change').hidden = changingId || !!info.ownClientId;
@@ -149,12 +280,16 @@ async function toggleMail(force) {
   if (!open) return prompt.focus();
   say('');
   changingId = false;
+  openId = '';
   $('mail-pass').value = '';
   showKind(mailKind);
   panel.hidden = false;
   enterPrefs('mail');
   $('cal-address').value = '';
-  (mailKind === 'microsoft' ? $('mail-ms') : mailKind === 'calendar' ? $('cal-name') : $('mail-address')).focus();
+  $('dav-pass').value = '';
+  // the page opens at its top, on the accounts: the field that takes the keyboard is below them and must not pull the view down
+  (mailKind === 'microsoft' ? $('mail-ms') : mailKind === 'calendar' ? $('cal-name') : $('mail-address')).focus({ preventScroll: true });
+  panel.scrollTop = 0;
   drawMail(await api.mail('list'));
 }
 
@@ -194,6 +329,9 @@ $('mail-kind-imap').addEventListener('click', () => { showKind('imap'); say('');
 $('mail-kind-ms').addEventListener('click', () => { showKind('microsoft'); say(''); $('mail-ms').focus(); });
 $('mail-kind-cal').addEventListener('click', () => { showKind('calendar'); say(''); $('cal-name').focus(); });
 $('cal-add').addEventListener('click', addCalendar);
+$('mail-kind-dav').addEventListener('click', () => { showKind('caldav'); say(''); $('dav-name').focus(); });
+$('dav-add').addEventListener('click', addCaldav);
+for (const id of ['dav-name', 'dav-server', 'dav-user', 'dav-pass']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addCaldav(); } });
 for (const id of ['cal-name', 'cal-address']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addCalendar(); } });
 $('mail-client-reset').addEventListener('click', async () => { drawMail(await api.mail('client-reset')); });
 $('mail-client').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); signInMicrosoft(); } });
@@ -205,5 +343,5 @@ for (const id of ['mail-address', 'mail-pass', 'mail-server']) {
     if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addMail(); }
   });
 }
-// keep the list's status fresh while the panel is open
-setInterval(async () => { if (!$('mail').hidden && !$('mail-add').disabled && !$('mail-ms').disabled && !(document.activeElement && document.activeElement.closest('#mail-list select, #mail-list input, #mail-list button'))) drawMail(await api.mail('list')); }, 3000);
+// keep the list's status fresh while the panel is open (not while a field or button of an opened account has the keyboard)
+setInterval(async () => { if (!$('mail').hidden && !$('mail-add').disabled && !$('mail-ms').disabled && !(document.activeElement && document.activeElement.closest('#mail-list select, #mail-list input, #mail-list .btn'))) drawMail(await api.mail('list')); }, 3000);

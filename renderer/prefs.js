@@ -65,7 +65,7 @@ async function enterPrefs(page) {
     body.classList.add('prefs', 'chat');
     // the panel could not take the keyboard while it was not drawn
     const field = [...document.querySelectorAll(':is(#settings, #mail, #watch):not([hidden]) :is(input:not([type="checkbox"]), select)')].find((f) => f.offsetParent);
-    if (field) field.focus();
+    if (field) field.focus({ preventScroll: true }); // a page opens at its top, whatever stands above its first field
     movedTo(await api.chats('layout', PREFS_LAYOUT));
     return $('nav-list').children;
   });

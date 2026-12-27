@@ -721,11 +721,28 @@ function classify(tool, args, ctx) {
       // Opens a window for the user to a computer they added and checked themselves. The model cannot type in it or read it.
       // A server of their SSH settings is asked about first: there can be many with similar names, some of them live.
       const plan = ctx.connectPlan ? ctx.connectPlan(args) : null;
-      if (plan && !plan.computer) return out('allow', 'Connect to a computer', 'nothing is opened: it is not clear which one');
+      if (plan && !plan.computer) return out('allow', 'Connect to a computer', plan.several ? 'nothing is opened: several fit, the user is asked which' : 'nothing is opened: there is no computer or server of that name');
       if (ctx.elevated) return out('block', 'Connect to a computer', args.computer, 'the assistant is running as administrator, so no connection is opened');
       if (!plan) return out('confirm', 'Connect to a computer', String(args.computer || '').slice(0, 200), 'Opens a connection to another computer');
       if (plan.computer.own) return out('confirm', `Connect to ${plan.computer.name}`, plan.computer.where, 'Opens a terminal on this server, with your own SSH settings');
       return out('allow', args.window === 'desktop' ? 'Open the desktop of another computer' : 'Open a terminal on another computer', plan.computer.name);
+    }
+    case 'add_ssh_server': {
+      // Writes a Host block into the user's own SSH settings: always asked, with the exact lines shown. The block was checked
+      // before this (main.js prepareServer); without a valid plan nothing is written.
+      const plan = ctx.sshPlan ? ctx.sshPlan(args) : null;
+      if (plan && plan.error) return out('allow', 'Add an SSH server', `nothing is written: ${plan.error}`);
+      if (ctx.elevated) return out('block', 'Add an SSH server', String(args.host || ''), 'the assistant is running as administrator, so SSH settings are not changed');
+      if (!plan) return out('confirm', 'Add an SSH server', String(args.host || '').slice(0, 200), 'Adds a server to your SSH settings');
+      return out('confirm', `Add ${plan.name} to your SSH settings`, plan.block, 'Adds these lines to your SSH settings file (~/.ssh/config). Nothing else in it changes');
+    }
+    case 'remove_ssh_server': {
+      // Cuts one server out of the user's own SSH settings: always asked, the lines to go are shown. Checked before this (main.js).
+      const plan = ctx.sshRemovePlan ? ctx.sshRemovePlan(args) : null;
+      if (plan && plan.error) return out('allow', 'Remove an SSH server', `nothing is changed: ${plan.error}`);
+      if (ctx.elevated) return out('block', 'Remove an SSH server', String(args.name || ''), 'the assistant is running as administrator, so SSH settings are not changed');
+      if (!plan) return out('confirm', 'Remove an SSH server', String(args.name || '').slice(0, 200), 'Removes a server from your SSH settings');
+      return out('confirm', `Remove ${plan.name} from your SSH settings`, plan.block.replace(/^# added by Spotlight AI\r?\n/, ''), 'Removes these lines from your SSH settings file (~/.ssh/config); a copy of the file is kept beside it');
     }
     case 'clipboard_history':
       // What the user copied can be anything; it stays on this PC unless the model is somewhere else.

@@ -7,7 +7,8 @@
  */
 const fs = require('fs');
 const ical = require('./ical');
-const { tokenSource, graphGet, graphPost, graphSend } = require('./msgraph');
+const caldav = require('./caldav');
+const { tokenSource, graphGet, graphPost, graphSend, noMailbox } = require('./msgraph');
 const { whenText } = require('./reminders');
 
 const DEFAULT_LEAD = 10; // minutes before the start, when the event has no reminder of its own
@@ -70,6 +71,15 @@ function leadMinutes(event, fallback = DEFAULT_LEAD) {
   return fallback;
 }
 
+/**
+ * Whether the card the calendar shows before an entry starts already says what a reminder at this moment would: the
+ * reminder is within a minute of the card's own moment (the entry's start minus the lead). Entries that carry their
+ * own alarm are not judged here: this is for the ones the app added without one.
+ */
+function cardCovers(start, remindAt, leadMinutes) {
+  return Number.isFinite(start) && Number.isFinite(remindAt) && Math.abs(start - leadMinutes * 60000 - remindAt) <= 60000;
+}
+
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
 function people(event) {
@@ -116,7 +126,7 @@ const wordsOf = (text) => fold(text).split(/[^a-z0-9]+/).filter(Boolean);
 
 /** What an account's calendar is called: the name given in /mail, else "private" for Microsoft's own mail domains and "work" for the rest. */
 function labelOf(account) {
-  if (account && account.kind === 'ical') return wordsOf(account.address).join(' ').slice(0, 24) || 'other'; // a calendar read by its address goes by the name the user gave it
+  if (account && (account.kind === 'ical' || account.kind === 'caldav')) return wordsOf(account.address).join(' ').slice(0, 24) || 'other'; // a calendar read by its address goes by the name the user gave it
   const own = wordsOf(account && account.label).join(' ').slice(0, 24);
   return own || (/@(hotmail|outlook|live|msn|windowslive)\./i.test(String((account && account.address) || '')) ? 'private' : 'work');
 }
@@ -291,8 +301,8 @@ class CalendarWatch {
    * @param {(account: object) => string} [o.mode]   meetings / all / off, for each account
    * @param {() => number} [o.lead]   minutes before the start, for events without a reminder of their own
    */
-  constructor({ clientId, accounts, token, saveToken, access, address = () => '', onDue, stateFile = '', mode = () => 'meetings', lead = () => DEFAULT_LEAD, log = () => {}, fetchMs = 5 * 60000, checkMs = 20000, now = () => Date.now() }) {
-    Object.assign(this, { clientId, accounts, token, saveToken, onDue, stateFile, mode, lead, log, fetchMs, checkMs, now });
+  constructor({ clientId, accounts, token, saveToken, access, address = () => '', onDue, stateFile = '', dav = () => null, mode = () => 'meetings', lead = () => DEFAULT_LEAD, log = () => {}, fetchMs = 5 * 60000, checkMs = 20000, now = () => Date.now() }) {
+    Object.assign(this, { clientId, accounts, token, saveToken, onDue, stateFile, dav, mode, lead, log, fetchMs, checkMs, now });
     this.address = address; // (account) => the private address of a calendar that is read by its address
     this.files = new Map(); // account id -> { text, at }: such a calendar's file, kept for a few minutes
     this.access = access || tokenSource({ clientId, token, saveToken });
@@ -326,6 +336,13 @@ class CalendarWatch {
 
   /** The events of one account between two moments, soonest first. */
   async between(account, from, to) {
+    if (account.kind === 'caldav') {
+      // A calendar on a CalDAV server: the server picks the entries of the period, the iCal reader works out repeats and times.
+      const login = this.dav(account);
+      if (!login) throw new Error('its address and password are not available');
+      const text = await caldav.fetchEntries(login.calendarUrl, login.user, login.password, from, to);
+      return ical.eventsBetween(text, from, to, account).slice(0, 200);
+    }
     if (account.kind === 'ical') {
       // The whole calendar is one file: fetch it at most every few minutes, and work out the entries from it.
       const kept = this.files.get(account.id);
@@ -350,7 +367,7 @@ class CalendarWatch {
         if (this.status.get(account.id) !== '') this.log(`calendar: ${account.address} read (${this.events.get(account.id).length} in the next 24 hours)`);
         this.status.set(account.id, '');
       } catch (err) {
-        const why = err.status === 403 ? 'the sign-in does not include the calendar; remove the account and sign in again' : err.message;
+        const why = err.status === 403 ? 'the sign-in does not include the calendar; remove the account and sign in again' : (await noMailbox(err, await this.access(account).catch(() => ''))) ? 'no Microsoft mailbox, so no calendar to read' : err.message;
         if (this.status.get(account.id) !== why) this.log(`calendar: ${account.address}: ${why}`);
         this.status.set(account.id, why);
       }
@@ -380,6 +397,13 @@ class CalendarWatch {
 
   /** Add an entry to one account's own calendar. Needs the account's permission to write (asked for in /mail). */
   async create(account, entry) {
+    if (account.kind === 'caldav') {
+      const login = this.dav(account);
+      if (!login) throw new Error('its address and password are not available');
+      const uid = await caldav.createEntry(login.calendarUrl, login.user, login.password, entry);
+      this.refresh();
+      return uid;
+    }
     let made;
     try {
       made = await graphPost('/me/events', await this.access(account), eventBody(entry));
@@ -423,4 +447,4 @@ class CalendarWatch {
   }
 }
 
-module.exports = { CalendarWatch, readEvent, whyNoCard, leadMinutes, cardFor, lineFor, DEFAULT_LEAD, labelOf, namesOf, namedIn, chooseCalendar, eventTimes, whenLine, eventBody, findEntries, timesOf, movedTimes, changeBody };
+module.exports = { cardCovers, CalendarWatch, readEvent, whyNoCard, leadMinutes, cardFor, lineFor, DEFAULT_LEAD, labelOf, namesOf, namedIn, chooseCalendar, eventTimes, whenLine, eventBody, findEntries, timesOf, movedTimes, changeBody };
