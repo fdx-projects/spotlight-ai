@@ -395,6 +395,13 @@ test('it is sent back twice at most, and never when there is no calculator', asy
   assert.deepStrictEqual(none.answers, ['So 1.10 EUR.']);
 });
 
+test('the same figures are not objected to twice', async () => {
+  const s = scripted([{ call: ['bills'] }, { content: 'So 1.10 EUR.' }, { content: 'So 1.10 EUR.' }, { content: 'never asked for' }]);
+  await s.agent.run('what did I pay?');
+  assert.deepStrictEqual(s.answers, ['So 1.10 EUR.']);
+  assert.strictEqual(s.replies.length, 1);
+});
+
 test('once something was looked up, a request carries the reminder to judge, and keeps it in later turns', async () => {
   await withServer(100000, 100, () => 'Noted.', async (url, seen) => {
     const agent = agentAt(url, 100000);

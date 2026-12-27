@@ -136,7 +136,10 @@ module.exports = {
   numbers: { even: ['pairs', 'pair'], odd: ['impairs', 'impair'] },
   progress: { finished: ['fait', 'fini', 'finie', 'termine', 'terminee', 'envoye', 'envoyee', 'regle', 'paye'], small: ['c', 'est', 'cest', 'deja', 'tout', 'ca', 'oui', 'ok', 'je', 'l', 'ai'], ahead: ['vais', 'va', 'allons', 'sera', 'serai', 'aurai', 'ferai', 'enverrai', 'peux', 'dois', 'devrait', 'pour', 'avant', 'd', 'ici'], and: ['et', 'mais', 'puis'] },
   // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
-  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
-  codes: { word: ['code'], phrases: ['code de verification', 'code de securite', 'code a usage unique', 'code de connexion', 'code de confirmation', 'mot de passe a usage unique', 'otp', 'votre code', 'ton code'], not: ['promo', 'reduction', 'remise', 'coupon', 'bon d achat', 'suivi', 'postal'] },
+  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them. 'verify' words in
+  // the subject of an automatic mail say that it is about confirming an address or a sign-in: there the only code on a line of its own is the code.
+  codes: { word: ['code'], phrases: ['code de verification', 'code de securite', 'code a usage unique', 'code de connexion', 'code de confirmation', 'mot de passe a usage unique', 'otp', 'votre code', 'ton code'], not: ['promo', 'reduction', 'remise', 'coupon', 'bon d achat', 'suivi', 'postal'], verify: ['verifiez', 'verification', 'confirmez votre', 'confirme ton', 'activez votre compte'] },
+  // how an answer says that something is not to be found (src/claims.js); pieces of patterns, matched from the start of a word
+  missing: ['(peux|pu) pas trouver', 'pas (publiquement )?disponible', 'pas (ete )?publie', 'pas (pu trouver|trouve)'],
   silence: ['merci', 'merci beaucoup', "merci d'avoir regarde.*", 'sous-titres\\b.*', 'sous-titrage\\b.*', 'au revoir'],
 };

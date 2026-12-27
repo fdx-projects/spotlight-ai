@@ -86,6 +86,7 @@ async function readMessage(source) {
     address: String(from.address || '').toLowerCase(),
     subject: String(mail.subject || '').trim(),
     text,
+    html: String(mail.html || ''), // for the code finder: some senders put the code only there
     date: mail.date instanceof Date && !Number.isNaN(mail.date.getTime()) ? mail.date : null,
     to: people(mail.to),
     cc: people(mail.cc),
@@ -132,6 +133,12 @@ function whyNoCard(message, account, mode = 'people') {
 }
 
 class MailWatch {
+  /** A mail that speaks of a code but had none the finder could pick: said in the log, with the numbers blotted out. */
+  logMissed(message, account, automatic) {
+    const lines = this.codeCards() && !codes.find(message, true) ? codes.missed(message, automatic) : '';
+    if (lines) this.log(`mail: ${account.address}: looks like a code mail, but no single code was found in it: ${lines}`);
+  }
+
   /**
    * @param {object} o
    * @param {() => object[]} o.accounts       [{ id, address, host, port, secure, user }]
@@ -389,7 +396,7 @@ class MailWatch {
       const automatic = !!whyNoCard(message, account, 'automatic');
       const code = codes.codeOf(message, account, { on: this.codeCards(), mode, automatic });
       const why = code ? '' : stalecode(message, automatic, mode) || whyNoCard(message, account, mode);
-      if (why) { this.log(`mail: ${account.address}: no card for "${message.subject.slice(0, 60)}" from ${message.from} (${why})`); continue; }
+      if (why) { this.log(`mail: ${account.address}: no card for "${message.subject.slice(0, 60)}" from ${message.from} (${why})`); this.logMissed(message, account, automatic); continue; }
       const more = message.attachments.length ? `\n\n(Attached: ${message.attachments.slice(0, 8).join(', ')})` : '';
       this.onMail({
         id: `mail:${account.id}:${place.validity}:${m.uid}`,

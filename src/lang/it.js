@@ -136,7 +136,10 @@ module.exports = {
   numbers: { even: ['pari'], odd: ['dispari'] },
   progress: { finished: ['fatto', 'fatta', 'finito', 'finita', 'inviato', 'inviata', 'completato', 'pagato'], small: ['e', 'gia', 'tutto', 'questo', 'si', 'ok', 'l', 'ho'], ahead: ['sara', 'saro', 'avro', 'faro', 'inviero', 'posso', 'devo', 'dovrebbe', 'spero', 'entro', 'prima'], and: ['e', 'ma', 'poi'] },
   // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
-  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
-  codes: { word: ['codice'], phrases: ['codice di verifica', 'codice di sicurezza', 'codice monouso', 'codice di accesso', 'codice di conferma', 'password monouso', 'otp', 'il tuo codice', 'il suo codice'], not: ['promo', 'sconto', 'coupon', 'buono', 'tracciamento', 'postale'] },
+  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them. 'verify' words in
+  // the subject of an automatic mail say that it is about confirming an address or a sign-in: there the only code on a line of its own is the code.
+  codes: { word: ['codice'], phrases: ['codice di verifica', 'codice di sicurezza', 'codice monouso', 'codice di accesso', 'codice di conferma', 'password monouso', 'otp', 'il tuo codice', 'il suo codice'], not: ['promo', 'sconto', 'coupon', 'buono', 'tracciamento', 'postale'], verify: ['verifica', 'verificare', 'conferma il tuo', 'conferma la tua', 'confermi il suo', 'attiva il tuo account'] },
+  // how an answer says that something is not to be found (src/claims.js); pieces of patterns, matched from the start of a word
+  missing: ['non riesco a trovare', 'non (e|sono) (pubblicamente )?disponibil', 'non (e|sono) pubblic', 'non ho trovato', 'non sono riuscito a trovare'],
   silence: ['grazie', 'grazie mille', 'grazie a tutti', 'grazie per la visione', 'sottotitoli\\b.*', 'ciao'],
 };

@@ -37,6 +37,39 @@ test('no code where there is none: times, dates, years, prices, discounts, a per
   assert.strictEqual(find('Re: login code', 'Hi,\n\n> Your login code is 448812\n\nwhy did I get this?', false), ''); // only in the quoted part
 });
 
+/** A mail as an HTML-only sender writes it, with the footer that has a postcode in it. */
+const htmlMail = (body, type = 'text/html; charset=utf-8') => readMessage(`From: Parcel App <info@parcel.example>\r\nTo: me@example.org\r\nSubject: One more step - verification of your address\r\nDate: ${new Date().toUTCString()}\r\nMIME-Version: 1.0\r\nList-Unsubscribe: <https://parcel.example/u>\r\nContent-Type: ${type}\r\n\r\n${body}`);
+const FOOT = '<p>Parcel Ltd<br>1 Mill Lane<br>10000 Springfield</p>';
+
+test('the ways a verification mail is laid out', async () => {
+  const digits = (tag) => [...'065155'].map((d) => `<${tag}>${d}</${tag}>`).join('');
+  for (const [name, body] of Object.entries({
+    'under the words': `<p>Your verification code:</p><h1>065155</h1>${FOOT}`,
+    'the words again above the postcode': `<p>Enter the code in the app</p><h1>065155</h1><p>The code is valid for 10 minutes.</p>${FOOT}`,
+    'another form of the word': `<p>Dovrši registraciju unosom verifikacijskog koda:</p><h1>065155</h1>${FOOT}`,
+    'never called a code': `<p>Type this number into the app to go on.</p><h1>065155</h1>${FOOT}`,
+    'a box for each digit': `<p>Your verification code:</p><table><tr>${digits('td')}</tr></table>${FOOT}`,
+    'a line for each digit': `<p>Your verification code:</p>${digits('div')}${FOOT}`,
+    'more text in between': `<p>Your verification code is ready.</p><p>Thank you.</p><p>Type it into the app.</p><p>It is valid for 10 minutes.</p><h1>065155</h1>${FOOT}`,
+  })) assert.strictEqual(codes.find(await htmlMail(body), true), '065155', name);
+  const stub = '--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nPlease open this mail in a browser.\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<style>.a{color:#065156}</style><p>Your verification code:</p><h1>065155</h1>\r\n--b--\r\n';
+  assert.strictEqual(codes.find(await htmlMail(stub, 'multipart/alternative; boundary="b"'), true), '065155', 'only in the HTML part');
+});
+
+test('a mail about confirming something without a code, or with two, gets none; the log line shows no digits', async () => {
+  const link = await htmlMail(`<p>Press the button to confirm your address.</p>${FOOT}`);
+  assert.strictEqual(codes.find(link, true), '');
+  const two = await htmlMail(`<p>Type this number:</p><h1>065155</h1><p>or this one:</p><h1>774201</h1>${FOOT}`);
+  assert.strictEqual(codes.find(two, true), '');
+  assert.match(codes.missed(two, true), /^###### \| ###### \|/);
+  assert.ok(!/\d/.test(codes.missed(two, true)));
+  assert.ok(!/K7Q|ZP/.test(codes.missed({ subject: 'Verification', text: 'Take K7Q2ZP or ABC-DEF' }, true)));
+  assert.strictEqual(codes.missed({ subject: 'Winter sale', text: 'Only 4999 today' }, true), '');
+  // the same number in a shop's mail, or in a person's, is no code
+  assert.strictEqual(find('Your order has shipped', 'Order number:\n\n551020\n\nThank you.'), '');
+  assert.strictEqual(find('Verification of the drawings', 'The numbers are:\n551020', false), '');
+});
+
 test('a code card only for fresh mail that is not the user\'s own, and not when cards or code cards are off', () => {
   const account = { address: 'me@example.org' };
   const now = Date.parse('2026-12-14T10:00:00Z');

@@ -136,7 +136,10 @@ module.exports = {
   numbers: { even: ['gerade'], odd: ['ungerade'] },
   progress: { finished: ['fertig', 'erledigt', 'gesendet', 'geschickt', 'abgeschlossen', 'bezahlt'], small: ['es', 'ist', 'das', 'alles', 'schon', 'bereits', 'ja', 'ok', 'habe', 'ich'], ahead: ['werde', 'wird', 'werden', 'will', 'soll', 'sollte', 'kann', 'muss', 'bis', 'vor'], and: ['und', 'aber', 'dann'] },
   // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
-  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
-  codes: { word: ['code'], phrases: ['bestatigungscode', 'sicherheitscode', 'verifizierungscode', 'einmalcode', 'einmalpasswort', 'anmeldecode', 'zugangscode', 'otp', 'ihr code', 'dein code'], not: ['promo', 'rabatt', 'gutschein', 'rabattcode', 'gutscheincode', 'sendungsverfolgung', 'postleitzahl'] },
+  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them. 'verify' words in
+  // the subject of an automatic mail say that it is about confirming an address or a sign-in: there the only code on a line of its own is the code.
+  codes: { word: ['code'], phrases: ['bestatigungscode', 'sicherheitscode', 'verifizierungscode', 'einmalcode', 'einmalpasswort', 'anmeldecode', 'zugangscode', 'otp', 'ihr code', 'dein code'], not: ['promo', 'rabatt', 'gutschein', 'rabattcode', 'gutscheincode', 'sendungsverfolgung', 'postleitzahl'], verify: ['bestatigen sie', 'bestatige', 'verifizierung', 'verifizieren', 'konto aktivieren'] },
+  // how an answer says that something is not to be found (src/claims.js); pieces of patterns, matched from the start of a word
+  missing: ['kann (ich )?(sie |es |die )?nicht finden', 'nicht (offentlich )?(verfugbar|zuganglich|veroffentlicht)', 'nicht gefunden', 'nicht finden'],
   silence: ['danke', 'vielen dank', 'danke schon', 'tschuss', 'untertitel\\b.*', 'vielen dank furs zuschauen'],
 };

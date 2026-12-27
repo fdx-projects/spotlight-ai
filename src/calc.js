@@ -1,4 +1,5 @@
 'use strict';
+const lang = require('./lang');
 /*
  * Sums the app does itself. A language model writes a total that looks right: from ten correct amounts Qwen
  * made a total a quarter too high, and "lower every month" where five months were higher. read_mails gets totals and
@@ -50,6 +51,24 @@ const show = (n, decimals, unit) => `${round(n, decimals).toFixed(decimals)}${un
 const signed = (n, decimals, unit) => `${round(n, decimals) > 0 ? '+' : ''}${show(n, decimals, unit)}`;
 const percent = (from, to) => (from > 0 ? `, ${to >= from ? '+' : ''}${(((to - from) / from) * 100).toFixed(1)} %` : '');
 
+// a change is given to two decimals: with 0.7 in the result, a right 0.66 in the answer counted as made up
+const change = (from, to) => (from > 0 ? ` (${to >= from ? '+' : ''}${round(((to - from) / from) * 100, 2).toFixed(2)} %)` : '');
+
+/** Labels that stand for a time: "2025", "May 2026", "ožujak", "Q3". Only then does "from one to the next" mean anything. */
+const isPeriod = (label) => /(?<!\d)(?:19|20)\d\d(?!\d)|^Q[1-4]\b/i.test(label) || lang.fold(label).split(/[^a-z]+/).some((w) => w && lang.monthOf(w) >= 0);
+
+/** One list over time, each value against the one before it, and the last against the first: "how did it change" is asked most. */
+function steps(name, list, labels) {
+  if (labels.length !== list.items.length || !labels.every(isPeriod)) return [];
+  let there = list.items.map((x, i) => ({ x, label: labels[i] })).filter((e) => e.x);
+  const year = (e) => Number((/(?:19|20)\d\d/.exec(e.label) || [])[0]);
+  if (there.length < 2) return [];
+  if (year(there[0]) > year(there[there.length - 1])) there = there.reverse(); // newest first, as many pages list them
+  const from = (a, b) => `${a.label} to ${b.label} ${signed(b.x.value - a.x.value, list.decimals, list.unit)}${change(a.x.value, b.x.value)}`;
+  const one = there.slice(1).map((e, i) => from(there[i], e));
+  return [`${name}, change over time: ${one.join('; ')}${there.length > 2 ? `; over the whole time, ${from(there[0], there[there.length - 1])}` : ''}.`];
+}
+
 const MISSING = /^(?:null|none|n\/?a|missing|undefined|[-–—?])?$/i; // how a model writes "no value"
 
 /** A list of amounts in one unit, or why it cannot be added up. An empty place ('' or null) is a missing value, not a zero. */
@@ -89,7 +108,7 @@ function compare(a, b, labels) {
   const down = names((d) => d < 0);
   return [
     `${b.name} against ${a.name}, only the ${both.length} that both have: ${show(from, decimals, unit)} in ${a.name}, ${show(to, decimals, unit)} in ${b.name}, so ${b.name} is ${is(to - from)}${round(to - from, decimals) ? ` by ${show(Math.abs(to - from), decimals, unit)}${percent(from, to)}` : ''}.${both.length > 1 ? ` On average over these: ${show(from / both.length, Math.max(2, decimals), unit)} in ${a.name}, ${show(to / both.length, Math.max(2, decimals), unit)} in ${b.name}.` : ''}`,
-    `Each one: ${both.map((p) => `${p.label} ${signed(p.to - p.from, decimals)}`).join(', ')}.`,
+    `Each one: ${both.map((p) => `${p.label} ${signed(p.to - p.from, decimals)}${change(p.from, p.to)}`).join(', ')}.`,
     `${b.name} is higher in ${up.length} (${up.join(', ') || 'none'}) and lower in ${down.length} (${down.join(', ') || 'none'}).`,
   ];
 }
@@ -112,10 +131,14 @@ function numbersIn(texts) {
 const NEXT_TO_MONEY = /^\s?(?:%|€|\$|£|(?:EUR|USD|GBP|CHF|HRK|kn|kWh|m3|m³)(?![\p{L}\d]))/iu;
 const AFTER_MONEY = /(?:€|\$|£|\b(?:EUR|USD|GBP|CHF))\s?$/i;
 
+const MOST_PAIRED = 30; // with more amounts than this, some two of them differ by any figure
+
 /**
  * The amounts in an answer that no tool result, document or word of the user's holds, so the model worked them out
  * itself. Only numbers with one or two decimals: whole numbers are counts, years and days. Known figures may be rounded.
  * A lone 3.14 is no sum: it counts with a currency or % beside it, or in an answer that repeats known amounts.
+ * A difference that is right is left alone: when it is exactly that of two known amounts in the same answer, and a percentage
+ * when it belongs to such a difference that is written there too. Sending right figures back only made the answer worse.
  * @param {string} answer
  * @param {Set<number>} known
  * @returns {string[]} as written
@@ -130,17 +153,23 @@ function unsourced(answer, known) {
     .replace(/(?<![\d.,])(?:0?[1-9]|[12]\d|3[01])\.\s?(?:0?[1-9]|1[0-2])\.(?:\s?\d{4})?(?!\s?(?:€|EUR|\d))/g, ' '); // 15.12. and 15.12.2026
   const strange = [];
   let repeated = 0;
+  const given = new Set(); // the known amounts this answer repeats
+  const written = new Set(); // every amount in it
   for (const m of text.matchAll(/\d[\d.,']*/g)) {
     const pieces = writtenIn(m[0]);
     for (const piece of pieces) {
       const a = amountOf(`${piece} EUR`);
       if (!a || a.decimals < 1 || a.decimals > 2) continue;
-      if (near.has(a.value)) { repeated++; continue; }
+      written.add(a.value);
+      if (near.has(a.value)) { repeated++; given.add(a.value); continue; }
       const end = m.index + m[0].replace(/[.,']+$/, '').length;
-      strange.push({ piece, money: pieces.length === 1 && (NEXT_TO_MONEY.test(text.slice(end, end + 8)) || AFTER_MONEY.test(text.slice(Math.max(0, m.index - 5), m.index))) });
+      strange.push({ piece, value: a.value, decimals: a.decimals, percent: /^\s?%/.test(text.slice(end, end + 2)), money: pieces.length === 1 && (NEXT_TO_MONEY.test(text.slice(end, end + 8)) || AFTER_MONEY.test(text.slice(Math.max(0, m.index - 5), m.index))) });
     }
   }
-  return [...new Set(strange.filter((s) => s.money || repeated > 1).map((s) => s.piece))];
+  const amounts = [...given];
+  const pairs = amounts.length > MOST_PAIRED ? [] : amounts.flatMap((x, i) => amounts.slice(i + 1).map((y) => ({ x, y, gap: round(Math.abs(x - y), 2) })));
+  const right = (s) => pairs.some((p) => (s.percent ? written.has(p.gap) && [p.x, p.y].some((base) => round((p.gap / base) * 100, s.decimals) === s.value) : p.gap === s.value));
+  return [...new Set(strange.filter((s) => (s.money || repeated > 1) && !right(s)).map((s) => s.piece))];
 }
 
 /**
@@ -174,7 +203,7 @@ function run(args, { evaluate, texts = [], known = numbersIn(texts) }) {
     const list = listOf(l.values);
     if (list.error) return { isError: true, text: `ERROR: ${name} was not added up: ${list.error}. Write numbers plainly, such as 1234.56, in one unit.` };
     read.push({ name, list });
-    out.push(summary(name, list, labels));
+    out.push(summary(name, list, labels), ...steps(name, list, labels));
   }
   if (read.length > 1) {
     const same = read.every((r) => r.list.items.length === read[0].list.items.length);

@@ -4,6 +4,29 @@
 /* global chartHtml */
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/**
+ * A table the model drew with characters in a code block, as { before, rows, after }, or null when the block is something else.
+ * Two kinds: cells between | (or │) with a line of dashes under the heading, and columns lined up with spaces over "----  ----".
+ * Every row must have as many cells as the heading, or it stays the code block it was.
+ */
+function drawnTable(text) {
+  const lines = text.replace(/[│┃║]/g, '|').replace(/[─━═]/g, '-').replace(/[┼├┤┌┐└┘┬┴╔╗╚╝╠╣╦╩╬]/g, '+').split('\n').map((l) => l.replace(/\s+$/, ''));
+  const rule = (l) => /^[\s|+:=-]*$/.test(l) && /[-=]{2}/.test(l); // a line that only draws
+  const piped = lines.some((l) => l.includes('|') && !rule(l));
+  const gaps = (l) => l.trim().split(/\s{2,}/);
+  const cells = (l) => (piped ? l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim()) : gaps(l));
+  const isRow = (l) => !rule(l) && (piped ? l.includes('|') : gaps(l).length > 1);
+  // the heading is the first row with a drawn line under it that has columns of its own
+  const at = lines.findIndex((l, i) => isRow(l) && i + 1 < lines.length && rule(lines[i + 1]) && (piped || /-{2,}\s{2,}-{2,}/.test(lines[i + 1])));
+  if (at < 0) return null;
+  let end = at + 1;
+  while (end < lines.length && (rule(lines[end]) || isRow(lines[end]))) end++;
+  const rows = lines.slice(at, end).filter((l) => !rule(l)).map(cells);
+  if (rows.length < 2 || rows[0].length < 2 || rows.some((r) => r.length !== rows[0].length)) return null;
+  const words = (part) => part.filter((l) => l.trim() && !rule(l)).map((l) => l.trim());
+  return { before: words(lines.slice(0, at)), rows, after: words(lines.slice(end)) };
+}
+
 /** Tiny markdown: code blocks, inline code, bold, headings, bullet lists, tables, paragraphs. Input is escaped first. */
 function markdown(src) {
   // An answer is drawn again with every piece that arrives. A last line that is so far only the sign of what is coming
@@ -36,9 +59,9 @@ function markdown(src) {
     const row = (line, tag) => {
       const list = cells(line);
       while (list.length < align.length) list.push('');
-      return `<tr>${list.map((c, i) => `<${tag}${align[i] ? ` style="text-align:${align[i]}"` : ''}>${inline(c)}</${tag}>`).join('')}</tr>`;
+      return `<tr>${list.map((c, i) => `<${tag}${align[i] ? ` class="${align[i]}"` : ''}>${inline(c)}</${tag}>`).join('')}</tr>`;
     };
-    return `<div class="table"><table><thead>${row(lines[0], 'th')}</thead><tbody>${lines.slice(2).map((l) => row(l, 'td')).join('')}</tbody></table></div>`;
+    return `<div class="table"><table><thead>${row(lines[0], 'th')}</thead><tbody>${lines.slice(2).filter((l) => !DASHES.test(l)).map((l) => row(l, 'td')).join('')}</tbody></table></div>`;
   };
   // A heading as models write it: "# Title" (one or two signs: a title, more: a section label), or a line that is bold and nothing else.
   const heading = (line) => {
@@ -81,6 +104,16 @@ function markdown(src) {
         if (/^chart\s*\n/i.test(part) || /^(json)?\s*\n\s*\{\s*"type"\s*:\s*"(line|bar|pie)"\s*,\s*"(title|unit|labels|series)"/i.test(part)) return chartHtml(part.replace(/^[a-z]*\s*\n/i, ''), !open);
         // only the beginning of the block is there yet: wait until it is clear what it is
         if (open && ('chart'.startsWith(part.toLowerCase()) || /^(j|js|jso|json)?\s*(\n\s*(\{[^\n]{0,28})?)?$/i.test(part))) return '';
+      }
+      // A table drawn with characters becomes a real one. While it is written, its last line is not whole yet and waits.
+      const drawn = i % 2 && /^(text|txt|plaintext|markdown|md|table)?[ \t]*\n/i.test(part)
+        && drawnTable(part.slice(part.indexOf('\n') + 1, i === parts.length - 1 ? part.lastIndexOf('\n') : undefined));
+      if (drawn) {
+        const amount = (c) => /^[-+−]?[\d.,\s]*\d(\s?(%|€|\$|£|[A-Z]{3}))?$/.test(c);
+        const right = drawn.rows[0].map((_, c) => drawn.rows.slice(1).every((r) => !r[c] || amount(r[c])) && c > 0);
+        const row = (r, tag) => `<tr>${r.map((c, n) => `<${tag}${right[n] ? ' class="right"' : ''}>${inline(c)}</${tag}>`).join('')}</tr>`;
+        const text = (part_) => (part_.length ? `<p>${part_.map(inline).join('<br>')}</p>` : '');
+        return `${text(drawn.before)}<div class="table"><table><thead>${row(drawn.rows[0], 'th')}</thead><tbody>${drawn.rows.slice(1).map((r) => row(r, 'td')).join('')}</tbody></table></div>${text(drawn.after)}`;
       }
       if (i % 2) return `<pre><code>${escapeHtml(part.replace(/^[a-z0-9]*\n/i, '').replace(/\n$/, ''))}</code></pre>`;
       return part

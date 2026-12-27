@@ -65,4 +65,6 @@ body.toolbar #below { border-radius: 22px; margin-top: 8px; }
 #output .table { margin: 0 0 8px; overflow-x: auto; border-radius: 10px; background: rgba(0, 0, 0, 0.26); }
 #output table { width: 100%; border-collapse: collapse; font-size: 0.93em; }
 #output th, #output td { padding: 5px 10px; text-align: left; vertical-align: top; }
+#output :is(th, td).right { text-align: right; }
+#output :is(th, td).center { text-align: center; }
 #output th { font-weight: 600; border-bottom: 1px solid rgba(255, 255, 255, 0.16); }

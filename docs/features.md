@@ -242,7 +242,7 @@ When you send your first request, the bar shrinks to a small pill showing what i
 step), and the pill then opens into the answer. In this window the × at the top left closes the chat and brings back the
 empty bar, the button at the top right shows your past chats, and at the bottom is the field for follow-up questions,
 with + for attachments on one side and a microphone on the other. Answers with headings are laid out like a page, with a
-title, small section labels, lists and tables.
+title, small section labels, lists and tables (a table the model draws with characters is turned into a real one).
 
 While you type, a line under your words says "— Ask Spotlight AI" if Enter will ask the model. If Enter will open an app
 or file instead, the rest of its name appears after your words, with its icon on the right. While you type a sentence,

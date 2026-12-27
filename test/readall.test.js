@@ -81,7 +81,7 @@ test('totals and the difference between two years come with the list, also when 
   const second = table([row('2025-01', '30 EUR'), row('2025-02', '5 EUR'), row('2025-03', '7 EUR')], { months: monthsOf('2025-01 to 2025-03'), figures, earlier, now });
   assert.match(second.text, /2025: total 42 EUR, from 3 values/);
   assert.match(second.text, /2026 against 2025, only the 2 that both have: 35\.00 EUR in 2025, 30\.75 EUR in 2026, so 2026 is lower by 4\.25 EUR/);
-  assert.match(second.text, /January -19\.50, February \+15\.25/);
+  assert.match(second.text, /January -19\.50 \(-65\.00 %\), February \+15\.25 \(\+305\.00 %\)/);
   // the same bill sent twice counts once; two different ones for a month are not added up; senders stay apart
   assert.match(table([row('2026-01', '10 EUR'), row('2026-01', '10 EUR'), row('2026-02', '5 EUR')], { months: [], figures, now }).text, /total 15 EUR, from 2 values/);
   assert.match(table([row('2026-01', '10 EUR'), row('2026-01', '11 EUR'), row('2026-02', '5 EUR')], { months: [], figures, now }).text, /not added up, because January 2026 has two documents/);

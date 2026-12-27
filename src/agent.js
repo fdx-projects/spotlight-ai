@@ -15,6 +15,7 @@ const WHOLE_TOOLS = new Set(['read_mails', 'calculate']); // already short, and 
 const answerRoom = (context) => Math.max(ANSWER_TOKENS, Math.round(context / 8));
 // The app's own reminders, sent in the user's place: never taken for the user's words
 const { numbersIn, unsourced } = require('./calc');
+const { unbacked, gaveUp } = require('./claims');
 /**
  * Sent along with what the user writes once the conversation holds something that was looked up. In a long friendly chat the
  * model takes over its own cheering and calls guesses confirmed; the same rule in the instructions alone changed nothing
@@ -22,10 +23,12 @@ const { numbersIn, unsourced } = require('./calc');
  */
 const JUDGE = '(Reminder from the app, not my words. No praise and no cheering. If I draw a conclusion here, first look through the results above for a date, name or figure that speaks against it or explains it otherwise, and say what is shown and what is only likely. Your earlier answers are not evidence. If I am right or tell you something I know, just say so. If I only ask for something to be done, do it; if I only thank you, answer in one short sentence. Answer in the language I write in.)';
 const withReminder = ({ judge, ...m }) => (!judge ? m : { ...m, content: Array.isArray(m.content) ? [...m.content, { type: 'text', text: JUDGE }] : `${m.content}\n\n${JUDGE}` });
-const isNudge = (m) => typeof m.content === 'string' && m.content.startsWith(NUDGE);
+const isNudge = (m) => typeof m.content === 'string' && (m.content.startsWith(NUDGE) || m.content === SEARCH_FIRST);
 const FOUND_CHARS = 12000; // what is kept of everything a request had found, when it has to start over or failed
 const CUT = '[The rest of this result was removed to save space. Run the tool again if it is needed.]';
 const DOCUMENT_TOOLS = new Set(['mail_attachment', 'read_document', 'read_web_page', 'read_front_document', 'read_file', 'check_mail']);
+// Not after NUDGE's "reply now in plain text": told that first, the model answered the same again instead of searching.
+const SEARCH_FIRST = 'Your draft was not shown: it says something is not available or was not found, but you have not searched for it since I asked. One earlier page without it does not mean that nobody has it. Call web_search now, with the exact name and the kind of thing I want, in my language and in other words than before. Then read the results that may hold it and answer. Only if my question is not about anything on the web, answer it without searching.';
 const NUDGE = 'You have not answered yet. Reply now in plain text. If I asked for information, write out the actual results from the tool output (names, sizes, values). Do not reply with just "Done".';
 const IMAGE_GONE = '[An earlier screenshot was here. It has been removed to save space; call look_at_screen again if you need to see the screen.]';
 const NO_VISION = '[A screenshot was taken, but the loaded model cannot view images. Tell the user that seeing the screen needs a model that can see pictures.]';
@@ -564,7 +567,10 @@ class Agent {
       let visionRetried = false;
       let nudged = false;
       let reminded = false;
+      let claimsAsked = false;
       let sumsAsked = 0; // how often an answer was sent back for sums done in the head
+      const sentBack = new Set(); // the figures it was sent back for: the same ones are not objected to twice
+      let searchAsked = false;
       this.leftOut = '';
 
       for (let step = 0; step < maxSteps; step++) {
@@ -623,11 +629,41 @@ class Agent {
             this.history.push({ role: 'user', content: `${NUDGE}\n${this.leftOut}\nIf it is not needed, answer now.` });
             continue;
           }
+          // "I've added the entry" when no tool did: the draft is not shown, the model calls the tool or says it did not happen.
+          const since = this.history.findLastIndex((m) => m.role === 'user' && !m.fromFiles && !isNudge(m) && !hasImage(m));
+          const turn = this.history.slice(since + 1);
+          const worked = new Set();
+          for (const m of turn) {
+            for (const c of m.role === 'assistant' && m.tool_calls ? m.tool_calls : []) {
+              const r = turn.find((x) => x.role === 'tool' && x.tool_call_id === c.id);
+              if (r && !/^(ERROR|BLOCKED|DECLINED)/.test(String(r.content))) worked.add(c.function.name);
+            }
+          }
+          const claimed = claimsAsked || step >= maxSteps - 2 ? [] : unbacked(content, worked);
+          if (claimed.length) {
+            claimsAsked = true;
+            if (this.log) this.log(`asked again: claimed without a tool call: ${claimed.map((c) => c.tool).join(', ')}`);
+            this.emit('answer', { text: '', done: false, withdrawn: true });
+            this.history.push({ role: 'user', content: `${NUDGE}\nYour draft was not shown: it says something was ${claimed.map((c) => c.what).join(' and ')}, but no tool did that in this request. ${claimed.every((c) => this.local.has(c.tool)) ? 'If the user asked for it, call the tool now; otherwise' : 'Nothing was done, so'} say plainly that it was not done.` });
+            continue;
+          }
+          // "Not publicly available" after an earlier search, with nothing looked up this time: it has to search again before it says so.
+          // Not when a tool ran in this request (then it is about a file or a mail), nor in a chat that never searched.
+          const calls = (list) => list.flatMap((m) => (m.role === 'assistant' && m.tool_calls ? m.tool_calls.map((c) => c.function.name) : []));
+          if (!searchAsked && step < maxSteps - 2 && this.local.has('web_search') && !calls(turn).length && calls(this.history).some((n) => n === 'web_search' || n === 'read_web_page') && gaveUp(content)) {
+            searchAsked = true;
+            if (this.log) this.log('asked again: said to be unavailable without a search');
+            this.emit('answer', { text: '', done: false, withdrawn: true });
+            this.emit('status', { text: 'Searching again' });
+            this.history.push({ role: 'user', content: SEARCH_FIRST });
+            continue;
+          }
           // Totals and differences the model wrote from its own head are wrong about as often as right: it has to calculate them.
           // The draft is not kept in the conversation, so the wrong figure is not copied from it.
           const own = this.local.has('calculate') ? unsourced(content, this.figures) : [];
-          if (own.length && sumsAsked < 2 && step < maxSteps - 2) {
+          if (own.some((f) => !sentBack.has(f)) && sumsAsked < 2 && step < maxSteps - 2) {
             sumsAsked++;
+            own.forEach((f) => sentBack.add(f));
             if (this.log) this.log(`asked again: figures from no result: ${own.slice(0, 8).join(', ')}`);
             this.emit('answer', { text: '', done: false, withdrawn: true });
             this.emit('status', { text: 'Checking the sums' });

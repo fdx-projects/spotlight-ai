@@ -417,6 +417,8 @@ body:not(.working):not(.opening) #work :is(.turn-it, .dot), body:not(.working):n
 .a table { width: 100%; border-collapse: collapse; font-size: 0.93em; font-variant-numeric: tabular-nums; }
 .a th, .a td { padding: 6px 12px; text-align: left; vertical-align: top; }
 .a th { font-weight: 600; white-space: nowrap; border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
+.a :is(th, td).right { text-align: right; }
+.a :is(th, td).center { text-align: center; }
 .a tbody tr + tr td { border-top: 1px solid rgba(255, 255, 255, 0.07); }
 .a .table:last-child { margin-bottom: 0; }
 /* charts in answers (chart.js): the dark plate of tables and code, white marks, colour only to tell series apart */

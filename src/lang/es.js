@@ -136,7 +136,10 @@ module.exports = {
   numbers: { even: ['pares', 'par'], odd: ['impares', 'impar'] },
   progress: { finished: ['hecho', 'hecha', 'terminado', 'terminada', 'enviado', 'enviada', 'listo', 'lista', 'pagado', 'completado'], small: ['esta', 'ya', 'todo', 'eso', 'esto', 'si', 'ok', 'lo', 'he'], ahead: ['voy', 'va', 'vamos', 'sera', 'estara', 'enviare', 'hare', 'tendre', 'puedo', 'debo', 'espero', 'para', 'antes', 'hasta'], and: ['y', 'pero', 'luego'] },
   // a one-time code in a mail (src/codes.js): 'word' is the plain word for code, enough only in automatic mail; 'phrases'
-  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them.
-  codes: { word: ['codigo'], phrases: ['codigo de verificacion', 'codigo de seguridad', 'codigo de acceso', 'codigo de un solo uso', 'codigo de confirmacion', 'contrasena de un solo uso', 'otp', 'tu codigo', 'su codigo'], not: ['promo', 'descuento', 'cupon', 'vale', 'seguimiento', 'postal'] },
+  // announce a code in any mail; a line with a 'not' word is about some other code (a discount, a parcel). Whole words, and a code must stand near them. 'verify' words in
+  // the subject of an automatic mail say that it is about confirming an address or a sign-in: there the only code on a line of its own is the code.
+  codes: { word: ['codigo'], phrases: ['codigo de verificacion', 'codigo de seguridad', 'codigo de acceso', 'codigo de un solo uso', 'codigo de confirmacion', 'contrasena de un solo uso', 'otp', 'tu codigo', 'su codigo'], not: ['promo', 'descuento', 'cupon', 'vale', 'seguimiento', 'postal'], verify: ['verifica', 'verifique', 'verificacion', 'confirma tu', 'confirme su', 'activa tu cuenta'] },
+  // how an answer says that something is not to be found (src/claims.js); pieces of patterns, matched from the start of a word
+  missing: ['no (puedo|pude) encontrar', 'no (esta|estan) (publicamente )?disponible', 'no (es|son) public', 'no (he encontrado|encontre|pude encontrar)'],
   silence: ['gracias', 'muchas gracias', 'gracias por ver el video', 'subtitulos\\b.*', 'adios'],
 };

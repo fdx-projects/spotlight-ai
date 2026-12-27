@@ -36,7 +36,7 @@ test('a list: total, average, highest and lowest, with missing values left out a
 test('two lists are compared where both have a value, one by one', () => {
   const { text } = calc({ labels: ['January', 'February', 'March'], lists: [{ name: '2025', values: ['100', '', '50'] }, { name: '2026', values: ['40', '70', '65,50'] }] });
   assert.match(text, /2026 against 2025, only the 2 that both have: 150\.00 in 2025, 105\.50 in 2026, so 2026 is lower by 44\.50, -29\.7 %\./);
-  assert.match(text, /Each one: January -60\.00, March \+15\.50\./);
+  assert.match(text, /Each one: January -60\.00 \(-[\d.]+ %\), March \+15\.50 \(\+[\d.]+ %\)\./);
   assert.match(text, /higher in 1 \(March\) and lower in 1 \(January\)/);
 });
 
@@ -96,4 +96,23 @@ test('a number copied wrong does not become a known one by being used', () => {
   const said = ['January 20,50 €, February 31,25 €'];
   const r = calc({ lists: [{ name: 'a', values: ['20.50', '32.15'] }] }, said);
   assert.ok(!r.figures.has(32.15) && r.figures.has(20.5) && r.figures.has(52.65));
+});
+
+test('values over time: each against the one before, also when the newest comes first; other lists have no such order', () => {
+  const income = { name: 'Income', values: ['1000.00', '1100.50', '990.45'] };
+  const want = /Income, change over time: 2023 to 2024 \+100\.50 \(\+10\.05 %\); 2024 to 2025 -110\.05 \(-10\.00 %\); over the whole time, 2023 to 2025 -9\.55 \(-0\.9[56] %\)\./;
+  assert.match(calc({ labels: ['2023', '2024', '2025'], lists: [income] }).text, want);
+  assert.match(calc({ labels: ['2025', '2024', '2023'], lists: [{ name: 'Income', values: [...income.values].reverse() }] }).text, want);
+  assert.match(calc({ labels: ['May', 'June'], lists: [{ name: 'Gas', values: ['10', '12'] }] }).text, /May to June \+2 \(\+20\.00 %\)\./);
+  assert.ok(!/over time/.test(calc({ labels: ['Rent', 'Food'], lists: [{ name: 'Costs', values: ['10', '12'] }] }).text));
+  assert.ok(!/over time/.test(calc({ lists: [income] }).text));
+});
+
+test('a right difference of two amounts in the answer is left alone, a wrong one is not', () => {
+  const { numbersIn, unsourced } = require('../src/calc');
+  const known = numbersIn(['2024: 22.175,14 EUR, 2025: 22.320,80 EUR']);
+  assert.deepStrictEqual(unsourced('From 22.175,14 EUR to 22.320,80 EUR: up 145,66 EUR (0,66 %).', known), []);
+  assert.deepStrictEqual(unsourced('From 22.175,14 EUR to 22.320,80 EUR: up 154,66 EUR (0,66 %).', known), ['154,66', '0,66']);
+  assert.deepStrictEqual(unsourced('From 22.175,14 EUR to 22.320,80 EUR: up 145,66 EUR (0,76 %).', known), ['0,76']);
+  assert.deepStrictEqual(unsourced('It went up by 145,66 EUR.', known), ['145,66']); // without the amounts beside it there is nothing to check it by
 });
