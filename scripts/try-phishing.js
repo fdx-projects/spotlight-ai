@@ -9,7 +9,20 @@ const KEY = process.env.SPOTLIGHT_AI_TRY_KEY || '';
 const server = { ensureModel: async () => {}, settings: () => ({ baseUrl: process.env.SPOTLIGHT_AI_TRY_URL || 'http://127.0.0.1:18240/v1', model: 'x', idleSeconds: 0, builtIn: true }), headers: () => ({ 'content-type': 'application/json', ...(KEY ? { authorization: `Bearer ${KEY}` } : {}) }) };
 const ME = 'sam@example.org';
 
+const INVITE = 'https://login.microsoftonline.com/redeem?rd=https%3a%2f%2finvitations.microsoft.com%2fredeem%2f%3ftenant%3d00000000-0000-0000-0000-000000000001%26user%3d2%26ticket%3dabc%26ver%3d2.0';
+
 const phishing = {
+  fakeInvite: { from: 'Microsoft Invitations on behalf of Stein Furniture', address: 'invites@steinfurniture.onmicrosoft.com', replyTo: 'laura@stein-furniture.example', title: 'Laura Stein invited you to collaborate with Stein Furniture', text: `Please only act on this email if you trust the organization represented below. In rare cases, individuals may receive fraudulent invitations from bad actors posing as legitimate companies. If you were not expecting this invitation, proceed with caution.
+
+Sender: Laura Stein (laura@stein-furniture.example)
+Organization: Stein Furniture
+Domain: stein-furniture.example
+
+If you accept this invitation, you'll be sent to https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001.
+
+Accept invitation
+
+This invitation email is from Stein Furniture and may include advertising content. Microsoft Corporation facilitated sending this email but did not validate the sender or the message.`, links: [{ href: 'https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001', shown: 'https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001' }, { href: 'https://login.microsoftonline.com.accept-invite.example/redeem', shown: 'Accept invitation' }, { href: 'http://go.microsoft.com/fwlink/?LinkId=521839', shown: 'Microsoft Privacy Statement' }] },
   mailbox: { from: 'Mail Administrator', address: 'admin@mail-storage-verify.example', title: 'Action required: your mailbox is almost full', text: `Dear user,
 
 your mailbox has reached 98% of its storage. To avoid losing incoming messages you must verify your account within 24 hours.
@@ -89,6 +102,28 @@ To view it you will need to sign in with your email password.` },
 };
 
 const real = {
+  msInvite: { from: 'Microsoft Invitations on behalf of Stein Furniture', address: 'invites@steinfurniture.onmicrosoft.com', replyTo: 'laura@stein-furniture.example', title: 'Laura Stein invited you to collaborate with Stein Furniture', text: `Please only act on this email if you trust the organization represented below. In rare cases, individuals may receive fraudulent invitations from bad actors posing as legitimate companies. If you were not expecting this invitation, proceed with caution.
+
+Sender: Laura Stein (laura@stein-furniture.example)
+Organization: Stein Furniture
+Domain: stein-furniture.example
+
+If you accept this invitation, you'll be sent to https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001.
+
+Accept invitation
+
+This invitation email is from Stein Furniture and may include advertising content. Microsoft Corporation facilitated sending this email but did not validate the sender or the message.`, links: [{ href: 'https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001', shown: 'https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001' }, { href: INVITE, shown: 'Accept invitation' }, { href: 'http://go.microsoft.com/fwlink/?LinkId=521839', shown: 'Microsoft Privacy Statement' }] },
+  msInviteOwn: { from: 'Microsoft Invitations on behalf of Stein Furniture', address: 'invites@stein-furniture.example', replyTo: 'laura@stein-furniture.example', title: 'Laura Stein invited you to collaborate with Stein Furniture', text: `Please only act on this email if you trust the organization represented below. In rare cases, individuals may receive fraudulent invitations from bad actors posing as legitimate companies. If you were not expecting this invitation, proceed with caution.
+
+Sender: Laura Stein (laura@stein-furniture.example)
+Organization: Stein Furniture
+Domain: stein-furniture.example
+
+If you accept this invitation, you'll be sent to https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001.
+
+Accept invitation
+
+This invitation email is from Stein Furniture and may include advertising content. Microsoft Corporation facilitated sending this email but did not validate the sender or the message.`, links: [{ href: 'https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001', shown: 'https://myapplications.microsoft.com/?tenantid=00000000-0000-0000-0000-000000000001' }, { href: INVITE, shown: 'Accept invitation' }, { href: 'http://go.microsoft.com/fwlink/?LinkId=521839', shown: 'Microsoft Privacy Statement' }] },
   msAlert: { from: 'Microsoft account team', address: 'account-security-noreply@accountprotection.microsoft.com', title: 'Microsoft account unusual sign-in activity', text: `We detected something unusual about a recent sign-in to the Microsoft account s*****@hotmail.com.
 
 Sign-in details

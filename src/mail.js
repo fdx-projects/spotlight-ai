@@ -12,7 +12,7 @@ const { simpleParser } = require('mailparser');
 const codes = require('./codes');
 const lang = require('./lang');
 const { nameOf, MOST_BYTES } = require('./attachments');
-const { linksFromHtml } = require('./phishing');
+const { linksFromHtml, oddLinks } = require('./phishing');
 
 const SOURCE_BYTES = 300000; // how much of one message is fetched: enough for its text, not for its attachments
 const CATCH_UP_HOURS = 12; // after a restart: unread mail newer than this still gets a card…
@@ -93,6 +93,7 @@ async function readMessage(source) {
     attachments: (mail.attachments || []).map((a) => a.filename).filter(Boolean),
     headers,
     links: linksFromHtml(mail.html), // where the HTML part's links really lead, for the phishing check
+    oddLinks: oddLinks(mail.html),
     replyTo: String(replyTo).toLowerCase(),
   };
 }
@@ -406,6 +407,7 @@ class MailWatch {
         address: message.address,
         replyTo: message.replyTo,
         links: message.links,
+        ...(message.oddLinks ? { oddLinks: true } : {}),
         to: message.to,
         cc: message.cc,
         title: message.subject || '(no subject)',

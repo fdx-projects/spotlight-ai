@@ -65,6 +65,9 @@ You can type into the card to ask about the mail:
   or an urgent transfer are always flagged, even from a colleague's address, which can be forged. Real notices from the
   service's own domain, newsletters and sales mail get normal cards. You can turn the check off in `/settings`
   (`phishingCheck`).
+- A guest invitation Microsoft sends for another company gets a normal card when all its links go to Microsoft's own
+  invitation pages. The card names who invites you and says to accept only if you expect it, because anyone with a
+  Microsoft business account can send one.
 - `/cards` lists the last week's cards (mail, meetings, task check-ins and the daily summary), and Enter shows one again.
   Until you quit the app, a card shown again can still answer questions about its mail. After a restart only the card's
   own text is left, because mail text is never written to disk.

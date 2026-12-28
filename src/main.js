@@ -2050,7 +2050,7 @@ async function phishingCheck(item, server) {
   }
   const found = phishingLib.facts(item);
   const check = phishingLib.parseCheck(answer, found);
-  if (!check.phishing) { logLine(`PHISHING check "${String(item.title || '').slice(0, 60)}": no (${check.asks || 'no answer'}; ${check.claims || '-'}; ${found.signs.length} warning facts)`); return ''; }
+  if (!check.phishing) { logLine(`PHISHING check "${String(item.title || '').slice(0, 60)}": no (${check.asks || 'no answer'}; ${check.claims || '-'}; ${found.signs.length} warning facts${found.invite ? '; a Microsoft invitation' : ''})`); if (found.invite) item.extra = phishingLib.inviteNote(item); return ''; }
   item.phishing = true;
   const text = phishingLib.warning(item, check, found);
   logLine(`PHISHING check "${String(item.title || '').slice(0, 60)}" from ${item.address || item.from}: likely phishing (${check.why})\n  ${text.split('\n').slice(1).join('\n  ')}`);
@@ -2060,6 +2060,7 @@ async function phishingCheck(item, server) {
 /** What a mail asks of the user goes on the task list. @returns how many were added; item.taskIds gets their numbers */
 async function tasksFrom(item, server) {
   if (config.mailTasks === false || !tasks || String(item.source) !== 'Mail') return 0;
+  if (item.extra) return 0; // a Microsoft invitation: "accept it" is not a task for one that may be unexpected
   const why = tasksLib.whyNoTasks(item);
   if (why) { logLine(`TASKS from "${String(item.title || '').slice(0, 60)}": not read, ${why}`); return 0; }
   const family = profiles.profileFor(config.model, config.modelProfile).id; // the rules are worded per model family

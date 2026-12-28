@@ -23,6 +23,16 @@ const BRANDS = [
   ['WhatsApp', ['whatsapp', 'facebookmail', 'meta']], ['LinkedIn', ['linkedin']], ['DocuSign', ['docusign']], ['Dropbox', ['dropbox', 'dropboxmail']], ['Adobe', ['adobe']], ['Steam', ['steampowered', 'steamcommunity', 'valvesoftware']],
   ['eBay', ['ebay']], ['Booking.com', ['booking']], ['Airbnb', ['airbnb']], ['Visa', ['visa']], ['Mastercard', ['mastercard']], ['American Express', ['americanexpress', 'aexp']],
 ];
+// One company, several domains: a Reply-To at another of them is no warning sign (PlayStation writes from playstation.com and
+// takes replies at playstation.sony.com). Whole domains only, never "the names look alike": that is how fake senders work.
+const SAME_COMPANY = [
+  ['sony.com', 'playstation.com', 'playstationemail.com', 'sonyentertainmentnetwork.com'],
+  ['microsoft.com', 'xbox.com', 'skype.com'],
+  ['google.com', 'youtube.com'],
+  ['facebook.com', 'facebookmail.com', 'instagram.com', 'meta.com', 'whatsapp.com'],
+  ['paypal.com', 'paypal.de', 'paypal.co.uk'],
+];
+const sameCompany = (a, b) => a === b || SAME_COMPANY.some((all) => all.includes(a) && all.includes(b));
 const brandWord = (name) => new RegExp(`(^|[^a-z0-9])${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[ -]?')}($|[^a-z0-9])`, 'i');
 // A sender name that speaks for the user's own mail or IT without naming any company: "Mail Administrator", "Helpdesk", "Webmail Team"
 const ADMIN = /\b(administrator|admin|helpdesk|help desk|it[ -]?support|it[ -]?team|it department|postmaster|webmaster|webmail|mailbox|e-?mail (team|support|service|server)|mail (team|support|service|server|system)|system administrator|account (team|services)|security team)\b/i;
@@ -58,6 +68,17 @@ function linksFromHtml(html) {
   return out;
 }
 
+/**
+ * Does the HTML part hold a link linksFromHtml did not understand (a phone number, a form, an address written in signs)?
+ * Counted roughly and on the careful side: mail with one is never taken for a Microsoft invitation.
+ */
+function oddLinks(html) {
+  const rest = String(html || '').replace(/<link\b[^>]*>/gi, ' ');
+  const all = (rest.match(/\b(?:href|action|formaction)\s*=/gi) || []).length;
+  const harmless = (rest.match(/\bhref\s*=\s*["']?\s*(?:mailto:|#)/gi) || []).length;
+  return all - harmless !== linksFromHtml(rest).length;
+}
+
 /** Addresses written in the text: plain, "[https://…]" from HTML mail, "<https://…>" from Outlook's text form. */
 function linksFromText(text) {
   return [...String(text || '').matchAll(/https?:\/\/[^\s<>"'\])]+/gi)].map((m) => ({ href: m[0].replace(/[.,;:!?]+$/, ''), shown: '' })).slice(0, 60);
@@ -69,6 +90,45 @@ function cryptoAddresses(text) {
   // links are taken out first: a token inside a link's address is not a wallet
   return [...String(text || '').replace(/https?:\/\/\S+/gi, ' ').matchAll(CRYPTO)].map((m) => m[1]).filter((a) => /\d/.test(a) && /[a-zA-Z]/.test(a.slice(1))).slice(0, 3);
 }
+
+// The pages a Microsoft guest invitation links to, by exact host and path. Not "any page of Microsoft": other addresses of
+// login.microsoftonline.com can ask the user to let a stranger's app read their account.
+const INVITE_PAGES = [
+  (u) => {
+    if (u.protocol !== 'https:' || u.hostname !== 'login.microsoftonline.com' || !/^\/redeem\/?$/i.test(u.pathname)) return false;
+    try { const to = new URL(u.searchParams.get('rd')); return to.protocol === 'https:' && to.host === 'invitations.microsoft.com' && /^\/redeem\/?$/i.test(to.pathname); } catch { return false; }
+  },
+  (u) => u.protocol === 'https:' && u.hostname === 'invitations.microsoft.com' && /^\/redeem\/?$/i.test(u.pathname),
+  (u) => u.protocol === 'https:' && ['myapplications.microsoft.com', 'myapps.microsoft.com'].includes(u.hostname) && u.pathname === '/',
+  (u) => u.hostname === 'go.microsoft.com' && /^\/fwlink\/?$/i.test(u.pathname),
+  (u) => u.protocol === 'https:' && u.hostname === 'privacy.microsoft.com',
+];
+
+/**
+ * A guest invitation as Microsoft sends it for another company ("Microsoft Invitations on behalf of …"). It comes from
+ * invites@ at that company's own domain and its Reply-To is the person who invites, so two warning signs are normal in it.
+ * Sender and name can be copied by anyone; what counts is that every link leads to Microsoft's own invitation pages.
+ */
+const saysInvitation = (item) => /^invites@/i.test(String(item.address || '')) && brandWord('Microsoft').test(String(item.from || ''));
+const isRedeem = (u) => INVITE_PAGES[0](u) || INVITE_PAGES[1](u);
+function isInvitation(item, links) {
+  if (!saysInvitation(item) || item.oddLinks) return false;
+  const urls = [];
+  for (const l of links) { try { urls.push(new URL(l.href)); } catch { return false; } }
+  return urls.some(isRedeem) && urls.every((u) => !u.port && !u.username && INVITE_PAGES.some((page) => page(u)));
+}
+
+/**
+ * It says it is such an invitation, has links, and none of them is Microsoft's page for accepting one. A warning whatever the
+ * model says: Qwen3.5-9B called a copied invitation "nothing, or ordinary work" 4 times out of 4, so its signs never counted.
+ */
+function posesAsInvitation(item, links, base) {
+  if (!saysInvitation(item) || !links.length || nameOf(base) === 'microsoft') return false;
+  return !links.some((l) => { try { return isRedeem(new URL(l.href)); } catch { return false; } });
+}
+
+/** What stands under the summary of an invitation: a real one can still come from a stranger. */
+const inviteNote = (item) => `An invitation sent through Microsoft. Accept only if you expect it${item.replyTo ? ` from ${String(item.replyTo).replace(/^.*<|>.*$/g, '').trim()}` : ''}.`;
 
 /**
  * What can be checked about a mail without a model.
@@ -95,16 +155,22 @@ function facts(item) {
   if (inName && address && inName[0].toLowerCase() !== address) { const s = `The sender's name shows the address ${inName[0]}, but the mail really came from ${address}.`; lines.push(s); signs.push(s); }
   // A brand named by the sender's name or the subject, with an address that is not that brand's
   const claim = `${named}\n${item.title || ''}`;
-  const claimed = BRANDS.filter(([brand]) => brandWord(brand).test(claim));
+  const links = [...(item.links || []), ...linksFromText(item.text)];
+  const invite = isInvitation(item, links);
+  if (invite) lines.push('It has the form of a guest invitation Microsoft sends for another company, and all its links go to Microsoft\'s own invitation pages.');
+  const posing = posesAsInvitation(item, links, base);
+  if (posing) { const s = 'It looks like a Microsoft invitation, but none of its links goes to Microsoft\'s page for accepting one.'; lines.push(s); signs.push(s); }
+  // In an invitation "Microsoft" is only who sends it. Named again (a company calling itself "Microsoft Billing"), it is a claim.
+  const once = invite && !brandWord('Microsoft').test(claim.replace(/microsoft/i, ' '));
+  const claimed = BRANDS.filter(([brand]) => brandWord(brand).test(claim) && !(once && brand === 'Microsoft'));
   if (base && claimed.length) {
     const mine = claimed.filter(([, names]) => names.includes(nameOf(base)));
     if (mine.length) lines.push(`The mail names ${mine.map(([b]) => b).join(', ')}, and the sender's domain ${base} belongs to it.`);
     else { const s = `The sender's name or the subject says ${claimed.map(([b]) => b).join(' / ')}, but the address ${address} is not at a domain of ${claimed.length > 1 ? 'any of them' : 'it'}.`; lines.push(s); signs.push(s); }
   }
   const reply = domainOf(item.replyTo);
-  if (reply && address && baseDomain(reply) !== base) { const s = `Replies would go to ${String(item.replyTo).replace(/^.*<|>.*$/g, '').trim()}, a different domain from the sender's.`; lines.push(s); signs.push(s); }
+  if (reply && address && !sameCompany(baseDomain(reply), base)) { const s = `Replies would go to ${String(item.replyTo).replace(/^.*<|>.*$/g, '').trim()}, a different domain from the sender's.`; lines.push(s); if (!invite) signs.push(s); }
   // Links
-  const links = [...(item.links || []), ...linksFromText(item.text)];
   const seen = new Map();
   for (const l of links) {
     const h = hostOf(l.href);
@@ -130,7 +196,7 @@ function facts(item) {
   const coins = cryptoAddresses(`${item.title || ''}\n${item.text || ''}`);
   if (coins.length) { const s = `The mail contains a cryptocurrency address (${coins[0].slice(0, 12)}…).`; lines.push(s); signs.push(s); }
   const known = BRANDS.some(([, names]) => names.includes(nameOf(base)));
-  return { lines, signs, base, own, free: !!base && isFree(base), known, coins, admin };
+  return { lines, signs, base, own, free: !!base && isFree(base), known, coins, admin, invite, posing };
 }
 
 // What the model is asked: two plain descriptions, no verdict. Asked "is this phishing?", Qwen3.5-9B called 12 of 14 real
@@ -178,6 +244,7 @@ function checkMessages(item, material) {
 /**
  * The model's answer + the checked facts -> { phishing, why, claims, asks, signs }. The verdict is made here:
  * - gift cards, cryptocurrency or an urgent transfer: always a warning (also from a colleague's own address, which can be forged);
+ * - a mail that poses as a Microsoft invitation: always a warning;
  * - signing in or paying: a warning only with a checked sign (a brand on the wrong domain, a link that shows one address and
  *   leads to another, replies going elsewhere…), or when the mail speaks as the user's own company or mail provider from a
  *   domain that is neither theirs nor a known service's.
@@ -193,10 +260,12 @@ function parseCheck(answer, found) {
   const signs = (Array.isArray(json.signs) ? json.signs : []).map((s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean).slice(0, 4);
   const f = found || { signs: [], base: '', own: '', known: false, free: false, coins: [] };
   let why = '';
-  if (asks === GIFT || (f.coins && f.coins.length && asks !== ASKS[0] && asks !== ASKS[1])) why = 'asks for gift cards, cryptocurrency or an urgent transfer';
+  if (f.posing) why = 'poses as a Microsoft invitation';
+  else if (asks === GIFT || (f.coins && f.coins.length && asks !== ASKS[0] && asks !== ASKS[1])) why = 'asks for gift cards, cryptocurrency or an urgent transfer';
   else if (asks === SIGN_IN || asks === PAY) {
-    if (f.signs.length) why = `asks to ${asks === SIGN_IN ? 'sign in' : 'pay'}, and ${f.signs.length === 1 ? 'a checked fact is' : 'checked facts are'} a warning sign`;
-    else if ((claims === OWN || f.admin) && f.base && f.base !== f.own && !f.known) why = `speaks as the user's own company or mail provider from ${f.base}`;
+    if (f.invite && asks === PAY) why = 'asks to pay inside a Microsoft invitation, which never does';
+    else if (f.signs.length) why = `asks to ${asks === SIGN_IN ? 'sign in' : 'pay'}, and ${f.signs.length === 1 ? 'a checked fact is' : 'checked facts are'} a warning sign`;
+    else if ((claims === OWN || f.admin) && !f.invite && f.base && f.base !== f.own && !f.known) why = `speaks as the user's own company or mail provider from ${f.base}`;
     else if (claims === BRAND && f.free) why = `speaks for a company from a free mail address (${f.base})`;
   }
   return { phishing: !!why, why, claims, asks, signs };
@@ -216,4 +285,4 @@ function warning(item, check, found = facts(item)) {
   return `Likely phishing or a scam. Do not open its links, reply, pay or sign in from it; if unsure, go to the service yourself.${signs.length ? `\n${signs.slice(0, 4).map((s) => `- ${s.replace(/\.?$/, '.')}`).join('\n')}` : ''}`;
 }
 
-module.exports = { facts, checkMessages, parseCheck, warning, linksFromHtml, linksFromText, baseDomain, cryptoAddresses, CHECK_PROMPT, CHECK_FORMAT, CLAIMS, ASKS };
+module.exports = { facts, inviteNote, oddLinks, checkMessages, parseCheck, warning, linksFromHtml, linksFromText, baseDomain, cryptoAddresses, CHECK_PROMPT, CHECK_FORMAT, CLAIMS, ASKS };

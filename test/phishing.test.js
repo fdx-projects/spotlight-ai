@@ -94,6 +94,71 @@ test('the verdict is made in code from what the mail asks and the checked facts'
   assert.strictEqual(ph.parseCheck(answer(NOONE, OFFER), coins).phishing, false);
 });
 
+const REDEEM = 'https://login.microsoftonline.com/redeem?rd=https%3a%2f%2finvitations.microsoft.com%2fredeem%2f%3ftenant%3d1%26user%3d2%26ticket%3dabc%26ver%3d2.0';
+const invitation = (change = {}, href = REDEEM) => ({
+  from: 'Microsoft Invitations on behalf of Stein Furniture', address: 'invites@stein-furniture.example', replyTo: 'laura@stein.example', account: 'sam@example.org',
+  title: 'Laura Stein invited you to collaborate with Stein Furniture', text: 'Accept invitation',
+  links: [{ href: 'https://myapplications.microsoft.com/?tenantid=1', shown: 'https://myapplications.microsoft.com/?tenantid=1' }, { href, shown: 'Accept invitation' }, { href: 'http://go.microsoft.com/fwlink/?LinkId=521839', shown: 'Privacy Statement' }],
+  ...change,
+});
+const judged = (item, asks = SIGNIN, claims = BRAND) => ph.parseCheck(answer(claims, asks), ph.facts(item)).phishing;
+
+test('a Microsoft guest invitation sent for another company is no phishing', () => {
+  assert.strictEqual(judged(invitation()), false);
+  assert.strictEqual(judged(invitation({ address: 'invites@steinfurniture.onmicrosoft.com' })), false);
+  assert.strictEqual(judged(invitation({ from: 'Pozivnice tvrtke Microsoft u ime tvrtke STEIN d.o.o.' })), false, 'in any language');
+  assert.strictEqual(judged(invitation(), SIGNIN, OWN), false);
+  assert.ok(has(ph.facts(invitation()).lines, /Replies would go to laura@stein\.example/), 'the model still hears it');
+  assert.match(ph.inviteNote(invitation()), /Accept only if you expect it from laura@stein\.example\.$/);
+});
+
+test('a fake invitation is still caught', () => {
+  const EVIL = [
+    'https://evil.example/redeem', 'https://login.microsoftonline.com.evil.example/redeem', 'http://login.microsoftonline.com/redeem',
+    'https://login.microsoftonline.com@evil.example/redeem', 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=1',
+    REDEEM.replace('invitations.microsoft.com', 'evil.example'), REDEEM.replace('invitations.microsoft.com', 'invitations.microsoft.com.evil.example'),
+    REDEEM.replace('invitations.microsoft.com', 'invitations.microsoft.com%40evil.example'), 'https://stein.sharepoint.com/x',
+  ];
+  for (const href of EVIL) {
+    assert.strictEqual(judged(invitation({}, href)), true, href);
+    const beside = invitation();
+    beside.links.push({ href, shown: 'More' });
+    assert.strictEqual(judged(beside), true, `beside the real link: ${href}`);
+  }
+  assert.strictEqual(judged(invitation({ text: 'Accept here: https://evil.example/x' })), true, 'a link in the text');
+  assert.strictEqual(judged(invitation({ oddLinks: true })), true);
+  assert.strictEqual(judged(invitation({ links: [] })), true, 'no invitation link at all');
+  assert.strictEqual(judged(invitation({ address: 'support@stein-furniture.example' })), true);
+  assert.strictEqual(judged(invitation({ from: 'Microsoft Invitations on behalf of Microsoft Billing' })), true, 'a company calling itself Microsoft');
+  assert.strictEqual(judged(invitation({ from: 'Microsoft Invitations on behalf of PayPal' })), true);
+  assert.strictEqual(judged(invitation(), PAY), true);
+  assert.strictEqual(judged(invitation(), GIFT), true);
+});
+
+test('replies to another domain of the same company are no warning sign', () => {
+  const mail = (address, replyTo) => ({ from: 'PlayStation', address, replyTo, title: 'Privacy policy update', text: 'Sign in to read it.' });
+  assert.strictEqual(judged(mail('email@email.playstation.com', 'reply-1.2@playstation.sony.com')), false);
+  assert.strictEqual(judged(mail('email@email.playstation.com', 'reply@playstation.sony.example')), true);
+  assert.strictEqual(judged(mail('email@email.playstation.com', 'reply@playstation-sony.com')), true);
+  assert.strictEqual(judged(mail('accounts@stein-office.example', 'accounts@stein-office.sony.com')), true, 'only the company\'s own domains among themselves');
+});
+
+test('a copied invitation warns even when the model sees nothing in it', () => {
+  for (const href of ['https://login.microsoftonline.com.evil.example/redeem', 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=1']) assert.strictEqual(judged(invitation({}, href), NOTHING, PERSON), true, href);
+  assert.strictEqual(judged(invitation(), NOTHING, PERSON), false);
+  const more = invitation(); // a real one whose company links its own privacy statement: not certain, so the model's answer still counts
+  more.links.push({ href: 'https://stein-furniture.example/privacy', shown: 'Privacy' });
+  assert.strictEqual(judged(more, NOTHING), false);
+  assert.strictEqual(judged({ from: 'Microsoft', address: 'invites@microsoft.com', title: 'x', links: [{ href: 'https://www.microsoft.com/x', shown: 'x' }] }, NOTHING), false, 'Microsoft itself');
+  assert.strictEqual(judged({ from: 'Ann Lee', address: 'invites@party.example', title: 'Party', links: [{ href: 'https://party.example', shown: 'x' }] }, NOTHING), false, 'an ordinary invites@ address');
+});
+
+test('links the app cannot read are noticed', () => {
+  assert.strictEqual(ph.oddLinks('<link rel="x" href="y"><a href="https://a.example">A</a><a href="mailto:a@example.org">m</a>'), false);
+  assert.strictEqual(ph.oddLinks(''), false);
+  for (const bad of ['<a href="tel:+1555">call</a>', '<a href="//evil.example">x</a>', '<a href="&#104;ttps://evil.example">x</a>', '<form action="https://evil.example">', '<a href="https://evil.example">never closed', '<area href="https://evil.example">']) assert.strictEqual(ph.oddLinks(`<a href="https://a.example">A</a>${bad}`), true, bad);
+});
+
 test('an answer that is not the shape is not phishing', () => {
   assert.strictEqual(ph.parseCheck('not json', { signs: ['x'] }).phishing, false);
   assert.strictEqual(ph.parseCheck('{"claims_to_be":"x","asks":"pay"}', { signs: ['x'] }).phishing, false);
