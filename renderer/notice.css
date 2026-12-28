@@ -1,11 +1,14 @@
 /* Corner cards: the same glass as the panel under the bar (.glass and .backdrop in style.css), live blur included. */
 body.notice { overflow: hidden; }
-#cards { padding: 16px 16px 30px 28px; display: grid; gap: 10px; }
+/* the column is the window's width whatever stands in it: left to itself a grid column grows with a line that cannot break
+   (a long sender's name, a link), and every card then ran off the right edge of the screen */
+#cards { padding: 16px 16px 30px 28px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 #cards:empty { padding: 0; }
 
 .card .backdrop { transition: none; } /* the card waits for its glass (notice.js), so the glass does not fade in after it */
 .card {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26); /* no wider than the room the window leaves around the cards */
+  overflow-wrap: anywhere; /* a link breaks rather than being cut off */
   border-radius: 22px; padding: 16px; /* the windows' margin (--inset in style.css), on all four sides */
   --more: 0.24; --low: 9, 9, 12; /* as dark as the windows */
 }
@@ -48,8 +51,9 @@ body.notice { overflow: hidden; }
 .card .go { height: 30px; padding: 0 18px; border: 0; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 600; color: #111; background: rgba(255, 255, 255, 0.9); cursor: pointer; }
 .card .go:hover { background: #fff; }
 .card .extra { margin-top: 8px; font-size: 12.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.72); }
-.card .thread { display: grid; gap: 8px; max-height: 200px; overflow-y: auto; margin-top: 12px; padding-right: 4px; }
+.card .thread { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 200px; overflow-y: auto; margin-top: 12px; padding-right: 4px; }
 .card .thread:empty { display: none; }
+.card .thread .table { overflow-wrap: normal; } /* a table scrolls sideways, its words stay whole */
 .card .thread .q { font-size: 12.5px; color: var(--faint); padding-top: 9px; border-top: 1px solid var(--line); }
 .card .thread .a { font-size: 13.5px; line-height: 1.5; }
 .card .thread .a.error { color: #ffb9b9; }
